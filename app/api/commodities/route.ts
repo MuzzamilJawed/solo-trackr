@@ -1,143 +1,158 @@
 import { NextResponse } from "next/server";
 import * as cheerio from "cheerio";
-import { Console } from "console";
 
-export async function GET() {
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+type Commodity = {
+  price: number;
+  change: number;
+  changePercent: number;
+  weekly: number;
+  monthly: number;
+  yearly: number;
+  date: string;
+};
+
+// ─── Yahoo Finance futures (primary) ──────────────────────────────────────────
+
+const YAHOO_SYMBOLS: Record<string, string> = {
+  crudeOil: "CL=F",
+  brentOil: "BZ=F",
+  naturalGas: "NG=F",
+  gasoline: "RB=F",
+  heatingOil: "HO=F",
+  gold: "GC=F",
+  silver: "SI=F",
+  platinum: "PL=F",
+  palladium: "PA=F",
+  copper: "HG=F",
+  aluminum: "ALI=F",
+};
+
+const pct = (now: number, then: number | undefined) =>
+  then ? +(((now - then) / then) * 100).toFixed(2) : 0;
+
+const day = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 10);
+
+async function fetchYahooCommodity(symbol: string): Promise<Commodity | null> {
   try {
-    const response = await fetch("https://tradingeconomics.com/commodities", {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1y`,
+      { headers: { "User-Agent": UA, Accept: "application/json" }, next: { revalidate: 60 } },
+    );
+    if (!res.ok) return null;
+    const result = (await res.json())?.chart?.result?.[0];
+    const price: number | undefined = result?.meta?.regularMarketPrice;
+    const times: number[] = result?.timestamp ?? [];
+    const rawCloses: (number | null)[] = result?.indicators?.quote?.[0]?.close ?? [];
+    if (!price || !times.length) return null;
+
+    // Keep timestamps and closes aligned while dropping empty bars.
+    const bars = times
+      .map((t, i) => ({ t, c: rawCloses[i] }))
+      .filter((b): b is { t: number; c: number } => typeof b.c === "number");
+    if (bars.length < 2) return null;
+
+    // Previous close: the last bar before the live session's date.
+    const liveDay = day(result.meta.regularMarketTime ?? bars[bars.length - 1].t);
+    const prior = bars.filter((b) => day(b.t) < liveDay);
+    const prev = (prior.length ? prior[prior.length - 1] : bars[bars.length - 2]).c;
+
+    const closes = bars.map((b) => b.c);
+    const n = closes.length;
+    return {
+      price,
+      change: +(price - prev).toFixed(4),
+      changePercent: pct(price, prev),
+      weekly: pct(price, closes[Math.max(0, n - 6)]),
+      monthly: pct(price, closes[Math.max(0, n - 22)]),
+      yearly: pct(price, closes[0]),
+      date: liveDay,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchYahooAll(): Promise<Record<string, Commodity>> {
+  const entries = await Promise.all(
+    Object.entries(YAHOO_SYMBOLS).map(async ([key, sym]) => [key, await fetchYahooCommodity(sym)] as const),
+  );
+  const out: Record<string, Commodity> = {};
+  for (const [key, val] of entries) if (val) out[key] = val;
+  return out;
+}
+
+// ─── TradingEconomics (supplement for items Yahoo doesn't list) ───────────────
+
+const TE_NAMES: Record<string, string> = {
+  Coal: "coal",
+  Ethanol: "ethanol",
+  Naphtha: "naphtha",
+  Propane: "propane",
+  Murban: "murbanOil",
+  Steel: "steel",
+  Lithium: "lithium",
+  "Iron Ore": "ironOre",
+  Nickel: "nickel",
+  Zinc: "zinc",
+  Lead: "lead",
+  Tin: "tin",
+  Cobalt: "cobalt",
+  Uranium: "uranium",
+};
+
+async function scrapeTradingEconomics(): Promise<Record<string, Commodity>> {
+  try {
+    const res = await fetch("https://tradingeconomics.com/commodities", {
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "User-Agent": UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Cache-Control": "no-cache",
       },
-      next: { revalidate: 60 }, // Cache for 60 seconds
+      next: { revalidate: 60 },
     });
+    if (!res.ok) return {};
+    const $ = cheerio.load(await res.text());
+    const out: Record<string, Commodity> = {};
 
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch from TradingEconomics: ${response.status}`,
-      );
-    }
-
-    const html = await response.text();
-    const $ = cheerio.load(html);
-    const commodities: any = {};
-
-    // Map common names to our keys (handle partial matches or variations)
-    const nameMap: Record<string, string> = {
-      Gold: "gold",
-      Silver: "silver",
-      Platinum: "platinum",
-      Palladium: "palladium",
-      "Crude Oil": "crudeOil",
-      Brent: "brentOil",
-      Murban: "murbanOil",
-      "Natural Gas": "naturalGas",
-      Gasoline: "gasoline",
-      "Heating Oil": "heatingOil",
-      Coal: "coal",
-      Ethanol: "ethanol",
-      Naphtha: "naphtha",
-      Propane: "propane",
-      Copper: "copper",
-      Steel: "steel",
-      Lithium: "lithium",
-      "Iron Ore": "ironOre",
-      Aluminum: "aluminum",
-      Nickel: "nickel",
-      Zinc: "zinc",
-      Lead: "lead",
-      Tin: "tin",
-      Cobalt: "cobalt",
-      Uranium: "uranium",
-    };
-
-    $("table tr").each((i, el) => {
+    // Columns: Name | Price | Day | % | Weekly | Monthly | YTD | YoY | Date (date last).
+    $("table tr").each((_, el) => {
       const tds = $(el).find("td");
       if (tds.length < 4) return;
+      const name = tds.eq(0).text().trim().replace(/\s+/g, " ").toLowerCase();
+      const label = Object.keys(TE_NAMES).find((k) => name.includes(k.toLowerCase()));
+      if (!label) return;
 
-      let name = tds.eq(0).text().trim().replace(/\s+/g, " ");
-
-      // Normalize name by matching known commodity keywords (handles units like "USD/Lbs" etc.)
-      let matchedKey: string | undefined;
-      for (const k of Object.keys(nameMap)) {
-        if (name.toLowerCase().includes(k.toLowerCase())) {
-          matchedKey = k;
-          break;
-        }
-      }
-
-      // Fallback: try a few common cleanups
-      if (!matchedKey) {
-        if (name.includes("Iron Ore")) matchedKey = "Iron Ore";
-        else if (name.includes("Gold")) matchedKey = "Gold";
-        else if (name.includes("Silver") && !name.includes("Silver Coin"))
-          matchedKey = "Silver";
-      }
-
-      if (!matchedKey) return;
-      const key = nameMap[matchedKey];
-
-      const priceText = tds.eq(1).text().trim();
-
-      // Determine columns based on table width (standard is usually 8 cols for Overview)
-      // Headers: | Name | Price | Change | % | Weekly | Monthly | YoY | Date |
-      let changeIndex = 2;
-      let percentIndex = 3;
-      // Weekly/Monthly/Yearly can vary.
-      // Safe bet: Date is last.
-      // YoY is usually before Date.
-
-      const dateText = tds.last().text().trim();
-      const yoyText = tds
-        .eq(tds.length - 2)
-        .text()
-        .trim()
-        .replace("%", "");
-      const monthlyText = tds
-        .eq(tds.length - 3)
-        .text()
-        .trim()
-        .replace("%", "");
-      const weeklyText = tds
-        .eq(tds.length - 4)
-        .text()
-        .trim()
-        .replace("%", ""); // Might be wrong if 7 cols
-
-      const changeText = tds.eq(changeIndex).text().trim();
-      const changePercentText = tds
-        .eq(percentIndex)
-        .text()
-        .trim()
-        .replace("%", "");
-
-      if (priceText && !isNaN(parseFloat(priceText.replace(/,/g, "")))) {
-        const price = parseFloat(priceText.replace(/,/g, ""));
-        const change = parseFloat(changeText);
-        const changePercent = parseFloat(changePercentText);
-        const monthly = parseFloat(monthlyText);
-        const yearly = parseFloat(yoyText);
-        const weekly = parseFloat(weeklyText); // May be NaN if not present
-
-        // Only update if we found a valid price
-        commodities[key] = {
-          price: isNaN(price) ? 0 : price,
-          change: isNaN(change) ? 0 : change,
-          changePercent: isNaN(changePercent) ? 0 : changePercent,
-          weekly: isNaN(weekly) ? 0 : weekly,
-          monthly: isNaN(monthly) ? 0 : monthly,
-          yearly: isNaN(yearly) ? 0 : yearly,
-          date: dateText,
-        };
-      }
+      const num = (i: number) => parseFloat(tds.eq(i).text().trim().replace(/[,%]/g, ""));
+      const price = num(1);
+      if (isNaN(price)) return;
+      const nz = (v: number) => (isNaN(v) ? 0 : v);
+      out[TE_NAMES[label]] = {
+        price,
+        change: nz(num(2)),
+        changePercent: nz(num(3)),
+        weekly: nz(num(tds.length - 4)),
+        monthly: nz(num(tds.length - 3)),
+        yearly: nz(num(tds.length - 2)),
+        date: tds.last().text().trim(),
+      };
     });
-    console.log(commodities, "commodities");
-    return NextResponse.json(commodities);
-  } catch (error) {
-    console.error("Scraping error:", error);
-    return NextResponse.json({ error: "Failed to fetch" }, { status: 500 });
+    return out;
+  } catch {
+    return {};
   }
+}
+
+// ─── Route ────────────────────────────────────────────────────────────────────
+
+export async function GET() {
+  const [yahoo, te] = await Promise.all([fetchYahooAll(), scrapeTradingEconomics()]);
+  const commodities = { ...te, ...yahoo }; // Yahoo wins where both have an item
+
+  if (Object.keys(commodities).length === 0) {
+    return NextResponse.json({ error: "No commodity data available from any source" }, { status: 502 });
+  }
+  return NextResponse.json(commodities);
 }
