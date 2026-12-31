@@ -16,6 +16,8 @@ export default function PasswordField({
     leading,
     ariaLabel,
     id,
+    invalid,
+    describedBy,
 }: {
     value: string;
     onChange: (value: string) => void;
@@ -29,6 +31,10 @@ export default function PasswordField({
     /** Accessible name for the input (placeholders alone aren't a label). */
     ariaLabel?: string;
     id?: string;
+    /** Marks the input invalid (red border via .field[aria-invalid]). */
+    invalid?: boolean;
+    /** id of the element holding this field's error message. */
+    describedBy?: string;
 }) {
     const [shown, setShown] = useState(false);
 
@@ -38,6 +44,8 @@ export default function PasswordField({
             <input
                 id={id}
                 aria-label={ariaLabel}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
                 type={shown ? "text" : "password"}
                 value={value}
                 onChange={e => onChange(e.target.value)}

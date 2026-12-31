@@ -120,7 +120,7 @@ function ToastViewport({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
             <div className="sr-only" role="alert" aria-atomic="true">
                 {lastError && <span key={lastError.id}>{lastError.message}</span>}
             </div>
-        <div className="fixed z-[200] bottom-[var(--tabbar-h)] right-4 left-4 sm:left-auto pb-safe flex flex-col gap-2 items-stretch sm:items-end pointer-events-none">
+        <div className="fixed z-[92] bottom-[var(--tabbar-h)] right-4 left-4 sm:left-auto pb-safe flex flex-col gap-2 items-stretch sm:items-end pointer-events-none">
             {toasts.map((t) => (
                 <div
                     key={t.id}

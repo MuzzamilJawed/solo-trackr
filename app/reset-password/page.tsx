@@ -172,7 +172,7 @@ function ResetPasswordForm() {
                 )}
 
                 {error && (
-                    <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
+                    <p role="alert" className="text-sm text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                         {error}
                     </p>
                 )}

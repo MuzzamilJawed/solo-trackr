@@ -62,6 +62,8 @@ export default function ExpensesPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Inline form errors, shown under the field (no toast that hides behind the sheet).
+  const [formErrors, setFormErrors] = useState<{ description?: string; amount?: string }>({});
 
   // Expenses live in the account. The first load after this change also moves any
   // expenses still sitting in this browser's localStorage up to the account.
@@ -86,13 +88,14 @@ export default function ExpensesPage() {
     e.preventDefault();
     if (saving) return;
 
-    if (!formData.description.trim() || !formData.amount) {
-      error("Please fill in description and amount");
-      return;
-    }
     const amountNum = parseFloat(formData.amount);
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
-      error("Enter an amount greater than zero");
+    const errs: { description?: string; amount?: string } = {};
+    if (!formData.description.trim()) errs.description = "Say what it was for, e.g. Groceries";
+    if (!formData.amount) errs.amount = "Enter the amount";
+    else if (!Number.isFinite(amountNum) || amountNum <= 0) errs.amount = "Amount must be more than 0";
+    if (errs.description || errs.amount) {
+      setFormErrors(errs);
+      (errs.description ? descRef.current : document.getElementById("exp-amount") as HTMLInputElement | null)?.focus();
       return;
     }
 
@@ -128,6 +131,7 @@ export default function ExpensesPage() {
   };
 
   const handleEditExpense = (expense: Expense) => {
+    setFormErrors({});
     setEditingId(expense.id);
     setFormData({
       description: expense.description,
@@ -141,6 +145,7 @@ export default function ExpensesPage() {
   };
 
   const openAdd = () => {
+    setFormErrors({});
     setEditingId(null);
     setFormData(blankForm());
     setShowForm(true);
@@ -430,8 +435,9 @@ export default function ExpensesPage() {
             }
           />
           {/* Category filter — counts are for the selected period. */}
-          <div className="overflow-x-auto no-scrollbar -mx-1 px-1 mb-4">
-            <div className="segmented" role="group" aria-label="Filter by category">
+          {/* Wraps on phones instead of scrolling behind an edge. */}
+          <div className="mb-4">
+            <div className="segmented flex-wrap" role="group" aria-label="Filter by category">
               <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className="min-h-11 sm:min-h-9">
                 All <span className="num">{periodExpenses.length}</span>
               </button>
@@ -482,7 +488,7 @@ export default function ExpensesPage() {
                       <th className="num">Amount</th>
                       <th>Date</th>
                       <th className="hidden md:table-cell">Method</th>
-                      <th className="text-right"><span className="sr-only">Actions</span></th>
+                      <th className="text-right pr-8 lg:pr-4"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -497,7 +503,7 @@ export default function ExpensesPage() {
                         <td className="num font-semibold whitespace-nowrap">{pkr(exp.amount)}</td>
                         <td className="text-fg-muted whitespace-nowrap">{fmtDay(exp.date, true)}</td>
                         <td className="hidden md:table-cell text-fg-muted capitalize">{exp.paymentMethod}</td>
-                        <td className="text-right whitespace-nowrap">
+                        <td className="text-right whitespace-nowrap pr-8 lg:pr-4">
                           <div className="inline-flex items-center gap-0.5">
                             <button type="button" onClick={() => handleEditExpense(exp)} className="btn-icon" aria-label={`Edit ${exp.description}`} title="Edit expense"><Pencil aria-hidden /></button>
                             <button type="button" onClick={() => handleDeleteExpense(exp.id)} className="btn-icon hover:!text-red-600 hover:!bg-red-500/10" aria-label={`Delete ${exp.description}`} title="Delete expense"><Trash2 aria-hidden /></button>
@@ -557,12 +563,14 @@ export default function ExpensesPage() {
             <form onSubmit={handleAddExpense} className="space-y-4">
               <div>
                 <label htmlFor="exp-desc" className={labelClass}>Description</label>
-                <input ref={descRef} id="exp-desc" type="text" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="e.g. Lunch at café" className="field" />
+                <input ref={descRef} id="exp-desc" type="text" value={formData.description} onChange={(e) => { setFormData({ ...formData, description: e.target.value }); setFormErrors((f) => ({ ...f, description: undefined })); }} placeholder="e.g. Lunch at café" aria-invalid={!!formErrors.description} aria-describedby={formErrors.description ? "exp-desc-err" : undefined} className={`field ${formErrors.description ? "!border-red-500" : ""}`} />
+                {formErrors.description && <p id="exp-desc-err" role="alert" className="mt-1.5 text-xs font-semibold text-red-600 dark:text-red-400">{formErrors.description}</p>}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="exp-amount" className={labelClass}>Amount (PKR)</label>
-                  <input id="exp-amount" type="number" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} placeholder="0.00" step="0.01" min="0" className="field num" />
+                  <input id="exp-amount" type="number" inputMode="decimal" value={formData.amount} onChange={(e) => { setFormData({ ...formData, amount: e.target.value }); setFormErrors((f) => ({ ...f, amount: undefined })); }} placeholder="0" step="0.01" min="0" aria-invalid={!!formErrors.amount} aria-describedby={formErrors.amount ? "exp-amount-err" : undefined} className={`field num ${formErrors.amount ? "!border-red-500" : ""}`} />
+                  {formErrors.amount && <p id="exp-amount-err" role="alert" className="mt-1.5 text-xs font-semibold text-red-600 dark:text-red-400">{formErrors.amount}</p>}
                 </div>
                 <div>
                   <label htmlFor="exp-date" className={labelClass}>Date</label>

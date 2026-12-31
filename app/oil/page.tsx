@@ -1,6 +1,7 @@
 "use client";
 
-import { Fuel, Award, TrendingDown, Search, Bell, LineChart, X } from "lucide-react";
+import { Fuel, Flame, Droplet, Search, SearchX, Bell, LineChart, X } from "lucide-react";
+import Link from "next/link";
 import PageHeader from "../components/PageHeader";
 import SectionHeader from "../components/SectionHeader";
 import ChangeBadge from "../components/ChangeBadge";
@@ -9,7 +10,7 @@ import LoadErrorBanner from "../components/LoadErrorBanner";
 import PageSkeleton from "../components/PageSkeleton";
 import { usePullRefresh } from "../lib/pullRefresh";
 
-import PriceCard from "../components/PriceCard";
+import StatCard from "../components/StatCard";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useSettings } from "../context/SettingsContext";
@@ -116,11 +117,10 @@ export default function OilPage() {
     router.push(`/oil/${item.key}`);
   };
 
+  // Whole units from 1,000 up (house style), 2 dp above 10, 4 dp for pennies.
   const formatPrice = (val: number) => {
-    return val.toLocaleString(undefined, {
-      minimumFractionDigits: val < 10 ? 4 : 2,
-      maximumFractionDigits: val < 10 ? 4 : 2
-    });
+    const d = val >= 1000 ? 0 : val < 10 ? 4 : 2;
+    return val.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   };
 
   useEffect(() => {
@@ -257,20 +257,7 @@ export default function OilPage() {
         title="Oil & energy"
         icon={<Fuel />}
         subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} />}
-        actions={
-          <>
-            <button
-              onClick={() => router.push('/oil/analysis')}
-              aria-label="Open energy chart"
-              title="Energy chart"
-              className="btn btn-secondary w-11 h-11 p-0 sm:w-auto sm:px-4"
-            >
-              <LineChart className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden />
-              <span className="hidden sm:inline">Energy chart</span>
-            </button>
-            <CurrencyToggle />
-          </>
-        }
+        actions={<CurrencyToggle />}
       />
 
       <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
@@ -278,69 +265,34 @@ export default function OilPage() {
           <LoadErrorBanner hasData={allEnergy.length > 0} what="energy prices" onRetry={() => loadPrices(true)} />
         )}
 
-        {/* KPI row — computed from the live feed */}
-        {intel.total > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="card p-4 sm:p-5">
-              <p className="eyebrow mb-1">Average 24h move</p>
-              <ChangeBadge value={intel.avg} className="kpi-value" />
-              <p className="mt-1.5 text-xs text-fg-muted">Across {intel.total} contracts</p>
-            </div>
-            <div className="card p-4 sm:p-5">
-              <p className="eyebrow mb-1">Advancing / declining</p>
-              <p className="kpi-value num text-fg">
-                <span className="text-up">{intel.advancers}</span>
-                <span className="text-fg-subtle mx-1">/</span>
-                <span className="text-down">{intel.decliners}</span>
-              </p>
-              <div className="mt-2.5 h-1.5 w-full rounded-full overflow-hidden bg-zinc-100 dark:bg-white/10 flex" aria-hidden>
-                <div className="h-full bg-up" style={{ width: `${(intel.advancers / intel.total) * 100}%` }} />
-                <div className="h-full bg-flat/50" style={{ width: `${(intel.unchanged / intel.total) * 100}%` }} />
-                <div className="h-full bg-down" style={{ width: `${(intel.decliners / intel.total) * 100}%` }} />
-              </div>
-            </div>
-            {intel.top && (
-              <button onClick={() => openDetail(intel.top)} className="card p-4 sm:p-5 text-left hover:border-accent/40 transition-colors min-w-0">
-                <p className="eyebrow mb-1 inline-flex items-center gap-1.5"><Award className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Top gainer</p>
-                <p className="text-base sm:text-lg font-semibold text-fg truncate">{intel.top.name}</p>
-                <ChangeBadge value={intel.top.changePercent} variant="pill" className="mt-1.5" />
-              </button>
-            )}
-            {intel.bottom && (
-              <button onClick={() => openDetail(intel.bottom)} className="card p-4 sm:p-5 text-left hover:border-accent/40 transition-colors min-w-0">
-                <p className="eyebrow mb-1 inline-flex items-center gap-1.5"><TrendingDown className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Top loser</p>
-                <p className="text-base sm:text-lg font-semibold text-fg truncate">{intel.bottom.name}</p>
-                <ChangeBadge value={intel.bottom.changePercent} variant="pill" className="mt-1.5" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Featured contracts */}
-        <section>
-          <SectionHeader title="Benchmarks" />
+        {/* Benchmarks — same tappable stat cards as the other market screens */}
+        <section aria-labelledby="bench-title">
+          <SectionHeader
+            title={<span id="bench-title">Benchmarks</span>}
+            subtitle="Tap a contract for its chart, history and alerts"
+            right={
+              <Link href="/oil/analysis" className="btn btn-secondary btn-sm min-h-11 sm:min-h-9 shrink-0">
+                <LineChart className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+                <span>Compare<span className="hidden sm:inline"> contracts</span></span>
+              </Link>
+            }
+          />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {oilPrices.map((oil) => {
-              const fullItem = allEnergy.find(i => i.name === oil.title);
+              const display = conv(oil.usdPrice, oil.pkrPrice);
+              const factor = oil.usdPrice ? (display ?? 0) / oil.usdPrice : 0;
+              const chg = (oil.change ?? 0) * factor;
+              const icon = oil.key === 'naturalGas' ? <Flame /> : oil.key === 'heatingOil' ? <Droplet /> : <Fuel />;
               return (
-                <button
-                  key={oil.title}
-                  type="button"
-                  className="text-left min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-accent"
-                  onClick={() => { if (fullItem) openDetail(fullItem); }}
-                  aria-label={`Open ${oil.title}`}
-                >
-                  <PriceCard
-                    title={oil.title}
-                    usdPrice={oil.usdPrice}
-                    pkrPrice={oil.pkrPrice}
-                    change={oil.change}
-                    changePercent={oil.changePercent}
-                    lastUpdated={oil.lastUpdated}
-                    isLoading={oil.isLoading}
-                    error={oil.error}
-                  />
-                </button>
+                <StatCard
+                  key={oil.key}
+                  label={oil.title}
+                  value={oil.isLoading || display == null ? '—' : `${sym}${formatPrice(display)}`}
+                  icon={icon}
+                  change={oil.isLoading ? undefined : oil.changePercent}
+                  changeLabel={oil.isLoading ? 'Price unavailable' : `${chg > 0 ? '+' : chg < 0 ? '−' : ''}${sym}${Math.abs(chg).toLocaleString(undefined, Math.abs(chg) >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} today`}
+                  href={`/oil/${oil.key}`}
+                />
               );
             })}
           </div>
@@ -349,12 +301,16 @@ export default function OilPage() {
         {/* All contracts */}
         <section className="card overflow-hidden">
           <div className="p-4 sm:p-6 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
-            <SectionHeader title="All energy contracts" subtitle={`${visibleEnergy.length} of ${allEnergy.length} contracts · prices in ${tableCurrency}`} />
+            <SectionHeader
+              title="All energy contracts"
+              subtitle={`${tableSearch ? `${visibleEnergy.length} of ${allEnergy.length}` : allEnergy.length} contracts · ${intel.advancers} up, ${intel.decliners} down today · prices in ${tableCurrency}`}
+            />
             <div className="relative w-full lg:w-64 lg:mb-4">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle w-4 h-4" strokeWidth={2} aria-hidden />
               <input
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
+                type="search"
                 placeholder="Search contracts"
                 aria-label="Search contracts"
                 className="field pl-9"
@@ -376,7 +332,10 @@ export default function OilPage() {
               <tbody>
                 {visibleEnergy.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center page-subtitle">No contracts match &ldquo;{tableSearch}&rdquo;</td>
+                    <td colSpan={6} className="py-12 text-center">
+                      <SearchX className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={1.5} aria-hidden />
+                      <p className="page-subtitle">No contracts match &ldquo;{tableSearch}&rdquo;</p>
+                    </td>
                   </tr>
                 ) : visibleEnergy.map((item) => (
                   <tr

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
-import { ArrowRight, ArrowRightLeft, ChevronDown, CircleDollarSign, X } from "lucide-react";
+import { ArrowRightLeft, ChevronDown } from "lucide-react";
 
 // er-api gives rates as "units of CODE per 1 USD". Converting A→B:
 //   result = amount * rates[B] / rates[A]
 const PRIORITY = ["USD", "EUR", "GBP", "PKR", "JPY", "AUD", "CAD", "CHF", "CNY", "SAR", "AED", "INR"];
+const QUICK_AMOUNTS = [1, 100, 1000];
 
 let _dn: Intl.DisplayNames | null = null;
 const nameOf = (code: string): string => {
@@ -14,31 +14,44 @@ const nameOf = (code: string): string => {
     catch { return code; }
 };
 
-export default function CurrencyConverter() {
+interface CurrencyConverterProps {
+    /** Currency to convert from; follows the row picked in the rates table. */
+    from?: string;
+    /** Currency to convert into; follows the display-currency toggle. */
+    to?: string;
+}
+
+/**
+ * Inline converter card: type an amount and the answer is right there — no
+ * modal to open. `from` / `to` re-seed the pickers when the page changes them
+ * (e.g. tapping EUR in the table converts EUR → PKR).
+ */
+export default function CurrencyConverter({ from: fromProp = "USD", to: toProp = "PKR" }: CurrencyConverterProps) {
     const [rates, setRates] = useState<Record<string, number>>({});
-    const [open, setOpen] = useState(false);
-    const [mounted, setMounted] = useState(false);
-    const [from, setFrom] = useState("USD");
-    const [to, setTo] = useState("PKR");
+    const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+    const [from, setFrom] = useState(fromProp);
+    const [to, setTo] = useState(toProp === fromProp ? (fromProp === "USD" ? "PKR" : "USD") : toProp);
     const [amount, setAmount] = useState("1");
 
-    useEffect(() => setMounted(true), []);
+    // Follow the page's selection without fighting a manual pick in between.
+    const [seed, setSeed] = useState(`${fromProp}|${toProp}`);
+    if (seed !== `${fromProp}|${toProp}`) {
+        setSeed(`${fromProp}|${toProp}`);
+        setFrom(fromProp);
+        setTo(toProp === fromProp ? (fromProp === "USD" ? "PKR" : "USD") : toProp);
+    }
 
     useEffect(() => {
         let cancelled = false;
         fetch("/api/forex/rates")
             .then(r => r.json())
-            .then(j => { if (!cancelled && j?.success) setRates(j.rates || {}); })
-            .catch(() => { });
+            .then(j => {
+                if (cancelled) return;
+                if (j?.success) { setRates(j.rates || {}); setState("ok"); } else setState("error");
+            })
+            .catch(() => { if (!cancelled) setState("error"); });
         return () => { cancelled = true; };
     }, []);
-
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [open]);
 
     const codes = useMemo(() => {
         const all = Object.keys(rates).filter(c => rates[c] > 0);
@@ -51,107 +64,108 @@ export default function CurrencyConverter() {
     const result = rate != null ? amt * rate : null;
     const inverse = rate ? 1 / rate : null;
 
-    const fmt = (v: number | null, d = 2) => v == null ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: v !== 0 && Math.abs(v) < 1 ? 4 : d, maximumFractionDigits: v !== 0 && Math.abs(v) < 1 ? 6 : d });
-
-    // Quick reference: 1 USD in a few popular currencies
-    const quick = ["PKR", "EUR", "GBP"].map(c => ({ code: c, val: (rates.USD && rates[c]) ? rates[c] / rates.USD : null }));
+    // Whole units from 1,000 up; small rates keep enough digits to be useful.
+    const fmt = (v: number | null) => {
+        if (v == null) return "—";
+        const a = Math.abs(v);
+        const opts = a >= 1000 ? { maximumFractionDigits: 0 }
+            : a >= 1 || a === 0 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                : { minimumFractionDigits: 4, maximumFractionDigits: 6 };
+        return v.toLocaleString(undefined, opts);
+    };
 
     const swap = () => { setFrom(to); setTo(from); };
 
     return (
-        <>
-            {/* Summary card — opens the full converter */}
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                aria-haspopup="dialog"
-                className="card w-full text-left p-4 sm:p-5 hover:border-accent/40 transition-colors group"
-            >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                    <p className="eyebrow">Quick rates</p>
-                    <span className="link-action min-h-0">Open converter <ArrowRight className="w-4 h-4" aria-hidden /></span>
+        <section className="card p-4 sm:p-6" aria-labelledby="converter-title">
+            <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                    <h2 id="converter-title" className="section-title text-fg">Convert</h2>
+                    <p className="page-subtitle mt-0.5">Mid-market rates, for reference only</p>
                 </div>
-                <dl className="space-y-2">
-                    {quick.map(q => (
-                        <div key={q.code} className="flex items-center justify-between gap-3">
-                            <dt className="text-sm text-fg-muted">1 USD</dt>
-                            <dd className="num text-sm font-semibold text-fg">{fmt(q.val)} <span className="text-fg-muted font-normal">{q.code}</span></dd>
-                        </div>
-                    ))}
-                </dl>
-            </button>
+                <span className="text-accent shrink-0 mt-0.5 [&>svg]:w-[18px] [&>svg]:h-[18px]" aria-hidden><ArrowRightLeft /></span>
+            </div>
 
-            {/* Modal — portaled to body to escape the sticky column's stacking context */}
-            {mounted && open && createPortal(
-                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setOpen(false)} />
-                    <div role="dialog" aria-modal="true" aria-labelledby="converter-title" className="card-float relative w-full max-w-md p-5 sm:p-6 space-y-5 animate-in zoom-in-95 fade-in duration-200">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                                <span className="text-accent" aria-hidden><ArrowRightLeft className="w-5 h-5" /></span>
-                                <div>
-                                    <h3 id="converter-title" className="section-title text-fg">Currency converter</h3>
-                                    <p className="page-subtitle">Live cross rates</p>
-                                </div>
-                            </div>
-                            <button type="button" onClick={() => setOpen(false)} aria-label="Close converter" className="btn btn-ghost min-w-11 min-h-11 px-0 -mr-2 -mt-1"><X className="w-5 h-5" aria-hidden /></button>
-                        </div>
-
-                        {/* Amount */}
-                        <div>
-                            <label htmlFor="converter-amount" className="eyebrow">Amount</label>
-                            <input
-                                id="converter-amount"
-                                type="number"
-                                inputMode="decimal"
-                                value={amount}
-                                onChange={(e) => setAmount(e.target.value)}
-                                className="field num mt-1.5"
-                            />
-                        </div>
-
-                        {/* From / swap / To */}
-                        <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
-                            <CurrencySelect label="From" value={from} onChange={setFrom} codes={codes} />
-                            <button type="button" onClick={swap} title="Swap" aria-label="Swap currencies" className="btn btn-secondary min-w-11 min-h-11 px-0"><ArrowRightLeft className="w-4 h-4" aria-hidden /></button>
-                            <CurrencySelect label="To" value={to} onChange={setTo} codes={codes} />
-                        </div>
-
-                        {/* Result */}
-                        <div className="card-inset p-4" aria-live="polite">
-                            <p className="eyebrow">{fmt(amt)} {from} =</p>
-                            <p className="num kpi-value text-fg mt-1 break-words">
-                                {fmt(result, 2)} <span className="text-base font-semibold text-fg-muted">{to}</span>
-                            </p>
-                            <div className="mt-3 pt-3 border-t border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
-                                <span className="num">1 {from} = {fmt(rate, 4)} {to}</span>
-                                <span className="num">1 {to} = {fmt(inverse, 4)} {from}</span>
-                            </div>
-                        </div>
-
-                        <p className="text-xs text-fg-muted text-center">Indicative mid-market rates, not for settlement.</p>
+            <div className="space-y-3">
+                <div>
+                    <label htmlFor="converter-amount" className="eyebrow">Amount</label>
+                    <div className="relative mt-1.5">
+                        <input
+                            id="converter-amount"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={amount}
+                            onChange={(e) => setAmount(e.target.value)}
+                            onFocus={(e) => e.currentTarget.select()}
+                            className="field num pr-16"
+                        />
+                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-fg-muted pointer-events-none">{from}</span>
                     </div>
-                </div>,
-                document.body
-            )}
-        </>
+                    <div className="mt-2 flex gap-1.5" role="group" aria-label="Quick amounts">
+                        {QUICK_AMOUNTS.map(q => (
+                            <button
+                                key={q}
+                                type="button"
+                                onClick={() => setAmount(String(q))}
+                                aria-pressed={amt === q}
+                                className={`btn btn-sm num min-h-11 sm:min-h-9 flex-1 ${amt === q ? "btn-primary" : "btn-secondary"}`}
+                            >
+                                {q.toLocaleString()}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+                    <CurrencySelect label="From" value={from} onChange={setFrom} codes={codes} />
+                    <button type="button" onClick={swap} title="Swap currencies" aria-label="Swap currencies" className="btn btn-secondary min-w-11 min-h-11 px-0">
+                        <ArrowRightLeft className="w-4 h-4" aria-hidden />
+                    </button>
+                    <CurrencySelect label="To" value={to} onChange={setTo} codes={codes} />
+                </div>
+
+                <div className="card-inset p-4" aria-live="polite">
+                    {state === "error" ? (
+                        <p className="text-sm text-fg-muted">Rates are unavailable right now. Try again in a moment.</p>
+                    ) : state === "loading" ? (
+                        <div className="space-y-2" aria-busy="true">
+                            <div className="h-3 w-24 rounded bg-zinc-100 dark:bg-white/10 animate-pulse" />
+                            <div className="h-8 w-40 rounded bg-zinc-100 dark:bg-white/10 animate-pulse" />
+                        </div>
+                    ) : (
+                        <>
+                            <p className="text-xs text-fg-muted num">{fmt(amt)} {from} =</p>
+                            <p className="num kpi-value text-fg mt-1 break-words">
+                                {fmt(result)} <span className="text-base font-semibold text-fg-muted">{to}</span>
+                            </p>
+                            <p className="mt-2 pt-2 border-t border-zinc-200 dark:border-white/10 text-xs text-fg-muted num">
+                                1 {from} = {fmt(rate)} {to} · 1 {to} = {fmt(inverse)} {from}
+                            </p>
+                        </>
+                    )}
+                </div>
+            </div>
+        </section>
     );
 }
 
 function CurrencySelect({ label, value, onChange, codes }: { label: string; value: string; onChange: (v: string) => void; codes: string[] }) {
     const id = `converter-${label.toLowerCase()}`;
+    // Keep the current code selectable before the rate list arrives.
+    const options = codes.includes(value) ? codes : [value, ...codes];
     return (
         <div className="min-w-0">
             <label htmlFor={id} className="eyebrow">{label}</label>
             <div className="relative mt-1.5">
-                <CircleDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
                 <select
                     id={id}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    className="field pl-9 pr-8 appearance-none cursor-pointer truncate"
+                    className="field pr-8 appearance-none cursor-pointer truncate font-semibold"
+                    title={nameOf(value)}
                 >
-                    {codes.map(c => <option key={c} value={c}>{c} — {nameOf(c)}</option>)}
+                    {options.map(c => <option key={c} value={c}>{c} — {nameOf(c)}</option>)}
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
             </div>

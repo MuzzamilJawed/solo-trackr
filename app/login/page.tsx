@@ -13,6 +13,9 @@ import DevQuickLogin from "../components/DevQuickLogin";
 
 type Mode = "signin" | "signup";
 
+/** Shape check only — the server has the final say. */
+const looksLikeEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
 function LoginScreen() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -25,6 +28,9 @@ function LoginScreen() {
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
+    // Which field the current error belongs to, so it can be marked invalid and
+    // focused instead of leaving the user to hunt for it.
+    const [errorField, setErrorField] = useState<"name" | "email" | "phone" | "password" | "confirm" | null>(null);
     const [busy, setBusy] = useState(false);
     const [noticeDismissed, setNoticeDismissed] = useState(false);
 
@@ -49,35 +55,46 @@ function LoginScreen() {
         // On success the effect above navigates; keep the button busy until then.
     };
 
+    const fail = (field: NonNullable<typeof errorField>, message: string) => {
+        setError(message);
+        setErrorField(field);
+        document.getElementById(`login-${field}`)?.focus();
+    };
+
     const onSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (busy) return;
-        if (!email.trim()) { setError("Enter your email"); return; }
+        setErrorField(null);
 
         if (mode === "signup") {
-            if (!name.trim()) { setError("Enter your name"); return; }
+            if (!name.trim()) return fail("name", "Enter your name");
+            if (!email.trim()) return fail("email", "Enter your email");
+            if (!looksLikeEmail(email)) return fail("email", "That email address doesn't look right");
             const phoneErr = phoneProblem(phone);
-            if (phoneErr) { setError(phoneErr); return; }
-            if (!password) { setError("Enter a password"); return; }
-            if (password.length < 8) { setError("Password must be at least 8 characters"); return; }
-            if (password !== confirmPassword) { setError("The two passwords don't match"); return; }
+            if (phoneErr) return fail("phone", phoneErr);
+            if (!password) return fail("password", "Enter a password");
+            if (password.length < 8) return fail("password", "Password must be at least 8 characters");
+            if (password !== confirmPassword) return fail("confirm", "The two passwords don't match");
             run(() => signUp(name.trim(), email.trim(), phone, password));
             return;
         }
 
-        if (!password) { setError("Enter your password"); return; }
+        if (!email.trim()) return fail("email", "Enter your email");
+        if (!looksLikeEmail(email)) return fail("email", "That email address doesn't look right");
+        if (!password) return fail("password", "Enter your password");
         run(() => signIn(email.trim(), password));
     };
 
     const switchMode = (next: Mode) => {
         setMode(next);
         setError(null);
+        setErrorField(null);
         setNoticeDismissed(true);
         setPassword("");
         setConfirmPassword("");
     };
 
-    const inputCls = "field !pl-10 !pr-3 placeholder:text-fg-subtle";
+    const inputCls = "field !pl-10 !pr-3 placeholder:text-fg-subtle aria-invalid:!border-down";
     // Extra right padding so the text never runs under the show/hide button.
     const passwordCls = inputCls.replace("!pr-3", "!pr-11");
     const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none";
@@ -87,25 +104,25 @@ function LoginScreen() {
             {/* Backdrop: masked grid + two slowly drifting glows + a floor fade, so
                 the card sits in a scene instead of on a flat slab. */}
             <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute inset-0 auth-bg-grid" />
+                <div className="absolute inset-0 auth-grid-edges" />
                 <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-accent/15 blur-[130px] rounded-full" />
                 <div className="auth-blob-b absolute bottom-[-22%] right-[-15%] w-[58%] h-[58%] bg-indigo-600/15 blur-[130px] rounded-full" />
                 {/* Fade to the page canvas itself, so there's no lighter band at the foot. */}
                 <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-app-light dark:from-app-dark to-transparent" />
             </div>
 
-            {/* One elevated card centred on the page. Splitting the whole viewport
-                left both halves floating in dead space and forced the form to a
-                width no one wants to type into. */}
-            <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6 md:py-8 [@media(max-height:760px)]:py-4">
+            {/* Full screen from tablet up: brand panel on the left, form on the
+                right. The form itself stays capped at a comfortable typing width.
+                Phones get a single centred card. */}
+            <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6 md:p-0 md:items-stretch [@media(max-height:760px)]:py-4 md:[@media(max-height:760px)]:py-0">
                 {/* No min-height: the card sizes to its content, and the spacing below
                     tightens on short viewports so a 720p laptop never has to scroll. */}
-                <div className="w-full max-w-[430px] md:max-w-[min(1100px,92vw)] xl:max-w-[min(1240px,88vw)] md:grid md:grid-cols-2 md:rounded-[2rem] md:overflow-hidden md:border md:border-zinc-200 md:dark:border-white/10 md:bg-white md:dark:bg-zinc-900/70 md:backdrop-blur-sm md:shadow-2xl">
+                <div className="w-full max-w-[430px] md:max-w-none md:min-h-dvh md:grid md:grid-cols-2 md:bg-[var(--glass-float)] md:backdrop-blur-xl">
                     {/* Showcase panel — tablet and desktop; a phone needs the form, not the art. */}
-                    <aside className="hidden md:flex flex-col justify-between gap-6 2xl:gap-9 p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:p-7 [@media(max-height:800px)]:gap-5 bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 text-white relative overflow-hidden">
-                        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-3xl pointer-events-none" />
+                    <aside className="hidden md:flex flex-col items-center justify-center gap-10 xl:gap-12 p-8 lg:p-12 xl:p-16 2xl:p-20 [@media(max-height:800px)]:p-8 [@media(max-height:800px)]:gap-6 bg-brand-deep text-white relative overflow-hidden">
+                        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
 
-                        <div className="relative">
+                        <div className="relative w-full max-w-[480px]">
                             <div className="flex items-center gap-3 mb-6 2xl:mb-9">
                                 <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
                                     <span className="text-white font-black text-xl italic leading-none">S</span>
@@ -128,11 +145,11 @@ function LoginScreen() {
                             </p>
                         </div>
 
-                        <div className="relative py-2">
+                        <div className="relative w-full max-w-[480px] pl-2 pr-6">
                             <AuthArtwork />
                         </div>
 
-                        <div className="relative grid grid-cols-2 gap-x-5 gap-y-2.5">
+                        <div className="relative w-full grid grid-cols-2 gap-x-5 gap-y-2.5 max-w-[480px]">
                             {["Live prices", "Price targets", "Portfolio P&L", "Research reports"].map(f => (
                                 <span key={f} className="flex items-center gap-2 text-sm font-medium text-blue-50">
                                     <Check className="w-3.5 h-3.5 shrink-0 text-white" strokeWidth={3} /> {f}
@@ -142,13 +159,14 @@ function LoginScreen() {
                     </aside>
 
                     {/* Form panel */}
-                    <main className="flex flex-col justify-center p-0 md:p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:md:p-7">
+                    <main className="relative flex flex-col justify-center p-0 md:p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:md:p-7">
                         {/* Card grows with the viewport, the form does not — inputs stay
                             at a width that is comfortable to type into. */}
-                        <div className="w-full md:max-w-[420px] md:mx-auto">
+                        <div aria-hidden className="hidden md:block absolute inset-0 auth-grid-edges pointer-events-none" />
+                        <div className="relative w-full md:max-w-[420px] md:mx-auto">
                         {/* Brand — the aside carries this on desktop */}
                         <div className="flex flex-col items-center mb-7 md:hidden">
-                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent to-indigo-600 flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
+                            <div className="w-14 h-14 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
                                 <span className="text-white font-black text-3xl italic leading-none">S</span>
                             </div>
                             <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
@@ -187,13 +205,16 @@ function LoginScreen() {
                         ))}
                     </div>
 
-                    <form onSubmit={onSubmit} className="space-y-3">
+                    {/* method="post": a submit before hydration must never put the email in the URL. */}
+                    <form onSubmit={onSubmit} method="post" noValidate className="space-y-3">
                         {mode === "signup" && (
                             <div className="relative">
                                 <UserIcon className={iconCls} strokeWidth={2.5} />
                                 <input
                                     value={name}
-                                    onChange={e => setName(e.target.value)}
+                                    onChange={e => { setName(e.target.value); if (errorField === "name") { setError(null); setErrorField(null); } }}
+                                    id="login-name"
+                                    aria-invalid={errorField === "name" || undefined}
                                     aria-label="Your name"
                                     name="name"
                                     placeholder="Your name"
@@ -208,10 +229,11 @@ function LoginScreen() {
                             <input
                                 type="email"
                                 value={email}
-                                onChange={e => setEmail(e.target.value)}
+                                onChange={e => { setEmail(e.target.value); if (errorField === "email") { setError(null); setErrorField(null); } }}
+                                id="login-email"
                                 aria-label="Email address"
                                 name="email"
-                                aria-invalid={!!error || undefined}
+                                aria-invalid={errorField === "email" || undefined}
                                 placeholder="you@example.com"
                                 autoComplete="email"
                                 inputMode="email"
@@ -225,7 +247,9 @@ function LoginScreen() {
                                 <input
                                     type="tel"
                                     value={phone}
-                                    onChange={e => setPhone(e.target.value)}
+                                    onChange={e => { setPhone(e.target.value); if (errorField === "phone") { setError(null); setErrorField(null); } }}
+                                    id="login-phone"
+                                    aria-invalid={errorField === "phone" || undefined}
                                     aria-label="Phone number"
                                     name="phone"
                                     placeholder="+92 300 1234567"
@@ -237,8 +261,9 @@ function LoginScreen() {
                         )}
 
                         <PasswordField
+                            id="login-password"
                             value={password}
-                            onChange={setPassword}
+                            onChange={v => { setPassword(v); if (errorField === "password") { setError(null); setErrorField(null); } }}
                             ariaLabel={mode === "signup" ? "Password, at least 8 characters" : "Password"}
                             placeholder={mode === "signup" ? "At least 8 characters" : "Password"}
                             autoComplete={mode === "signup" ? "new-password" : "current-password"}
@@ -260,8 +285,9 @@ function LoginScreen() {
                         {mode === "signup" && (
                             <>
                                 <PasswordField
+                                    id="login-confirm"
                                     value={confirmPassword}
-                                    onChange={setConfirmPassword}
+                                    onChange={v => { setConfirmPassword(v); if (errorField === "confirm") { setError(null); setErrorField(null); } }}
                                     ariaLabel="Confirm password"
                                     placeholder="Verify password"
                                     autoComplete="new-password"

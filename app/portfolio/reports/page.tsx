@@ -44,7 +44,7 @@ export default function PortfolioReportsPage() {
     const reload = useCallback(async () => {
         setRefreshing(true);
         setPricing(true);
-        const prices = fetchAllPrices()
+        const prices = fetchAllPrices({ liveHoldings: true, onProgress: setBook })
             .then(setBook)
             .catch(() => undefined)
             .finally(() => setPricing(false));
@@ -72,7 +72,8 @@ export default function PortfolioReportsPage() {
     const fmt = useCallback((amount: number | null | undefined, currency = displayCur) => (
         amount == null
             ? "—"
-            : `${currencySymbol(currency)}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            // Whole units from 1,000 up, two decimals below.
+            : `${amount < 0 ? "−" : ""}${currencySymbol(currency)}${Math.abs(amount).toLocaleString(undefined, Math.abs(amount) >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     ), [displayCur]);
     const fmtDisplay = (amount: number) => fmt(amount, displayCur);
     /** Money-mode formatter for ChangeBadge: absolute value, sign goes in front. */
@@ -241,6 +242,7 @@ export default function PortfolioReportsPage() {
                             <div className="card p-4 min-w-0">
                                 <p className="eyebrow mb-1">Net cash flow</p>
                                 <FitText className="kpi-value"><ChangeBadge value={reportTotals.net} format={absMoney(displayCur)} showArrow={false} /></FitText>
+                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Sold minus bought, after fees</p>
                             </div>
                         </div>
                         {filteredTxns.length === 0 ? (
@@ -314,23 +316,27 @@ export default function PortfolioReportsPage() {
                             <div className="card p-4 min-w-0">
                                 <p className="eyebrow mb-1">Open cost basis</p>
                                 <FitText className="kpi-value num text-fg">{fmtDisplay(pnlTotals.invested)}</FitText>
+                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">What you paid for shares you still hold</p>
                             </div>
                             <div className="card p-4 min-w-0">
                                 <p className="eyebrow mb-1">Current value</p>
                                 <FitText className="kpi-value num text-fg">{pricing ? <span className="text-fg-subtle">…</span> : fmtDisplay(pnlTotals.value)}</FitText>
+                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">{pricing ? "Loading live prices…" : "Those shares at today's price"}</p>
                             </div>
                             <div className="card p-4 min-w-0">
                                 <p className="eyebrow mb-1">Realized P/L</p>
                                 <FitText className="kpi-value"><ChangeBadge value={pnlTotals.realized} format={absMoney(displayCur)} showArrow={false} /></FitText>
+                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Locked in from shares you sold</p>
                             </div>
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Total P/L (incl. realized)</p>
+                                <p className="eyebrow mb-1">Total P/L</p>
                                 <FitText className="kpi-value">{pricing ? <span className="num text-fg-subtle">…</span> : <ChangeBadge value={pnlTotals.total} format={absMoney(displayCur)} showArrow={false} />}</FitText>
                                 {!pricing && pnlTotals.totalPct != null && <ChangeBadge value={pnlTotals.totalPct} variant="pill" className="mt-1.5" />}
+                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Unrealized plus realized</p>
                             </div>
                         </div>
                         <div className="card p-4 sm:p-6">
-                            <SectionHeader as="h3" title="Current positions" icon={<BarChart3 />} subtitle="Unrealized P/L per open position" />
+                            <SectionHeader as="h3" title="Current positions" icon={<BarChart3 />} subtitle="Unrealized P/L: gain or loss on each open position at today's price" />
                             <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5 -mx-4">
                                 {positionRows.map(row => (
                                     <li key={`${row.assetType}:${row.symbol}:${row.currency}`} className="px-4 py-3 flex items-start justify-between gap-3">

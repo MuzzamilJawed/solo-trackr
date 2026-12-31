@@ -22,7 +22,7 @@ const LINE = "M14,176 L52,158 L90,166 L128,126 L166,140 L204,96 L242,112 L280,72
 
 export default function AuthArtwork() {
     return (
-        <div className="relative w-full max-w-[390px] 2xl:max-w-[460px] [@media(max-height:800px)]:max-w-[340px] mx-auto">
+        <div className="relative w-full max-w-[460px] [@media(max-height:800px)]:max-w-[360px]">
             <svg
                 viewBox="0 0 380 210"
                 className="w-full h-auto overflow-visible"

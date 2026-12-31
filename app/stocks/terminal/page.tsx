@@ -31,7 +31,7 @@ function Price({ value, rs = true, className = "" }: { value: number | string | 
     const n = value == null || value === '' ? NaN : Number(value);
     return (
         <span className={`num ${className}`}>
-            {rs && <span className="text-fg-muted font-normal mr-0.5">Rs</span>}
+            {rs && <span className="text-fg-muted font-normal mr-1">Rs</span>}
             {Number.isFinite(n) ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
         </span>
     );
@@ -614,20 +614,25 @@ function MarketTerminalContent() {
                                         {tooFewCandles ? (
                                             <div className="card-empty h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
                                                 <div>
-                                                    <p className="section-title text-fg">Not enough data for this range</p>
+                                                    <p className="section-title text-fg">{candles.length <= 1 ? 'No price history yet' : 'Not enough data for this range'}</p>
                                                     <p className="page-subtitle mt-1">
                                                         {timeframe === TIMEFRAMES[TIMEFRAMES.length - 1]
-                                                            ? (candles.length === 0
-                                                                ? `No price history available for this ${isIndex ? 'index' : 'stock'} right now.`
+                                                            ? (candles.length <= 1
+                                                                ? `The data source has no price history for this ${isIndex ? 'index' : 'stock'} right now. Today's level is shown above.`
                                                                 : `Only ${candles.length} candle${candles.length === 1 ? '' : 's'} available for ${selectedAsset?.symbol ?? 'this selection'} at ${timeframe}.`)
                                                             : <>{candles.length === 0 ? 'No price history came back' : `Only ${candles.length} candle${candles.length === 1 ? '' : 's'} available`} for {selectedAsset?.symbol ?? 'this selection'} at {timeframe}. Try a longer range.</>}
                                                     </p>
                                                 </div>
-                                                <div className="segmented" role="group" aria-label="Timeframe">
+                                                <div className="segmented" role="group" aria-label="Candle size">
                                                     {TIMEFRAMES.map(tf => (
                                                         <button key={tf} type="button" aria-pressed={timeframe === tf} onClick={() => setTimeframe(tf)}>{tf}</button>
                                                     ))}
                                                 </div>
+                                                {isIndex && stocks.length > 0 && (
+                                                    <button type="button" onClick={() => { setViewMode('stocks'); setSelectedAsset([...stocks].sort((a, b) => parseVol(b.volume) - parseVol(a.volume))[0] || null); }} className="btn btn-secondary btn-sm min-h-11 sm:min-h-9" title="Opens the most traded stock today">
+                                                        Chart the most traded stock
+                                                    </button>
+                                                )}
                                             </div>
                                         ) : (
                                             <TradingChart
@@ -679,7 +684,7 @@ function MarketTerminalContent() {
                                         </>
                                     ) : (
                                         <div className="card-inset px-4 py-4 text-center">
-                                            <p className="text-sm text-fg-muted">Support / resistance unavailable — no session range yet</p>
+                                            <p className="text-sm text-fg-muted">Support and resistance appear once today&apos;s high and low are known.</p>
                                         </div>
                                     )}
                                 </div>

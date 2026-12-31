@@ -39,7 +39,7 @@ export default function PortfolioSummary() {
         (async () => {
             setLoading(true);
             try {
-                const b = await fetchAllPrices();
+                const b = await fetchAllPrices({ liveHoldings: true, onProgress: (p) => { if (active) { setBook(p); setLoading(false); } } });
                 if (active) setBook(b);
             } finally {
                 if (active) setLoading(false);
@@ -96,18 +96,18 @@ export default function PortfolioSummary() {
                     <div>
                         <p className="eyebrow mb-1">Current value</p>
                         <FitText className="kpi-value num text-fg">
-                            {wait ? "…" : money(totals.value)}
+                            {wait ? <span className="block h-8 w-40 rounded-md bg-zinc-100 dark:bg-white/5 animate-pulse" aria-label="Loading value" /> : money(totals.value)}
                         </FitText>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                         {[
-                            { label: "Today", val: totals.day, pct: totals.dayPct },
-                            { label: "Total P/L (incl. realized)", val: totals.total, pct: totals.totalPct },
+                            { label: "Today", val: totals.day, pct: totals.dayPct, hint: "Change in value since the last close" },
+                            { label: "Total P/L", val: totals.total, pct: totals.totalPct, hint: "Profit or loss since you bought, including gains already taken on sales" },
                         ].map((m) => (
-                            <div key={m.label} className="card-inset p-3 min-w-0">
+                            <div key={m.label} className="card-inset p-3 min-w-0" title={m.hint}>
                                 <p className="eyebrow mb-1.5">{m.label}</p>
-                                {wait ? <span className="num text-fg-subtle">…</span> : (
+                                {wait ? <span className="block h-4 w-16 rounded bg-zinc-100 dark:bg-white/5 animate-pulse" aria-label="Loading" /> : (
                                     <div className="flex flex-col items-start gap-1">
                                         <ChangeBadge value={m.val} format={money} showArrow={false} decimals={0} className="text-sm" />
                                         {m.pct != null && <ChangeBadge value={m.pct} variant="pill" />}
@@ -119,8 +119,8 @@ export default function PortfolioSummary() {
 
                     <dl className="grid grid-cols-3 gap-3">
                         <div className="min-w-0">
-                            <dt className="eyebrow mb-0.5">Unrealized</dt>
-                            <dd>{wait ? <span className="num text-fg-subtle">…</span> : <ChangeBadge value={totals.unrealized} format={money} showArrow={false} decimals={0} className="text-xs" />}</dd>
+                            <dt className="eyebrow mb-0.5" title="Gain or loss on what you still hold">Unrealized</dt>
+                            <dd>{wait ? <span className="block h-4 w-16 rounded bg-zinc-100 dark:bg-white/5 animate-pulse" aria-label="Loading" /> : <ChangeBadge value={totals.unrealized} format={money} showArrow={false} decimals={0} className="text-xs" />}</dd>
                         </div>
                         <div className="min-w-0">
                             <dt className="eyebrow mb-0.5">Invested</dt>

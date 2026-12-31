@@ -627,15 +627,14 @@ function StocksContent() {
                                             eleven digits of precision nobody reads on a list screen. */}
                                         <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
                                             {([
-                                                ["Volume", marketStats.volume],
-                                                ["Value (PKR)", marketStats.value],
-                                                ["Trades", marketStats.trades],
-                                            ] as const).map(([label, v]) => (
+                                                ["Volume", marketStats.volume, ""],
+                                                ["Value traded", marketStats.value, "Rs "],
+                                                ["Trades", marketStats.trades, ""],
+                                            ] as const).map(([label, v, pre]) => (
                                                 <div key={label}>
                                                     <dt className="eyebrow">{label}</dt>
-                                                    <dd className="num text-sm font-semibold text-fg">
-                                                        <span className="sm:hidden">{abbreviateCount(v)}</span>
-                                                        <span className="hidden sm:inline">{v}</span>
+                                                    <dd className="num text-sm font-semibold text-fg" title={`${pre}${v}`}>
+                                                        {pre}{abbreviateCount(v)}
                                                     </dd>
                                                 </div>
                                             ))}

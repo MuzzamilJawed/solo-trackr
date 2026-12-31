@@ -20,7 +20,7 @@ export default function AuthCard({
     return (
         <div className="min-h-screen h-dvh text-fg overflow-y-auto">
             <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute inset-0 auth-bg-grid" />
+                <div className="absolute inset-0 auth-grid-edges" />
                 <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-accent/15 blur-[130px] rounded-full" />
                 <div className="auth-blob-b absolute bottom-[-22%] right-[-15%] w-[58%] h-[58%] bg-indigo-600/15 blur-[130px] rounded-full" />
                 {/* Fade to the page canvas itself, so there's no lighter band at the foot. */}
@@ -30,7 +30,7 @@ export default function AuthCard({
             <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6">
                 <div className="w-full max-w-[430px]">
                     <div className="flex flex-col items-center mb-7">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent to-indigo-600 flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
+                        <div className="w-14 h-14 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
                             <span className="text-white font-black text-3xl italic leading-none">S</span>
                         </div>
                         <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">

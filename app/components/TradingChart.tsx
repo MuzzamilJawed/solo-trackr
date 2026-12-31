@@ -33,8 +33,26 @@ interface TradingChartProps {
     timeframes?: string[];
 }
 
+/**
+ * Drop a broken newest candle: some feeds publish today's bar with a low (or
+ * close) of 0 before the session has data, which drags the y-axis to negative
+ * prices. A bar is broken if any OHLC value is <= 0, or its low is under half
+ * the previous close.
+ */
+const TF_HINT: Record<string, string> = { "1H": "1 hour per candle", "1D": "1 day per candle", "1W": "1 week per candle", "1M": "1 month per candle" };
+
+function dropBrokenLastCandle<T extends { open?: number; high?: number; low?: number; close?: number }>(rows: T[]): T[] {
+    if (!rows || rows.length < 2) return rows;
+    const last = rows[rows.length - 1];
+    const prev = rows[rows.length - 2];
+    const vals = [last.open, last.high, last.low, last.close].filter((v): v is number => typeof v === "number");
+    const prevClose = typeof prev.close === "number" ? prev.close : 0;
+    const broken = vals.some(v => !(v > 0)) || (prevClose > 0 && typeof last.low === "number" && last.low < prevClose * 0.5);
+    return broken ? rows.slice(0, -1) : rows;
+}
+
 export default function TradingChart({
-    data,
+    data: rawData,
     title,
     onTimeframeChange,
     currentTimeframe = "1D",
@@ -43,6 +61,7 @@ export default function TradingChart({
     priceLines,
     timeframes = ["1H", "1D", "1W", "1M"],
 }: TradingChartProps) {
+    const data = useMemo(() => dropBrokenLastCandle(rawData as any[]) as typeof rawData, [rawData]);
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<any>(null);
     const seriesRef = useRef<any>(null);
@@ -345,7 +364,7 @@ export default function TradingChart({
                     {onTimeframeChange && timeframes.length > 0 && (
                         <div className="segmented" role="group" aria-label="Timeframe">
                             {timeframes.map(tf => (
-                                <button key={tf} type="button" aria-pressed={currentTimeframe === tf} onClick={() => onTimeframeChange(tf)}>
+                                <button key={tf} type="button" aria-pressed={currentTimeframe === tf} onClick={() => onTimeframeChange(tf)} title={TF_HINT[tf] ?? tf} aria-label={TF_HINT[tf] ?? tf}>
                                     {tf}
                                 </button>
                             ))}

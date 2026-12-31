@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import AccountMenu from "./AccountMenu";
 
 interface PageHeaderProps {
     /** Page name in title case, e.g. "Technical analysis". */
@@ -28,9 +29,13 @@ export default function PageHeader({ title, icon, subtitle, actions, children, c
                         {icon && <span className="shrink-0 text-accent [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6" aria-hidden>{icon}</span>}
                         <span className="truncate">{title}</span>
                     </h1>
-                    {subtitle && <p className="page-subtitle mt-1 line-clamp-2">{subtitle}</p>}
+                    {subtitle && <p className="page-subtitle mt-1 line-clamp-1 sm:line-clamp-2">{subtitle}</p>}
                 </div>
-                {actions && <div className="shrink-0 flex items-center gap-2">{actions}</div>}
+                {/* Page controls, then the account menu (identity, theme, sign out). */}
+                <div className="shrink-0 flex items-center gap-2">
+                    {actions}
+                    <AccountMenu />
+                </div>
             </div>
             {children && <div className={`page-shell mx-auto px-4 sm:px-8 pb-3 ${childrenClassName}`}>{children}</div>}
         </header>

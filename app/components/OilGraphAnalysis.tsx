@@ -217,7 +217,7 @@ export default function OilGraphAnalysis() {
                             >
                                 <p className={`text-sm font-semibold truncate ${active ? 'text-accent' : 'text-fg'}`}>{item.name}</p>
                                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                                    <span className="num text-sm text-fg-2 whitespace-nowrap">{price != null ? `${sym}${price.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : '—'}</span>
+                                    <span className="num text-sm text-fg-2 whitespace-nowrap">{price != null ? `${sym}${price.toLocaleString(undefined, price >= 1000 ? { maximumFractionDigits: 0 } : { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : '—'}</span>
                                     <ChangeBadge value={typeof item.changePercent === 'number' ? item.changePercent : null} className="text-xs" />
                                 </div>
                             </button>
@@ -226,9 +226,11 @@ export default function OilGraphAnalysis() {
                 </div>
             </div>
 
+            {/* Chart beside the ranking — the same chart + side panel layout as the other market screens */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
             {/* ── Interactive candlestick ── */}
-            <section className="card p-3 sm:p-6" aria-label="Price chart">
-                <div className="h-[420px] sm:h-[600px] w-full">
+            <section className="card p-3 sm:p-6 lg:col-span-2" aria-label="Price chart">
+                <div className="h-[420px] sm:h-[560px] w-full">
                     {candleHistory.status === "unavailable" ? (
                         <div className="card-empty h-full flex flex-col items-center justify-center gap-2 text-center p-4">
                             <h2 className="section-title text-fg">Price chart</h2>
@@ -241,7 +243,7 @@ export default function OilGraphAnalysis() {
                         </div>
                     ) : (
                         <TradingChart
-                            title={`${activeName} (${tableCurrency})`}
+                            title={`${activeName} · ${tableCurrency}`}
                             data={candles}
                             currentTimeframe={candleTimeframe}
                             onTimeframeChange={setCandleTimeframe}
@@ -252,8 +254,52 @@ export default function OilGraphAnalysis() {
                 </div>
             </section>
 
-            {/* Trend + comparison sit side by side from xl up, stacked below it */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 sm:gap-8">
+                {/* ── Performance comparison ── */}
+                <section className="card p-4 sm:p-6 flex flex-col min-w-0">
+                    <SectionHeader title="Performance comparison" subtitle="Every contract ranked by % change · tap one for details" />
+                    <div className="segmented w-full mb-4" role="group" aria-label="Comparison period">
+                        {COMPARE_METRICS.map((m) => (
+                            <button key={m.key} onClick={() => setCompareMetric(m.key)} aria-pressed={compareMetric === m.key} className="flex-1">
+                                {m.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="space-y-1">
+                        {comparison.rows.map((row) => {
+                            const pos = row.value >= 0;
+                            const widthPct = (Math.abs(row.value) / comparison.maxAbs) * 100;
+                            return (
+                                <button
+                                    key={row.key}
+                                    onClick={() => router.push(`/oil/${row.key}`)}
+                                    className="w-full min-h-11 group flex items-center gap-2 sm:gap-4 text-left rounded-lg px-1 hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
+                                >
+                                    <span className="w-24 sm:w-28 shrink-0 text-sm text-fg-2 group-hover:text-accent transition-colors truncate" title={row.name}>
+                                        {row.name}
+                                    </span>
+                                    <div className="flex-1 flex items-center h-6 relative" aria-hidden>
+                                        <div className="absolute left-1/2 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
+                                        <div className="w-1/2 flex justify-end">
+                                            {!pos && <div className="h-3 rounded-l bg-down" style={{ width: `${widthPct}%` }} />}
+                                        </div>
+                                        <div className="w-1/2 flex justify-start">
+                                            {pos && <div className="h-3 rounded-r bg-up" style={{ width: `${widthPct}%` }} />}
+                                        </div>
+                                    </div>
+                                    <ChangeBadge value={row.value} className="w-[72px] shrink-0 justify-end text-sm" />
+                                </button>
+                            );
+                        })}
+                        {comparison.rows.length === 0 && (
+                            <p className="card-empty py-10 text-center page-subtitle">No comparison data available.</p>
+                        )}
+                    </div>
+                </section>
+            </div>
+
+            {/* Closing-price trend, full width under the chart */}
+            <div>
                 {/* ── Price trend (area) ── */}
                 <section className="card p-4 sm:p-6 flex flex-col min-w-0">
                     <SectionHeader title="Price trend" subtitle={`${activeName}, closing price in ${tableCurrency}`} />
@@ -307,48 +353,6 @@ export default function OilGraphAnalysis() {
                     </div>
                 </section>
 
-                {/* ── Performance comparison ── */}
-                <section className="card p-4 sm:p-6 flex flex-col min-w-0">
-                    <SectionHeader title="Performance comparison" subtitle="Every energy contract, ranked by % change" />
-                    <div className="segmented w-full mb-4" role="group" aria-label="Comparison period">
-                        {COMPARE_METRICS.map((m) => (
-                            <button key={m.key} onClick={() => setCompareMetric(m.key)} aria-pressed={compareMetric === m.key} className="flex-1">
-                                {m.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="space-y-1">
-                        {comparison.rows.map((row) => {
-                            const pos = row.value >= 0;
-                            const widthPct = (Math.abs(row.value) / comparison.maxAbs) * 100;
-                            return (
-                                <button
-                                    key={row.key}
-                                    onClick={() => router.push(`/oil/${row.key}`)}
-                                    className="w-full min-h-11 group flex items-center gap-2 sm:gap-4 text-left rounded-lg px-1 hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
-                                >
-                                    <span className="w-24 sm:w-32 shrink-0 text-sm text-fg-2 group-hover:text-accent transition-colors truncate" title={row.name}>
-                                        {row.name}
-                                    </span>
-                                    <div className="flex-1 flex items-center h-6 relative" aria-hidden>
-                                        <div className="absolute left-1/2 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
-                                        <div className="w-1/2 flex justify-end">
-                                            {!pos && <div className="h-3 rounded-l bg-down" style={{ width: `${widthPct}%` }} />}
-                                        </div>
-                                        <div className="w-1/2 flex justify-start">
-                                            {pos && <div className="h-3 rounded-r bg-up" style={{ width: `${widthPct}%` }} />}
-                                        </div>
-                                    </div>
-                                    <ChangeBadge value={row.value} className="w-[72px] shrink-0 justify-end text-sm" />
-                                </button>
-                            );
-                        })}
-                        {comparison.rows.length === 0 && (
-                            <p className="card-empty py-10 text-center page-subtitle">No comparison data available.</p>
-                        )}
-                    </div>
-                </section>
             </div>
         </div>
     );

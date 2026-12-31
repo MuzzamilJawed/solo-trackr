@@ -112,30 +112,39 @@ export default function OilDetailPage() {
         return computePivotLevels(prev.high, prev.low, prev.close);
     }, [candles]);
 
+    // Whole units from 1,000 up (house style), 2 dp above 10, 4 dp for pennies.
     const formatPrice = (val: number) => {
-        if (typeof val !== 'number') return '---';
-        return val.toLocaleString(undefined, {
-            minimumFractionDigits: val < 10 ? 4 : 2,
-            maximumFractionDigits: val < 10 ? 4 : 2
-        });
+        if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+        const d = val >= 1000 ? 0 : val < 10 ? 4 : 2;
+        return val.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
     };
+    const backButton = (
+        <button type="button" onClick={() => router.push('/oil')} aria-label="Back to oil & energy" title="Back to oil & energy" className="btn-icon">
+            <ArrowLeft className="w-5 h-5" aria-hidden />
+        </button>
+    );
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="flex flex-col items-center gap-4" aria-busy="true">
-                    <div className="w-10 h-10 border-4 border-accent border-t-transparent rounded-full animate-spin"></div>
-                    <p className="page-subtitle">{LOADING_CAPTION}</p>
-                </div>
+            <div className="min-h-screen">
+                <PageHeader title="Oil & energy" actions={backButton} />
+                <main className="page-shell mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[50vh]" aria-busy="true">
+                    <div className="flex flex-col items-center gap-3">
+                        <div className="w-10 h-10 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
+                        <p className="text-sm text-fg-muted">{LOADING_CAPTION}</p>
+                    </div>
+                </main>
             </div>
         );
     }
 
     if (!item) {
         return (
-            <div className="min-h-screen flex items-center justify-center p-4">
-                <div className="card-empty p-8 text-center max-w-md w-full">
-                    <h1 className="page-title text-fg mb-2">{loadError ? "Couldn't load prices" : "Contract not found"}</h1>
+            <div className="min-h-screen">
+                <PageHeader title="Oil & energy" actions={backButton} />
+                <main className="page-shell mx-auto p-4 sm:p-8">
+                <div className="card-empty p-8 sm:p-12 text-center max-w-lg mx-auto">
+                    <h2 className="section-title text-fg mb-2">{loadError ? "Couldn't load prices" : "Contract not found"}</h2>
                     <p className="page-subtitle mb-6">
                         {loadError ? "Check your connection and try again." : "This contract isn't in the energy market feed."}
                     </p>
@@ -146,6 +155,7 @@ export default function OilDetailPage() {
                         <button onClick={() => router.push('/oil')} className={`btn btn-lg ${loadError ? "btn-secondary" : "btn-primary"}`}>Back to oil & energy</button>
                     </div>
                 </div>
+                </main>
             </div>
         );
     }
@@ -213,21 +223,16 @@ export default function OilDetailPage() {
         <div className="min-h-screen">
             <PageHeader
                 title={item.name}
-                subtitle="Energy futures price, history and alerts"
+                subtitle={`Energy futures · ${tableCurrency}`}
                 actions={
                     <>
-                        <button onClick={() => router.push('/oil')} aria-label="Back to oil & energy" title="Back to oil & energy" className="btn-icon hidden sm:inline-flex">
-                            <ArrowLeft strokeWidth={2} aria-hidden />
-                        </button>
+                        {backButton}
                         <CurrencyToggle />
                     </>
                 }
             />
 
             <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
-                <button onClick={() => router.push('/oil')} className="btn btn-ghost btn-sm -ml-2 sm:hidden min-h-11" aria-label="Back to oil & energy">
-                    <ArrowLeft className="w-4 h-4" aria-hidden /> Oil & energy
-                </button>
 
                 {/* KPI row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -240,9 +245,10 @@ export default function OilDetailPage() {
                     <StatCard label="1 year ago" value={priceAgo(perf[3].value)} icon={<Calendar />} change={perf[3].value ?? undefined} />
                 </div>
 
-                {/* Main chart */}
-                <section className="card p-3 sm:p-6" aria-label="Price chart">
-                    <div className="h-[420px] sm:h-[600px] w-full">
+                {/* Chart + side panel — the same detail layout as NASDAQ and crypto */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
+                <section className="card p-3 sm:p-6 lg:col-span-2" aria-label="Price chart">
+                    <div className="h-[420px] sm:h-[560px] w-full">
                         {historyState === "loading" && candles.length === 0 ? (
                             <div className="card-empty h-full flex flex-col items-center justify-center gap-3 text-center p-4" aria-busy="true">
                                 <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
@@ -260,7 +266,7 @@ export default function OilDetailPage() {
                             </div>
                         ) : (
                             <TradingChart
-                                title={`${item.name} (${tableCurrency})`}
+                                title={`${item.name} · ${tableCurrency}`}
                                 data={candles}
                                 currentTimeframe={timeframe}
                                 onTimeframeChange={setTimeframe}
@@ -271,9 +277,7 @@ export default function OilDetailPage() {
                     </div>
                 </section>
 
-                {/* Analytics: real performance + levels + working alerts */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-                    <div className="space-y-6 sm:space-y-8">
+                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 items-start gap-6 sm:gap-8 lg:gap-6">
                         <section className="card p-4 sm:p-6">
                             <SectionHeader title="Performance" icon={<BarChart3 />} />
                             <div className="space-y-3">
@@ -283,7 +287,7 @@ export default function OilDetailPage() {
                                     const w = (Math.abs(v) / perfMaxAbs) * 100;
                                     return (
                                         <div key={p.label} className="flex items-center gap-3">
-                                            <span className="w-20 shrink-0 text-sm text-fg-muted">{p.label}</span>
+                                            <span className="w-16 shrink-0 text-sm text-fg-muted">{p.label}</span>
                                             <div className="flex-1 flex items-center h-5 relative" aria-hidden>
                                                 <div className="absolute left-1/2 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
                                                 <div className="w-1/2 flex justify-end">
@@ -293,7 +297,7 @@ export default function OilDetailPage() {
                                                     {p.value != null && pos && <div className="h-3 rounded-r bg-up" style={{ width: `${w}%` }} />}
                                                 </div>
                                             </div>
-                                            <ChangeBadge value={p.value} className="w-20 shrink-0 justify-end text-sm" />
+                                            <ChangeBadge value={p.value} className="w-[4.5rem] shrink-0 justify-end text-sm" />
                                         </div>
                                     );
                                 })}
@@ -305,12 +309,12 @@ export default function OilDetailPage() {
                                 <SectionHeader
                                     title="Pivot levels"
                                     icon={<Target />}
-                                    subtitle={`Classic pivots from the previous ${periodName[timeframe] ?? 'period'}'s high, low and close`}
+                                    subtitle={`R = resistance above, S = support below · from the previous ${periodName[timeframe] ?? 'period'}`}
                                 />
                                 <ul className="divide-y divide-zinc-100 dark:divide-white/5">
                                     {levelRows.map((l) => (
                                         <li key={l.label} className="flex items-center justify-between py-2.5">
-                                            <span className="eyebrow">{l.label}</span>
+                                            <span className={`text-sm font-semibold ${l.label === 'Pivot' ? 'text-fg-2' : l.tone}`}>{l.label}</span>
                                             <span className={`num text-sm font-semibold ${l.tone}`}>{priceSymbol}{formatPrice(l.value)}</span>
                                         </li>
                                     ))}
@@ -321,12 +325,14 @@ export default function OilDetailPage() {
                                 </div>
                             </section>
                         )}
-                    </div>
+                    </aside>
+                </div>
 
-                    {/* Working price alerts for this contract */}
-                    <section className="card p-4 sm:p-6 flex flex-col">
-                        <SectionHeader title="Price alerts" icon={<Bell />} subtitle={`Get notified when ${item.name} reaches your level`} />
+                    {/* Working price alerts for this contract: form beside the list */}
+                    <section className="card p-4 sm:p-6">
+                        <SectionHeader title="Price alerts" icon={<Bell />} subtitle={`Get a notice when ${item.name} crosses your price`} />
 
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                         <div className="card-inset p-3 sm:p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row gap-2">
                                 <div className="segmented shrink-0" role="group" aria-label="Alert condition">
@@ -357,11 +363,11 @@ export default function OilDetailPage() {
                             </button>
                         </div>
 
-                        <div className="mt-4 space-y-2 flex-1">
+                        <div className="space-y-2">
                             {myAlerts.length === 0 ? (
                                 <div className="card-empty py-8 px-4 text-center">
                                     <p className="text-sm font-medium text-fg-2">No alerts on {item.name}</p>
-                                    <p className="page-subtitle mt-1">Set one above — it also shows on the oil & energy screen.</p>
+                                    <p className="page-subtitle mt-1">Set a price and you’ll get a notice here and on the oil & energy screen.</p>
                                 </div>
                             ) : myAlerts.map((al) => (
                                 <div key={al.id} className={`card-inset flex items-center justify-between gap-2 p-3 ${al.triggered ? 'border-amber-500/40' : ''}`}>
@@ -382,8 +388,8 @@ export default function OilDetailPage() {
                                 </div>
                             ))}
                         </div>
+                        </div>
                     </section>
-                </div>
             </main>
         </div>
     );

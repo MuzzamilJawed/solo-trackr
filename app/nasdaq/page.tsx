@@ -288,8 +288,9 @@ export default function NasdaqPage() {
 
         // Category Filtering
         if (categoryFilter !== 'all') {
-            if (categoryFilter === 'gainers') updated = updated.sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0)).slice(0, 50);
-            else if (categoryFilter === 'losers') updated = updated.sort((a, b) => (a.changePercent || 0) - (b.changePercent || 0)).slice(0, 50);
+            // Gainers / losers only list stocks that actually moved that way.
+            if (categoryFilter === 'gainers') updated = updated.filter(s => (s.changePercent || 0) > 0).sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0)).slice(0, 50);
+            else if (categoryFilter === 'losers') updated = updated.filter(s => (s.changePercent || 0) < 0).sort((a, b) => (a.changePercent || 0) - (b.changePercent || 0)).slice(0, 50);
             else if (categoryFilter === 'active') updated = updated.sort((a, b) => (parseInt(b.volume.replace(/,/g, '')) || 0) - (parseInt(a.volume.replace(/,/g, '')) || 0)).slice(0, 50);
         }
 
@@ -549,7 +550,18 @@ export default function NasdaqPage() {
                     {!loading && filteredStocks.length === 0 ? (
                         <div className="card-empty py-16 text-center px-6">
                             <SearchX className="w-8 h-8 mx-auto mb-3 text-fg-subtle" strokeWidth={1.5} aria-hidden />
-                            <p className="text-sm text-fg-muted">No stocks match these filters.</p>
+                            <p className="text-sm text-fg-muted">
+                                {categoryFilter === 'losers' ? 'No stocks are down right now.' : categoryFilter === 'gainers' ? 'No stocks are up right now.' : activeWatchlistId ? 'No stocks in this watchlist match.' : 'No stocks match these filters.'}
+                            </p>
+                            {(searchTerm || filter !== 'all' || categoryFilter !== 'all' || activeWatchlistId) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setSearchTerm(''); setFilter('all'); setCategoryFilter('all'); setActiveWatchlistId(null); }}
+                                    className="btn btn-secondary mt-4"
+                                >
+                                    Clear filters
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <>

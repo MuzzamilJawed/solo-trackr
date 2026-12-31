@@ -11,6 +11,12 @@ interface Props {
     placeholder?: string;
     className?: string;
     ariaLabel?: string;
+    /** id for the input, so a <label htmlFor> can point at it. */
+    id?: string;
+    /** Marks the input invalid (red border via .field[aria-invalid]). */
+    invalid?: boolean;
+    /** id of the element holding this field's error message. */
+    describedBy?: string;
 }
 
 const MAX = 8;
@@ -30,7 +36,7 @@ function rank(o: SymbolOption, q: string): number {
 // Type a symbol OR part of the company name ("pak petro") and pick from the
 // matches. Searches EVERY option — unlike a native <datalist> over a truncated
 // list — and still lets you enter a symbol that isn't listed.
-export default function SymbolPicker({ value, onChange, options, placeholder, className = "field", ariaLabel = "Symbol" }: Props) {
+export default function SymbolPicker({ value, onChange, options, placeholder, className = "field", ariaLabel = "Symbol", id, invalid, describedBy }: Props) {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const listId = useId();
@@ -68,6 +74,9 @@ export default function SymbolPicker({ value, onChange, options, placeholder, cl
     return (
         <div ref={wrapRef} className="relative">
             <input
+                id={id}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
                 value={value}
                 onChange={e => { onChange(e.target.value.toUpperCase()); setActive(0); setOpen(true); }}
                 onFocus={() => setOpen(true)}

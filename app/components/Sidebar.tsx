@@ -2,18 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
+import { useState, useEffect, useRef } from "react";
 import { useSidebar } from "../context/SidebarContext";
 import { useSettings } from "../context/SettingsContext";
 import { useAuth } from "../context/AuthContext";
 import { isModuleEnabled } from "../lib/modules";
-import UserMenu from "./UserMenu";
 import { useBackHandler } from "../lib/backStack";
 import {
   LayoutDashboard, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel,
   Briefcase, Star, Wallet, Settings, ChevronsLeft, ChevronsRight, X,
-  Sun, Moon, Monitor, CandlestickChart, LineChart, ChevronDown, ListFilter,
+  CandlestickChart, LineChart, ChevronDown, ListFilter,
   UserCircle, Users, ClipboardList, Search, Newspaper, Activity, CalendarClock,
 } from "lucide-react";
 
@@ -91,9 +89,6 @@ const navigationGroups = [
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-  const [currentTime, setCurrentTime] = useState("");
-  const { theme, setTheme } = useTheme();
   const { collapsed, toggleCollapsed, mobileOpen: isOpen, setMobileOpen: setIsOpen } = useSidebar();
   const { settings } = useSettings();
   const { user } = useAuth();
@@ -112,16 +107,20 @@ export default function Sidebar() {
     .map(g => ({ ...g, items: g.items.filter((it: any) => !it.module || isModuleEnabled(settings.modules, it.module)) }))
     .filter(g => g.items.length > 0);
 
+  // Phone drawer: Escape closes it, focus moves into it on open and
+  // back to whatever opened it (hamburger or the bottom bar's More) on close.
+  const asideRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    setMounted(true);
-    setCurrentTime(new Date().toLocaleTimeString());
-
-    const interval = setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString());
-    }, 60000);
-
-    return () => clearInterval(interval);
-  }, []);
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    asideRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setIsOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+    };
+  }, [isOpen, setIsOpen]);
 
   // Handle closing on navigation for mobile
   useEffect(() => {
@@ -148,8 +147,9 @@ export default function Sidebar() {
       <button
         onClick={() => setIsOpen(true)}
         aria-label="Open menu"
+        title="Open menu"
         aria-expanded={isOpen}
-        className={`lg:hidden fixed top-[calc(0.625rem_+_var(--sa-top))] left-3 z-[100] w-11 h-11 glass-chrome text-fg border border-[var(--glass-card-border)] rounded-xl shadow-lg items-center justify-center active:scale-90 transition-transform ${isOpen ? "hidden" : "flex"}`}
+        className={`lg:hidden fixed top-[calc(0.625rem_+_var(--sa-top))] sm:top-[calc(1.75rem_+_var(--sa-top))] left-3 z-[100] w-11 h-11 glass-chrome text-fg border border-[var(--glass-card-border)] rounded-xl shadow-lg items-center justify-center active:scale-90 transition-transform ${isOpen ? "hidden" : "flex"}`}
       >
         <span className="flex flex-col items-center justify-center gap-[3px]">
           <span className="block w-[18px] h-[2px] bg-current rounded-full"></span>
@@ -166,35 +166,28 @@ export default function Sidebar() {
         />
       )}
 
-      {/* The nav scrolls on its own so the account + theme footer stays pinned
-          to the bottom instead of being pushed off short screens. */}
+      {/* The nav scrolls on its own. No footer: the old "Last updated" line only
+          showed the wall clock, and it clipped the last nav items on short screens. */}
       <aside
+        ref={asideRef}
+        tabIndex={-1}
         role={isOpen ? "dialog" : undefined}
         aria-modal={isOpen ? true : undefined}
         aria-label="Navigation menu"
-        className={`fixed left-0 top-0 h-screen h-dvh w-[min(18rem,88vw)] ${collapsed ? "lg:w-20" : "lg:w-64"} glass-chrome text-fg shadow-[var(--glass-shadow)] overflow-hidden flex flex-col border-r border-[var(--glass-card-border)] transition-[transform,width] duration-300 z-[95]
+        className={`outline-none fixed left-0 top-0 h-screen h-dvh w-[min(18rem,88vw)] ${collapsed ? "lg:w-20" : "lg:w-64"} bg-brand-deep text-white shadow-[var(--glass-shadow)] overflow-hidden flex flex-col border-r border-white/10 [&_:focus-visible]:!outline-white/90 transition-[transform,width] duration-300 z-[95]
         ${isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
 
-        <div className={`pl-5 sm:pl-6 pr-2 py-6 pt-[calc(1.5rem_+_var(--sa-top))] ${collapsed ? "lg:pl-2 lg:pr-1 lg:py-3" : ""} border-b border-[var(--glass-card-border)] flex justify-between items-center gap-2`}>
+        <div className={`pl-5 sm:pl-6 pr-2 py-6 pt-[calc(1.5rem_+_var(--sa-top))] ${collapsed ? "lg:px-0 lg:justify-center" : ""} border-b border-white/10 flex justify-between items-center gap-2`}>
           <Link className="flex items-center gap-3 min-w-0" href="/">
-            <div className={`w-9 h-9 ${collapsed ? "lg:w-8 lg:h-8" : ""} shrink-0 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/25`}>
+            <div className={`w-9 h-9 shrink-0 rounded-xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center shadow-lg shadow-black/20`}>
               <span className="text-white font-black text-xl italic leading-none">S</span>
             </div>
             <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
-              <h1 className="text-base font-black tracking-tighter italic uppercase leading-none whitespace-nowrap">Solo<span className="text-blue-500">Trackr</span></h1>
-              <p className="text-[11px] text-fg-muted mt-1 whitespace-nowrap">All markets, one place</p>
+              <h1 className="text-base font-black tracking-tighter italic uppercase leading-none whitespace-nowrap">Solo<span className="text-sky-300">Trackr</span></h1>
+              <p className="text-[11px] text-white/60 mt-1 whitespace-nowrap">All markets, one place</p>
             </div>
           </Link>
-          <button onClick={() => setIsOpen(false)} aria-label="Close menu" className="lg:hidden shrink-0 w-10 h-10 -mr-1 flex items-center justify-center rounded-lg text-fg-muted hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-90 transition-all"><X className="w-5 h-5" strokeWidth={2.5} /></button>
-          {/* Desktop collapse / expand toggle — same row as logo, on the right */}
-          <button
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className={`hidden lg:flex shrink-0 items-center justify-center rounded-lg text-fg-muted hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all ${collapsed ? "w-6 h-8" : "w-8 h-8"}`}
-          >
-            {collapsed ? <ChevronsRight className="w-4 h-4" strokeWidth={2.5} /> : <ChevronsLeft className="w-4 h-4" strokeWidth={2.5} />}
-          </button>
+          <button onClick={() => setIsOpen(false)} aria-label="Close menu" title="Close menu" className="lg:hidden shrink-0 w-10 h-10 -mr-1 flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 active:scale-90 transition-all"><X className="w-5 h-5" strokeWidth={2.5} /></button>
         </div>
 
         {/* Search: its own full-width row (it used to be an icon squeezed into the header,
@@ -205,24 +198,29 @@ export default function Sidebar() {
             onClick={() => { setIsOpen(false); window.dispatchEvent(new Event("open-search")); }}
             aria-label="Search stocks"
             title="Search stocks (Ctrl+K)"
-            className={`w-full min-h-11 flex items-center gap-3 px-3.5 rounded-xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-sm text-fg-muted hover:text-zinc-800 dark:hover:text-zinc-200 active:scale-[0.98] transition-all ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+            className={`w-full min-h-11 flex items-center gap-3 px-3.5 ${collapsed ? "lg:justify-center lg:px-0 lg:gap-0" : ""} rounded-xl bg-white/10 border border-white/15 text-sm text-white/70 hover:text-white hover:bg-white/15 active:scale-[0.98] transition-all ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
           >
             <Search className="w-4 h-4 shrink-0" strokeWidth={2.5} aria-hidden />
             <span className={`flex-1 text-left truncate ${collapsed ? "lg:hidden" : ""}`}>Search stocks…</span>
-            <kbd className={`hidden lg:inline text-[11px] font-semibold px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/10 ${collapsed ? "lg:hidden" : ""}`}>Ctrl K</kbd>
+            <kbd className={`${collapsed ? "hidden" : "hidden lg:inline"} text-[11px] font-semibold px-1.5 py-0.5 rounded bg-white/10 text-white/70`}>Ctrl K</kbd>
           </button>
         </div>
 
-        <nav className="p-4 space-y-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-          {visibleGroups.map((group) => (
+        <nav aria-label="Main" className="p-4 pb-[calc(1rem_+_var(--sa-bottom))] space-y-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+          {visibleGroups.map((group, gi) => (
             <div key={group.title} className="space-y-2">
-              <h2 className={`eyebrow px-4 mb-2 ${collapsed ? "lg:hidden" : ""}`}>
+              <h2 className={`eyebrow !text-white/50 px-4 mb-2 ${collapsed ? "lg:hidden" : ""}`}>
                 {group.title}
               </h2>
+              {/* Collapsed rail: a hairline stands in for the group heading. */}
+              {collapsed && gi > 0 && <div aria-hidden className="hidden lg:block mx-3 -mt-2 border-t border-white/10" />}
               <div className="space-y-1">
                 {group.items.map((item: any) => {
                   const isActive = pathname === item.href;
                   const children = item.children as { name: string; href: string; icon?: any }[] | undefined;
+                  // On a child page the parent is tinted too, so the collapsed rail
+                  // (which hides submenus) still shows where you are.
+                  const inSection = !isActive && !!children?.some((c) => c.href === pathname);
                   const hasChildren = !!(children && children.length > 0);
                   const menuOpen = !!openMenus[item.href];
                   return (
@@ -233,8 +231,10 @@ export default function Sidebar() {
                           title={item.name}
                           aria-current={isActive ? "page" : undefined}
                           className={`flex-1 flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-300 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${isActive
-                            ? "bg-accent/10 dark:bg-accent/15 text-accent"
-                            : "text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-fg"
+                            ? "bg-white/15 text-white ring-1 ring-white/15"
+                            : inSection
+                              ? "text-white hover:bg-white/10"
+                              : "text-white/80 hover:bg-white/10 hover:text-white [&>svg]:text-white/70 hover:[&>svg]:text-white"
                             }`}
                         >
                           <item.icon className="w-5 h-5 shrink-0" strokeWidth={2} />
@@ -249,7 +249,7 @@ export default function Sidebar() {
                             aria-label={menuOpen ? `Collapse ${item.name} submenu` : `Expand ${item.name} submenu`}
                             aria-expanded={menuOpen}
                             title={menuOpen ? "Collapse" : "Expand"}
-                            className={`shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-fg-muted hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all ${collapsed ? "lg:hidden" : ""}`}
+                            className={`shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-all ${collapsed ? "lg:hidden" : ""}`}
                           >
                             <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${menuOpen ? "rotate-180" : ""}`} strokeWidth={2.5} />
                           </button>
@@ -258,7 +258,7 @@ export default function Sidebar() {
 
                       {/* Nested submenu (e.g. PSX → Trade Analytics) */}
                       {hasChildren && menuOpen && (
-                        <div className={`mt-1 ml-[26px] pl-3 border-l border-[var(--glass-card-border)] space-y-1 ${collapsed ? "lg:hidden" : ""}`}>
+                        <div className={`mt-1 ml-[26px] pl-3 border-l border-white/10 space-y-1 ${collapsed ? "lg:hidden" : ""}`}>
                           {children!.map((child) => {
                             const childActive = pathname === child.href;
                             return (
@@ -268,8 +268,8 @@ export default function Sidebar() {
                                 title={child.name}
                                 aria-current={childActive ? "page" : undefined}
                                 className={`flex items-center gap-2.5 px-3 min-h-10 rounded-lg text-[13px] font-medium transition-all duration-300 ${childActive
-                                  ? "bg-accent/10 dark:bg-accent/15 text-accent"
-                                  : "text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-fg"
+                                  ? "bg-white/15 text-white ring-1 ring-white/15"
+                                  : "text-white/80 hover:bg-white/10 hover:text-white [&>svg]:text-white/70 hover:[&>svg]:text-white"
                                   }`}
                               >
                                 {child.icon && <child.icon className="w-4 h-4 shrink-0" strokeWidth={2} />}
@@ -287,49 +287,18 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        <div className="shrink-0 p-4 border-t border-[var(--glass-card-border)] bg-black/[0.02] dark:bg-white/[0.02]">
-          <UserMenu collapsed={collapsed} />
-
-          <div className="mb-4">
-            <p id="sidebar-theme-label" className={`eyebrow mb-2 ${collapsed ? "lg:hidden" : ""}`}>Theme</p>
-            <div role="group" aria-labelledby="sidebar-theme-label" className={`flex bg-zinc-200 dark:bg-zinc-800 rounded-lg p-1 ${collapsed ? "lg:flex-col lg:gap-1" : ""}`}>
-              <button
-                data-testid="theme-toggle-light"
-                onClick={() => setTheme('light')}
-                aria-pressed={mounted && theme === 'light'}
-                aria-label="Light theme"
-                className={`flex-1 flex items-center justify-center p-1.5 min-h-[36px] lg:min-h-0 rounded transition-all ${theme === 'light' ? 'bg-white dark:bg-zinc-600 text-fg shadow' : 'text-fg-muted hover:text-zinc-900 dark:hover:text-zinc-200'}`}
-                title="Light Mode"
-              >
-                <Sun className="w-4 h-4" strokeWidth={2} />
-              </button>
-              <button
-                data-testid="theme-toggle-dark"
-                onClick={() => setTheme('dark')}
-                aria-pressed={mounted && theme === 'dark'}
-                aria-label="Dark theme"
-                className={`flex-1 flex items-center justify-center p-1.5 min-h-[36px] lg:min-h-0 rounded transition-all ${theme === 'dark' ? 'bg-white dark:bg-zinc-600 text-fg shadow' : 'text-fg-muted hover:text-zinc-900 dark:hover:text-zinc-200'}`}
-                title="Dark Mode"
-              >
-                <Moon className="w-4 h-4" strokeWidth={2} />
-              </button>
-              <button
-                onClick={() => setTheme('system')}
-                aria-pressed={mounted && theme === 'system'}
-                aria-label="System theme"
-                className={`flex-1 flex items-center justify-center p-1.5 min-h-[36px] lg:min-h-0 rounded transition-all ${theme === 'system' ? 'bg-white dark:bg-zinc-600 text-fg shadow' : 'text-fg-muted hover:text-zinc-900 dark:hover:text-zinc-200'}`}
-                title="System Auto"
-              >
-                <Monitor className="w-4 h-4" strokeWidth={2} />
-              </button>
-            </div>
-          </div>
-
-          <p className={`text-xs text-fg-muted ${collapsed ? "lg:hidden" : ""}`}>
-            Last updated: {mounted ? currentTime : "--:--"}
-          </p>
-        </div>
       </aside>
+
+      {/* Desktop collapse / expand: a round tab on the sidebar's edge, outside the
+          sidebar itself so the collapsed logo can sit centred. */}
+      <button
+        onClick={toggleCollapsed}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        className={`hidden lg:flex fixed z-[96] top-[calc(1.875rem_+_var(--sa-top))] ${collapsed ? "left-[calc(5rem_-_0.75rem)]" : "left-[calc(16rem_-_0.75rem)]"} w-6 h-6 items-center justify-center rounded-full bg-[#1e1b4b] border border-white/15 shadow-[var(--glass-shadow)] text-white/70 hover:text-white hover:bg-[#2e2a6b] transition-[left,color,background-color] duration-300`}
+      >
+        {collapsed ? <ChevronsRight className="w-3.5 h-3.5" strokeWidth={2.5} /> : <ChevronsLeft className="w-3.5 h-3.5" strokeWidth={2.5} />}
+      </button>
     </>
   );
 }

@@ -20,17 +20,16 @@ const TYPE_LABEL: Record<AssetType, string> = {
 // Add a symbol to a chosen category. The market type is locked to the category's
 // type once it holds items (so a list never mixes types); for an empty category
 // you pick the type and the first add sets it.
-export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onSelectCategory }: WatchlistAddBarProps) {
-    const [catId, setCatId] = useState<string | null>(activeId);
+// It always adds to the list selected in the page's tabs (a separate list picker
+// here used to drift out of sync with the tabs, so adds landed in the wrong list).
+export default function WatchlistAddBar({ watchlists, activeId, book, onAdd }: WatchlistAddBarProps) {
     const [pickType, setPickType] = useState<AssetType>("PSX");
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const boxRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => { setCatId(prev => prev ?? activeId); }, [activeId]);
-
-    const targetId = catId ?? activeId;
+    const targetId = activeId;
     const targetWl = watchlists.find(w => w._id === targetId);
     const locked = (targetWl?.symbols?.length || 0) > 0;   // type is fixed once it has items
     const lockedType = (targetWl?.type || "PSX") as AssetType;
@@ -77,7 +76,6 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
         const id = targetId;
         if (!sym || !id) return;
         onAdd(id, sym, effectiveType);
-        if (id !== activeId) onSelectCategory(id);
         setQuery("");
         setOpen(false);
     };
@@ -98,21 +96,14 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
         <div className="card p-3 sm:p-4">
             <div className="flex items-center gap-2 mb-3">
                 <FolderPlus className="w-[18px] h-[18px] text-accent shrink-0" strokeWidth={2} aria-hidden />
-                <h2 className="section-title text-fg">Add to watchlist</h2>
-                <p className="hidden md:block page-subtitle">Pick a list and market — the symbol appears as a card below</p>
+                <h2 className="section-title text-fg truncate">Add to {targetWl?.name ? `“${targetWl.name}”` : "watchlist"}</h2>
+                <p className="hidden md:block page-subtitle">Search a symbol. It appears as a card below.</p>
             </div>
 
             <div className="flex flex-wrap items-stretch gap-2">
-                {/* Target category */}
-                <select value={targetId ?? ""} onChange={e => setCatId(e.target.value)} className={ctrl} title="Add to which watchlist" aria-label="Watchlist">
-                    {watchlists.map(wl => (
-                        <option key={wl._id} value={wl._id}>{wl.name} ({wl.symbols?.length || 0})</option>
-                    ))}
-                </select>
-
                 {/* Market type — locked once the category has items */}
                 {locked ? (
-                    <span className={`${ctrl} flex items-center gap-1.5 cursor-not-allowed text-fg-muted`} title={`This list only holds ${TYPE_LABEL[lockedType]}`}>
+                    <span className={`${ctrl} hidden sm:flex items-center gap-1.5 text-fg-muted`} title={`This list only holds ${TYPE_LABEL[lockedType]}`}>
                         <Lock className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden />
                         <span className="text-sm">{TYPE_LABEL[lockedType]}</span>
                     </span>

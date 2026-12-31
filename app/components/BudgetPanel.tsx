@@ -65,6 +65,8 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
 
             {editing ? (
                 // Fill the width it gets (half a row next to a chart, or the full row).
+                <>
+                <p className="page-subtitle -mt-1 mb-3">Limits for this month, in {currency}. Leave a box empty for no limit. Changes save as you type.</p>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
                     {categories.map(c => (
                         <label key={c} className="block">
@@ -89,6 +91,7 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
                         </label>
                     ))}
                 </div>
+                </>
             ) : (
                 <ul className="space-y-4">
                     {withBudget.map(c => {

@@ -166,7 +166,7 @@ export default function Splash() {
         >
             <div className="relative" style={{ width: 240, height: 240, transform: native ? `scale(${NATIVE_SCALE})` : undefined }}>
             {/* ambient glow — breathes */}
-            <div className="splash-glow absolute top-1/2 left-1/2 w-[320px] h-[320px] rounded-full bg-blue-600/15 blur-[100px] pointer-events-none" />
+            <div className="splash-glow absolute top-1/2 left-1/2 w-[320px] h-[320px] rounded-full bg-indigo-600/15 blur-[100px] pointer-events-none" />
 
             {/* orbit stage — pops in on launch (not on native: the OS splash is already up at full size) */}
             <div ref={boxRef} className={`${native ? "" : "splash-stage "}relative`} style={{ width: 240, height: 240 }}>
@@ -185,7 +185,7 @@ export default function Splash() {
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div className={`${native ? "" : "splash-word "}text-center select-none`}>
                         <p className="text-2xl font-black italic uppercase tracking-tighter text-fg leading-none">
-                            Solo<span className="text-blue-500">Trackr</span>
+                            Solo<span className="text-accent">Trackr</span>
                         </p>
                         <p className="text-[11px] font-black uppercase tracking-[0.3em] text-fg-muted mt-2">All Markets · One Place</p>
                     </div>
@@ -195,7 +195,7 @@ export default function Splash() {
                 <button
                     onPointerDown={startDrag}
                     aria-label="Drag SoloTrackr"
-                    className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/40 cursor-grab active:cursor-grabbing touch-none will-change-transform"
+                    className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-indigo-600/40 cursor-grab active:cursor-grabbing touch-none will-change-transform"
                     style={{ transform: `translate(${x}px, ${y}px)` }}
                 >
                     <span className="text-white font-black text-2xl italic leading-none pointer-events-none">S</span>

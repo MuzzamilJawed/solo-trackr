@@ -38,7 +38,6 @@ const clampKarat = (raw: string) => {
 
 export default function MetalsPage() {
   const [showMore, setShowMore] = useState(false);
-  const [showPurity, setShowPurity] = useState(false);
   const [calcMetal, setCalcMetal] = useState('gold');
   const [calcPurity, setCalcPurity] = useState('24K');
   const [customKarat, setCustomKarat] = useState('20');
@@ -60,10 +59,9 @@ export default function MetalsPage() {
   const [silverChartTF, setSilverChartTF] = useState("1D");
 
   const { settings } = useSettings();
-  const { currency: tableCurrency, sym, rates: fxRates, conv, convertFrom } = useCurrency();
+  const { currency: tableCurrency, sym, rates: fxRates, conv } = useCurrency();
   const [detailedRates, setDetailedRates] = useState<any[]>([]);
   const [rawMarketData, setRawMarketData] = useState<any>(null);
-  const [purityUnit, setPurityUnit] = useState('Tola'); // 'Tola' | 'Gram' | 'Ounce' | 'Kg'
 
   const loadPrices = useCallback(async (isManual = true) => {
     try {
@@ -459,7 +457,6 @@ export default function MetalsPage() {
   const pctCell = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
     ? <ChangeBadge value={v} />
     : <span className="text-flat">—</span>);
-  const money = (v: number, digits = 2) => v.toLocaleString(undefined, { maximumFractionDigits: digits });
   // Overview prices: whole units from 1,000 up, otherwise 2 decimals.
   const price = (v: number) => v.toLocaleString(undefined, v >= 1000
     ? { maximumFractionDigits: 0 }
@@ -469,7 +466,19 @@ export default function MetalsPage() {
   const UNIT_OF: Record<string, string> = { Copper: 'lb', Uranium: 'lb' };
   const unitOf = (item: any) => item.type === 'Industrial' ? (UNIT_OF[item.name] ?? 't') : 'oz';
 
+  // Escape closes the calculator, like every other dialog.
+  useEffect(() => {
+    if (!showMore) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowMore(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showMore]);
+
   if (loading && !rawMarketData) return <PageSkeleton variant="metals" />;
+
+  // Gold by karat, the way it is bought in Pakistan: per tola, per 10 g and per gram.
+  const TOLA_G = 11.6638;
+  const gold24Tola = conv(caratPrices[0]?.usd, caratPrices[0]?.pkr) ?? null;
 
   return (
     <div className="min-h-screen overflow-x-clip">
@@ -477,15 +486,7 @@ export default function MetalsPage() {
         title="Gold & silver"
         icon={<Gem />}
         subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} />}
-        actions={
-          <>
-            <Link href="/metals/analysis" className="btn btn-secondary w-11 h-11 p-0 sm:w-auto sm:px-4" aria-label="Open gold & silver chart" title="Gold & silver chart">
-              <LineChart className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden />
-              <span className="hidden sm:inline">Chart</span>
-            </Link>
-            <CurrencyToggle />
-          </>
-        }
+        actions={<CurrencyToggle />}
       />
 
       <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
@@ -524,15 +525,56 @@ export default function MetalsPage() {
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3">
-          <button onClick={() => setShowMore(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
+          <button type="button" onClick={() => setShowMore(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
             <Calculator className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
             Weight calculator
           </button>
-          <button onClick={() => setShowPurity(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
-            <Gem className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
-            Purity table
-          </button>
+          <Link href="/metals/analysis" className="btn btn-secondary btn-lg w-full sm:w-auto">
+            <LineChart className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+            Price chart
+          </Link>
         </div>
+
+        {/* Gold by karat — inline, so the per-tola / per-gram answer needs no taps */}
+        {gold24Tola != null && gold24Tola > 0 && (
+          <section className="card overflow-hidden" aria-labelledby="karat-title">
+            <div className="p-4 sm:p-6 pb-0 sm:pb-0">
+              <SectionHeader
+                title={<span id="karat-title">Gold rate by karat</span>}
+                subtitle={<>Karat is purity out of 24 — 22K is 91.7% gold. Prices in {tableCurrency}, from the live 24K rate.</>}
+              />
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Karat</th>
+                    <th className="num">Per tola</th>
+                    <th className="num hidden sm:table-cell">Per 10 g</th>
+                    <th className="num">Per gram</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {caratPrices.map((item) => {
+                    const tola = (conv(item.usd, item.pkr) ?? 0);
+                    const gram = tola / TOLA_G;
+                    return (
+                      <tr key={item.carat}>
+                        <td className="whitespace-nowrap">
+                          <p className="font-semibold text-fg">{item.carat}</p>
+                          <p className="text-xs text-fg-muted">{item.purity}% pure</p>
+                        </td>
+                        <td className="num font-semibold text-fg whitespace-nowrap"><span className="text-fg-muted font-normal">{sym}</span>{price(tola)}</td>
+                        <td className="num text-fg-2 whitespace-nowrap hidden sm:table-cell"><span className="text-fg-muted">{sym}</span>{price(gram * 10)}</td>
+                        <td className="num text-fg-2 whitespace-nowrap"><span className="text-fg-muted">{sym}</span>{price(gram)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {showMore && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="calc-title">
@@ -651,7 +693,7 @@ export default function MetalsPage() {
                   <div className="pt-4 border-t border-zinc-200 dark:border-white/10">
                     <p className="eyebrow mb-1">Spot per tola (24K / pure)</p>
                     <p className="num text-sm sm:text-base font-semibold text-fg break-all">
-                      {sym}{money(getMetalBasePrice(calcMetal, 'Tola'))}
+                      {sym}{price(getMetalBasePrice(calcMetal, 'Tola'))}
                     </p>
                   </div>
                 </div>
@@ -712,83 +754,6 @@ export default function MetalsPage() {
           </div>
         </section>
 
-        {/* Purity table modal */}
-        {showPurity && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="purity-title">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowPurity(false)}></div>
-
-            <div className="card-float relative p-4 sm:p-6 w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
-              <div className="flex justify-between items-start gap-3 mb-4 shrink-0">
-                <div className="min-w-0">
-                  <h2 id="purity-title" className="section-title text-fg">Gold purity table</h2>
-                  <p className="page-subtitle mt-0.5">Price of each karat from the live 24K rate.</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
-                    value={purityUnit}
-                    onChange={(e) => setPurityUnit(e.target.value)}
-                    aria-label="Price unit"
-                    className="field !w-auto !min-h-11 !text-sm"
-                  >
-                    <option value="Tola">Per tola</option>
-                    <option value="Gram">Per gram</option>
-                    <option value="Ounce">Per ounce</option>
-                    <option value="Kg">Per kg</option>
-                  </select>
-                  <button onClick={() => setShowPurity(false)} aria-label="Close purity table" className="btn btn-ghost w-11 h-11 p-0">
-                    <X className="w-5 h-5" strokeWidth={2} aria-hidden />
-                  </button>
-                </div>
-              </div>
-
-              <div className="overflow-y-auto -mx-4 sm:-mx-6">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Karat</th>
-                      <th className="hidden sm:table-cell">Purity</th>
-                      <th className="num">Price ({tableCurrency})</th>
-                      <th className="num">Day change</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {caratPrices.map((item) => {
-                      let factor = 1;
-                      if (purityUnit === "Gram") factor = 1 / 11.6638;
-                      if (purityUnit === "Ounce") factor = 1 / 0.375;
-                      if (purityUnit === "Kg") factor = 1000 / 11.6638;
-                      const displayPrice = (conv(item.usd, item.pkr) ?? 0) * factor;
-                      // The gold feed quotes `change` in PKR.
-                      const displayChange = (convertFrom(item.change, 'PKR') ?? 0) * factor;
-                      const digits = purityUnit === 'Tola' || purityUnit === 'Kg' ? 0 : 2;
-                      return (
-                        <tr key={item.carat}>
-                          <td className="font-semibold text-fg">
-                            {item.carat}
-                            <span className="sm:hidden block text-xs font-normal text-fg-muted mt-0.5">{item.purity}% pure</span>
-                          </td>
-                          <td className="hidden sm:table-cell text-fg-muted">{item.purity}% pure</td>
-                          <td className="num font-semibold text-fg whitespace-nowrap">
-                            <span className="text-fg-muted font-normal">{sym}</span>{money(displayPrice, digits)}
-                          </td>
-                          <td className="num">
-                            <ChangeBadge value={displayChange} decimals={digits} showArrow={false} format={(a) => money(a, digits)} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="card-inset mt-4 p-3 shrink-0">
-                <p className="text-xs text-fg-muted text-center">
-                  Based on 24K gold at <span className="num text-fg-2">{sym}{conv(caratPrices[0]?.usd, caratPrices[0]?.pkr)?.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> per tola
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );

@@ -116,7 +116,7 @@ export default function NasdaqSymbolPage() {
     }, [symbol]);
 
     const backButton = (
-        <button type="button" onClick={() => router.back()} aria-label="Back to NASDAQ stocks" title="Back to NASDAQ stocks" className="btn-icon">
+        <button type="button" onClick={() => router.push("/nasdaq")} aria-label="Back to NASDAQ stocks" title="Back to NASDAQ stocks" className="btn-icon">
             <ArrowLeft className="w-5 h-5" aria-hidden />
         </button>
     );
@@ -199,10 +199,10 @@ export default function NasdaqSymbolPage() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-                    <section className="lg:col-span-2 h-[400px] sm:h-[600px]" aria-label="Price chart">
+                    <section className="lg:col-span-2 h-[420px] sm:h-[560px]" aria-label="Price chart">
                         {historyState === "ok" ? (
                             <TradingChart
-                                title={`${stock.symbol} / USD`}
+                                title={`${stock.symbol} · USD`}
                                 data={history}
                                 currentTimeframe={chartTF}
                                 onTimeframeChange={setChartTF}
@@ -229,7 +229,7 @@ export default function NasdaqSymbolPage() {
                         )}
                     </section>
 
-                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-6 sm:gap-8 lg:gap-6">
+                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 items-start gap-6 sm:gap-8 lg:gap-6">
                         {/* Range from real daily history */}
                         <section className="card p-4 sm:p-6" aria-labelledby="range-title">
                             <SectionHeader title={<span id="range-title">Price range</span>} subtitle={since ? `Daily highs and lows since ${since}` : "From daily price history"} />

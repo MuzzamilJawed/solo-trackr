@@ -316,7 +316,7 @@ export default function StockCard({
                 </div>
                 <div className="shrink-0 text-right max-w-[45%] flex flex-col items-end gap-1">
                     <FitText className="num text-[15px] font-semibold text-fg leading-none">
-                        <span className="text-xs font-normal text-fg-muted mr-1">{cur}</span>
+                        <span className={`text-xs font-normal text-fg-muted ${cur.length > 1 ? "mr-1" : ""}`}>{cur}</span>
                         {currentPrice != null ? fmt2(currentPrice) : "—"}
                     </FitText>
                     <ChangeBadge value={changePercent} variant="pill" />
@@ -378,7 +378,7 @@ export default function StockCard({
                         </p>
                         <div className="mt-1 min-h-[1.25rem] w-full">
                             {sector && (
-                                <span className="eyebrow inline-block max-w-full bg-zinc-100 dark:bg-white/5 px-1.5 py-0.5 rounded line-clamp-2 break-words" title={`Sector · ${sector}`}>
+                                <span className="inline-block max-w-full truncate align-top lowercase first-letter:uppercase text-xs font-medium text-fg-muted bg-zinc-100 dark:bg-white/5 px-1.5 py-0.5 rounded" title={`Sector · ${sector}`}>
                                     {sector}
                                 </span>
                             )}
@@ -431,9 +431,12 @@ export default function StockCard({
                                 <button type="button" role="menuitem" autoFocus className={menuItem} onClick={() => { setShowMore(false); setShowMeta(true); }}>
                                     <Target className="w-4 h-4 text-accent" /> {target != null || note ? "Edit target & note" : "Set target & note"}
                                 </button>
-                                <button type="button" role="menuitem" className={menuItem} onClick={() => { setShowMore(false); setShowWatchlistMenu(true); }}>
-                                    <ListPlus className="w-4 h-4 text-accent" /> Add to watchlist
-                                </button>
+                                {/* Only offered when the parent can actually save it. */}
+                                {onAddToWatchlist && (
+                                    <button type="button" role="menuitem" className={menuItem} onClick={() => { setShowMore(false); setShowWatchlistMenu(true); }}>
+                                        <ListPlus className="w-4 h-4 text-accent" /> Add to watchlist
+                                    </button>
+                                )}
                                 <button type="button" role="menuitem" className={menuItem} disabled={ttsLoading} onClick={() => { setShowMore(false); playTts(); }}>
                                     <Volume2 className="w-4 h-4 text-accent" /> Listen
                                 </button>
@@ -591,7 +594,7 @@ export default function StockCard({
                         <div className="min-w-0">
                             <p className="eyebrow mb-0.5">Price</p>
                             <FitText className="num text-lg sm:text-xl font-semibold text-fg leading-none">
-                                <span className="text-xs font-normal text-fg-muted mr-1">{cur}</span>
+                                <span className={`text-xs font-normal text-fg-muted ${cur.length > 1 ? "mr-1" : ""}`}>{cur}</span>
                                 {currentPrice != null ? fmt2(currentPrice) : "—"}
                             </FitText>
                             {effectiveTarget != null && (

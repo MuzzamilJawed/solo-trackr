@@ -103,7 +103,7 @@ export default function ForgotPasswordPage() {
         verify(value);
     };
 
-    const inputCls = "field pl-10 placeholder:text-fg-subtle";
+    const inputCls = "field !pl-10 placeholder:text-fg-subtle aria-invalid:!border-down";
     const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none";
     const buttonCls = "btn btn-primary btn-lg w-full";
 
@@ -126,7 +126,9 @@ export default function ForgotPasswordPage() {
                             id="forgot-email"
                             type="email"
                             value={identifier}
-                            onChange={e => setIdentifier(e.target.value)}
+                            onChange={e => { setIdentifier(e.target.value); setError(null); }}
+                            aria-invalid={!!error || undefined}
+                            aria-describedby={error ? "forgot-error" : undefined}
                             name="email"
                             placeholder="you@example.com"
                             autoComplete="email"
@@ -137,14 +139,14 @@ export default function ForgotPasswordPage() {
                     </div>
 
                     {error && (
-                        <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
+                        <p id="forgot-error" role="alert" className="text-sm text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                             {error}
                         </p>
                     )}
 
                     <button type="submit" disabled={busy} className={buttonCls}>
                         {busy && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2.5} />}
-                        Send code
+                        {busy ? "Sending code…" : "Send code"}
                     </button>
                 </form>
             </AuthCard>
@@ -176,7 +178,7 @@ export default function ForgotPasswordPage() {
                 )}
 
                 {error && (
-                    <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
+                    <p role="alert" className="text-sm text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                         {error}
                     </p>
                 )}

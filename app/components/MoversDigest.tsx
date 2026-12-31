@@ -202,7 +202,7 @@ export default function MoversDigest({ stocks, watchlists = [], loading = false,
                         onClick={openDetail}
                         className="btn btn-primary btn-lg mt-6 w-full"
                     >
-                        Open full chart <ArrowUpRight className="w-4 h-4" strokeWidth={2.5} aria-hidden />
+                        View chart and details <ArrowUpRight className="w-4 h-4" strokeWidth={2.5} aria-hidden />
                     </button>
                 </div>
             </div>

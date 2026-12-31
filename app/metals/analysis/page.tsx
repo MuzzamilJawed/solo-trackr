@@ -15,28 +15,22 @@ export default function MetalsAnalysisPage() {
             <PageHeader
                 title="Gold & silver chart"
                 icon={<LineChart />}
-                subtitle="Price history and pivot levels"
+                subtitle="Price history and likely turning points"
                 actions={
                     <>
-                        <button onClick={() => router.push("/metals")} className="btn btn-ghost w-11 h-11 p-0 hidden sm:inline-flex" aria-label="Back to gold & silver" title="Back to gold & silver">
+                        <button type="button" onClick={() => router.push("/metals")} className="btn-icon" aria-label="Back to gold & silver" title="Back to gold & silver">
                             <ArrowLeft className="w-5 h-5" aria-hidden />
                         </button>
                         <CurrencyToggle />
                     </>
                 }
-            >
-                <div className="flex items-center gap-2">
-                    <button onClick={() => router.push("/metals")} className="btn btn-ghost w-11 h-11 p-0 sm:hidden" aria-label="Back to gold & silver">
-                        <ArrowLeft className="w-5 h-5" aria-hidden />
-                    </button>
-                    <div className="segmented" role="group" aria-label="Metal">
-                        <button type="button" onClick={() => setMetal("gold")} aria-pressed={metal === "gold"}>Gold</button>
-                        <button type="button" onClick={() => setMetal("silver")} aria-pressed={metal === "silver"}>Silver</button>
-                    </div>
-                </div>
-            </PageHeader>
+            />
 
-            <main className="page-shell mx-auto p-4 sm:p-8 w-full">
+            <main className="page-shell mx-auto p-4 sm:p-8 w-full space-y-4 sm:space-y-6">
+                <div className="segmented" role="group" aria-label="Metal">
+                    <button type="button" onClick={() => setMetal("gold")} aria-pressed={metal === "gold"}>Gold 24K</button>
+                    <button type="button" onClick={() => setMetal("silver")} aria-pressed={metal === "silver"}>Silver 999</button>
+                </div>
                 <MetalsGraphAnalysis metal={metal} />
             </main>
         </div>

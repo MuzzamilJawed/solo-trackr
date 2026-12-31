@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown } from "lucide-react";
 import { useCurrency } from "../context/CurrencyContext";
 import { CURRENCIES } from "../lib/currency";
 
@@ -11,7 +11,8 @@ import { CURRENCIES } from "../lib/currency";
 // simply displays everywhere. Never shown on PSX / NASDAQ screens: those markets
 // are always quoted in PKR and USD respectively.
 //
-// Phones get a compact trigger that opens a bottom sheet: a segmented control
+// Phones get a compact trigger. With exactly two currencies it flips between
+// them in one tap; with more it opens a bottom sheet: a segmented control
 // costs more width than a header has to spare, and shrinks every option to a
 // sub-30px tap target as soon as a third currency is enabled. Tablets and up keep
 // the segmented control (or a select once the list outgrows it).
@@ -37,6 +38,8 @@ export default function CurrencyToggle({ className = "" }: { className?: string 
 
     if (!canSwitch) return null;
 
+    const twoWay = options.length === 2;
+    const other = options.find(c => c !== currency) ?? currency;
     const nameOf = (code: string) => CURRENCIES.find(c => c.code === code)?.name ?? code;
 
     const sheet = sheetOpen && mounted ? createPortal(
@@ -93,14 +96,18 @@ export default function CurrencyToggle({ className = "" }: { className?: string 
             {/* Phone: compact trigger + bottom sheet */}
             <button
                 type="button"
-                onClick={() => setSheetOpen(true)}
-                aria-haspopup="dialog"
-                aria-expanded={sheetOpen}
-                aria-label={`Display currency: ${currency}. Change`}
+                // Two currencies: one tap flips between them. Three or more: bottom sheet.
+                onClick={() => twoWay ? setCurrency(other) : setSheetOpen(true)}
+                aria-haspopup={twoWay ? undefined : "dialog"}
+                aria-expanded={twoWay ? undefined : sheetOpen}
+                aria-label={twoWay ? `Display currency: ${currency}. Switch to ${other}` : `Display currency: ${currency}. Change`}
+                title={twoWay ? `Switch to ${other}` : "Change display currency"}
                 className={`btn btn-secondary sm:hidden !gap-1.5 shrink-0 !px-3 min-h-11 min-w-[4.75rem] ${className}`}
             >
                 <span className="text-sm font-semibold leading-none">{currency}</span>
-                <ChevronDown className="w-4 h-4 shrink-0 text-zinc-400" strokeWidth={2.5} aria-hidden />
+                {twoWay
+                    ? <ArrowLeftRight className="w-3.5 h-3.5 shrink-0 text-fg-muted" strokeWidth={2.5} aria-hidden />
+                    : <ChevronDown className="w-4 h-4 shrink-0 text-fg-muted" strokeWidth={2.5} aria-hidden />}
             </button>
             {sheet}
 

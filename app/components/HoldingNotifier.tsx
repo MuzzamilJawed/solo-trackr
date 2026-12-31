@@ -229,10 +229,10 @@ export default function HoldingNotifier() {
         <div
             role="status"
             aria-live="polite"
-            className={`fixed z-[180] left-3 right-3 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm bottom-[calc(max(var(--tabbar-h),var(--sa-bottom))+0.75rem)] lg:bottom-[calc(1rem+var(--sa-bottom))] lg:right-6 transition-all duration-300 motion-reduce:transition-none ${bannerIn ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0 pointer-events-none"}`}
+            className={`fixed z-[90] left-3 right-3 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm bottom-[calc(max(var(--tabbar-h),var(--sa-bottom))+0.75rem)] lg:bottom-[calc(1rem+var(--sa-bottom))] lg:right-6 transition-all duration-300 motion-reduce:transition-none ${bannerIn ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0 pointer-events-none"}`}
         >
-            {/* Compact toast (phones, collapsed) */}
-            <div className={`card-float overflow-hidden ${expanded ? "hidden" : "sm:hidden"}`}>
+            {/* Compact pill (collapsed, every size): covers as little of the page as possible */}
+            <div className={`card-float overflow-hidden ${expanded ? "hidden" : ""}`}>
                 <div className="flex items-center gap-1 pl-1">
                     {(() => {
                         const body = (
@@ -258,8 +258,8 @@ export default function HoldingNotifier() {
                 <div className="h-0.5 bg-amber-500/20"><div className="alert-countdown h-full bg-amber-500 origin-left" style={{ animation: bannerIn ? `alert-shrink ${BANNER_MS}ms linear forwards` : "none" }} /></div>
             </div>
 
-            {/* Full card (sm and up, or expanded on phones) */}
-            <div className={`card-float overflow-hidden ${expanded ? "" : "hidden sm:block"}`}>
+            {/* Full list, only once the pill is tapped */}
+            <div className={`card-float overflow-hidden ${expanded ? "" : "hidden"}`}>
                 <div className="flex items-center gap-3 pl-3 pr-1.5 pt-1.5">
                     <span className="shrink-0 w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><BellRing className="w-4 h-4" aria-hidden /></span>
                     <p className="flex-1 min-w-0 text-sm font-semibold text-fg truncate">{title}</p>

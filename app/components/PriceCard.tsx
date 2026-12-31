@@ -47,7 +47,8 @@ export default function PriceCard({
   const displayChange = change * factor;
   const currencySymbol = symbolFor(code);
 
-  const fractionDigits = (displayPrice || 0) < 10 ? 4 : 2;
+  // Whole units from 1,000 up (design rule); 4 decimals for sub-10 prices.
+  const fractionDigits = (displayPrice || 0) >= 1000 ? 0 : (displayPrice || 0) < 10 ? 4 : 2;
 
   return (
     <div className="card h-full flex flex-col p-4 sm:p-5">

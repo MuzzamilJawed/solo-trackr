@@ -2,11 +2,26 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Fuel, BarChart3, Gem, ArrowRightLeft } from "lucide-react";
+import { Search, Fuel, BarChart3, Gem, ArrowRightLeft, X, CornerDownLeft, Settings, UserCircle, Briefcase, Star, LayoutDashboard, type LucideIcon } from "lucide-react";
 import { useBackHandler } from "../lib/backStack";
 import { getPsxStocks } from "../lib/psxStocksCache";
 import { cleanPsxName } from "../lib/psxName";
 import ChangeBadge from "./ChangeBadge";
+
+// Screens the palette can jump to by name, so "settings" or "portfolio" finds
+// something even though the stock list doesn't contain it.
+const PAGES: { label: string; path: string; icon: LucideIcon; keywords?: string }[] = [
+    { label: "Dashboard", path: "/", icon: LayoutDashboard, keywords: "home overview" },
+    { label: "Portfolio", path: "/portfolio", icon: Briefcase, keywords: "holdings trades" },
+    { label: "Watchlists", path: "/watchlist", icon: Star, keywords: "favourites" },
+    { label: "Trade analytics", path: "/stocks/terminal", icon: BarChart3, keywords: "terminal" },
+    { label: "Oil and energy", path: "/oil", icon: Fuel, keywords: "brent wti" },
+    { label: "Gold and silver", path: "/metals", icon: Gem, keywords: "metals tola" },
+    { label: "Forex", path: "/forex", icon: ArrowRightLeft, keywords: "currency usd" },
+    { label: "Settings", path: "/settings", icon: Settings, keywords: "theme currency alerts modules" },
+    { label: "Profile", path: "/profile", icon: UserCircle, keywords: "account password" },
+];
+const QUICK = ["/oil", "/stocks/terminal", "/metals", "/forex"];
 
 export default function CommandPalette() {
     const [isOpen, setIsOpen] = useState(false);
@@ -18,6 +33,7 @@ export default function CommandPalette() {
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
     const dialogRef = useRef<HTMLDivElement>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
 
     // Android Back closes it; "open-search" lets touch UI (no Ctrl+K) open it.
     useBackHandler(isOpen, () => setIsOpen(false));
@@ -41,11 +57,16 @@ export default function CommandPalette() {
 
     useEffect(() => {
         if (isOpen) {
+            // Remember what had focus so closing the palette hands it back.
+            returnFocusRef.current = document.activeElement as HTMLElement | null;
             inputRef.current?.focus();
             fetchStocks();
         } else {
             setQuery("");
             setFilteredResults([]);
+            const el = returnFocusRef.current;
+            returnFocusRef.current = null;
+            if (el && document.contains(el)) el.focus({ preventScroll: true });
         }
     }, [isOpen]);
 
@@ -77,6 +98,12 @@ export default function CommandPalette() {
         setSelectedIndex(0);
     }, [query, stocks]);
 
+    const q = query.trim().toLowerCase();
+    const pageMatches = q
+        ? PAGES.filter(pg => pg.label.toLowerCase().includes(q) || (pg.keywords ?? "").includes(q)).slice(0, 3)
+        : [];
+    const go = (path: string) => { setIsOpen(false); router.push(path); };
+
     const handleSelect = (symbol: string) => {
         setIsOpen(false);
         router.push(`/stocks/${symbol.toLowerCase()}`);
@@ -102,6 +129,8 @@ export default function CommandPalette() {
             setSelectedIndex(prev => (prev - 1 + filteredResults.length) % filteredResults.length);
         } else if (e.key === "Enter" && filteredResults[selectedIndex]) {
             handleSelect(filteredResults[selectedIndex].symbol);
+        } else if (e.key === "Enter" && filteredResults.length === 0 && pageMatches[0]) {
+            go(pageMatches[0].path);
         }
     };
 
@@ -120,7 +149,7 @@ export default function CommandPalette() {
                 className="card-float relative w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
             >
                 <div className="flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-zinc-100 dark:border-white/5">
-                    <Search className="w-5 h-5 shrink-0 text-zinc-400" strokeWidth={2} aria-hidden />
+                    <Search className="w-5 h-5 shrink-0 text-fg-subtle" strokeWidth={2} aria-hidden />
                     <input
                         ref={inputRef}
                         type="text"
@@ -131,16 +160,37 @@ export default function CommandPalette() {
                         aria-autocomplete="list"
                         aria-activedescendant={filteredResults.length > 0 ? `palette-opt-${selectedIndex}` : undefined}
                         enterKeyHint="search"
-                        placeholder="Search stocks, e.g. HUBC or Oil"
-                        className="flex-1 min-w-0 min-h-11 bg-transparent border-none outline-none text-base sm:text-lg font-medium text-fg placeholder:text-zinc-400"
+                        placeholder="Search stocks or pages, e.g. HUBC"
+                        className="flex-1 min-w-0 min-h-11 bg-transparent border-none outline-none text-base sm:text-lg font-medium text-fg placeholder:text-fg-subtle"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={onKeyDown}
                     />
                     <kbd className="hidden sm:inline px-2 py-1 bg-zinc-100 dark:bg-white/5 rounded-md text-[11px] font-semibold text-fg-muted">Esc</kbd>
+                    {/* Phones have no Escape key: a real close button. */}
+                    <button type="button" onClick={() => setIsOpen(false)} aria-label="Close search" title="Close search" className="btn-icon sm:hidden -mr-2">
+                        <X aria-hidden />
+                    </button>
                 </div>
 
                 <div className="max-h-[60vh] overflow-y-auto p-2 sm:p-3 scroller-thin">
+                    {pageMatches.length > 0 && (
+                        <div className={filteredResults.length > 0 ? "mb-2 pb-2 border-b border-[var(--glass-card-border)]" : ""}>
+                            <p className="eyebrow px-3 pt-1 pb-1.5">Pages</p>
+                            {pageMatches.map(pg => (
+                                <button
+                                    key={pg.path}
+                                    type="button"
+                                    onClick={() => go(pg.path)}
+                                    className="w-full flex items-center gap-3 px-3 min-h-11 rounded-xl text-left text-sm font-semibold text-fg hover:bg-zinc-50 dark:hover:bg-white/5"
+                                >
+                                    <pg.icon className="w-4 h-4 shrink-0 text-accent" aria-hidden />
+                                    <span className="flex-1 min-w-0 truncate">{pg.label}</span>
+                                    <CornerDownLeft className="w-3.5 h-3.5 shrink-0 text-fg-subtle" aria-hidden />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     {filteredResults.length > 0 ? (
                         <div id="palette-list" role="listbox" aria-label="Search results" className="space-y-0.5">
                             {filteredResults.map((stock, i) => {
@@ -153,6 +203,7 @@ export default function CommandPalette() {
                                         aria-selected={sel}
                                         tabIndex={-1}
                                         onClick={() => handleSelect(stock.symbol)}
+                                        onMouseMove={() => sel || setSelectedIndex(i)}
                                         className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-14 rounded-xl transition-colors text-left ${
                                             sel ? "bg-accent/10 ring-1 ring-accent/30" : "hover:bg-zinc-50 dark:hover:bg-white/5"
                                         }`}
@@ -180,28 +231,23 @@ export default function CommandPalette() {
                                 );
                             })}
                         </div>
-                    ) : query.trim() !== "" ? (
+                    ) : query.trim() !== "" && pageMatches.length === 0 ? (
                         <div className="p-10 text-center" role="status">
                             <p className="page-subtitle">
                                 {loadState === "loading" ? "Loading stocks…"
                                     : loadState === "failed" ? "Couldn't load the stock list. Check your connection and try again."
-                                        : <>No stock matches &ldquo;{query}&rdquo;.</>}
+                                        : <>Nothing matches &ldquo;{query}&rdquo;. Try a ticker like HUBC or a company name.</>}
                             </p>
                         </div>
-                    ) : (
+                    ) : query.trim() !== "" ? null : (
                         <div className="p-2">
                             <p className="eyebrow px-1 mb-2">Jump to</p>
                             <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                                {[
-                                    { label: "Oil and energy", path: "/oil", icon: Fuel },
-                                    { label: "Trade analytics", path: "/stocks/terminal", icon: BarChart3 },
-                                    { label: "Gold and silver", path: "/metals", icon: Gem },
-                                    { label: "Forex", path: "/forex", icon: ArrowRightLeft }
-                                ].map(quick => (
+                                {PAGES.filter(pg => QUICK.includes(pg.path)).map(quick => (
                                     <button
                                         key={quick.path}
                                         type="button"
-                                        onClick={() => { setIsOpen(false); router.push(quick.path); }}
+                                        onClick={() => go(quick.path)}
                                         className="card-inset p-4 sm:p-5 min-h-14 hover:border-accent/50 transition-colors text-left flex items-center gap-3"
                                     >
                                         <quick.icon className="w-5 h-5 shrink-0 text-accent" strokeWidth={2} aria-hidden />

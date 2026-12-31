@@ -90,7 +90,9 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
     const pivotSrc = [...activeCandles].reverse().find((c: any) => c && c.high > c.low) || activeCandles[activeCandles.length - 1];
     const metalLevels = pivotSrc ? computePivotLevels(pivotSrc.high, pivotSrc.low, pivotSrc.close) : null;
     const metalNext = (metalLevels && pivotSrc) ? nextLevels(pivotSrc.close, metalLevels) : { nextResistance: null, nextSupport: null };
-    const fmtLvl = (v?: number | null) => v == null ? "—" : `${mSym}${v.toLocaleString(undefined, { maximumFractionDigits: v > 1 ? 2 : 4 })}`;
+    // Whole units from 1,000 up (house style).
+    const fmtLvl = (v?: number | null) => v == null ? "—"
+        : `${mSym}${v.toLocaleString(undefined, v >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: v > 1 ? 2 : 4 })}`;
     // Short chart labels ("R1", "S2") so they never clip on a phone.
     const levelName = (v: number | null) => {
         if (v == null || !metalLevels) return "";
@@ -107,10 +109,10 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
             <section className="card p-3 sm:p-6 lg:col-span-2" aria-label="Price chart">
-                <div className="h-[420px] sm:h-[600px] w-full">
+                <div className="h-[420px] sm:h-[560px] w-full">
                     {hasData ? (
                         <TradingChart
-                            title={`${metal === "gold" ? "Gold 24K" : "Silver 999"} (${tableCurrency} ${unitLabel})`}
+                            title={`${metal === "gold" ? "Gold 24K" : "Silver 999"} · ${tableCurrency} ${unitLabel}`}
                             data={activeCandles}
                             currentTimeframe={activeTF}
                             onTimeframeChange={setActiveTF}
@@ -132,7 +134,7 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
                 <section className="card p-4 sm:p-6">
                     <SectionHeader
                         title="Pivot levels"
-                        subtitle={`Classic pivots from the latest ${activeTF} candle, ${tableCurrency} ${unitLabel}`}
+                        subtitle={`R = resistance above, S = support below · latest ${activeTF} candle, ${tableCurrency} ${unitLabel}`}
                     />
                     <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="card-inset p-3">
@@ -155,7 +157,7 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
                             { label: "S3", val: metalLevels.s3, tone: "text-up" },
                         ].map(lvl => (
                             <li key={lvl.label} className="flex items-center justify-between py-2.5">
-                                <span className="eyebrow">{lvl.label}</span>
+                                <span className={`text-sm font-semibold ${lvl.label === "Pivot" ? "text-fg-2" : lvl.tone}`}>{lvl.label}</span>
                                 <span className={`num text-sm font-semibold ${lvl.tone}`}>{fmtLvl(lvl.val)}</span>
                             </li>
                         ))}

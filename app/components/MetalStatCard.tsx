@@ -34,7 +34,7 @@ const UNIT_GRAMS: Record<MetalUnit, number> = {
 };
 
 const UNIT_LABELS: Record<MetalUnit, string> = {
-    Gram: "gm",
+    Gram: "gram",
     Tola: "tola",
     Ounce: "ounce",
     Kg: "kg",
@@ -86,6 +86,9 @@ export default function MetalStatCard({
     const fmt = (n?: number | null) =>
         n == null ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: Math.abs(n) < 100 ? 2 : 0 });
     const fmtPkr = (n?: number | null) => fmt(show(toSelectedUnit(n)));
+    // Pakistani buyers think in tola and gram: show the other one under the price.
+    const altUnit: MetalUnit = selectedUnit === "Tola" ? "Gram" : "Tola";
+    const altPrice = currentPrice == null ? null : currentPrice * (UNIT_GRAMS[altUnit] / UNIT_GRAMS[baseUnit]);
 
     return (
         <div className="card p-4 sm:p-6">
@@ -141,6 +144,11 @@ export default function MetalStatCard({
                     <FitText className="kpi-value num text-fg leading-none">
                         <span className="text-sm sm:text-base font-medium mr-1 text-fg-muted">{sym}</span>{fmt(show(selectedPrice))}
                     </FitText>
+                    {altPrice != null && (
+                        <p className="mt-1.5 text-xs text-fg-muted">
+                            <span className="num text-fg-2">{sym}{fmt(show(altPrice))}</span> per {UNIT_LABELS[altUnit]}
+                        </p>
+                    )}
                 </div>
                 <div className="text-right shrink-0 flex flex-col items-end gap-1">
                     <ChangeBadge value={changePercent} variant="pill" />
@@ -159,8 +167,8 @@ export default function MetalStatCard({
             {/* 52-week range bar */}
             <div>
                 <div className="flex items-center justify-between gap-2 text-xs text-fg-muted mb-1.5">
-                    <span>52w low <span className="num text-fg-2">{fmtPkr(low52)}</span></span>
-                    <span>52w high <span className="num text-fg-2">{fmtPkr(high52)}</span></span>
+                    <span title="Lowest price in the last 52 weeks">52-week low <span className="num text-fg-2">{low52 != null ? `${sym}${fmtPkr(low52)}` : "—"}</span></span>
+                    <span title="Highest price in the last 52 weeks">high <span className="num text-fg-2">{high52 != null ? `${sym}${fmtPkr(high52)}` : "—"}</span></span>
                 </div>
                 <div className="relative h-1.5 rounded-full bg-zinc-100 dark:bg-white/10">
                     {rangePos != null && (

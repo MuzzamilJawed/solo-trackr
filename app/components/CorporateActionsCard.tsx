@@ -20,7 +20,8 @@ const KIND_TONE: Record<ActionKind, string> = {
 };
 
 const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-const rs = (n: number) => `Rs ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+// Whole rupees from 1,000 up; per-share amounts keep their paisa.
+const rs = (n: number) => `Rs ${n.toLocaleString(undefined, { maximumFractionDigits: n >= 1000 ? 0 : 2 })}`;
 const inputCls = "field mt-1";
 const labelCls = "text-sm font-medium text-fg-2";
 
@@ -39,6 +40,8 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
     const [form, setForm] = useState(blank);
     const [saving, setSaving] = useState(false);
     const [showPast, setShowPast] = useState(false);
+    // Inline validation: one message above Save, plus a red edge on the field.
+    const [formError, setFormError] = useState<{ field: "symbol" | "closure" | "exDate"; text: string } | null>(null);
 
     const reload = useCallback(async () => {
         const res = await fetchActions();
@@ -60,15 +63,15 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
         return { upcoming: up, past: pa };
     }, [actions, today]);
 
-    const set = (patch: Partial<typeof blank>) => setForm(f => ({ ...f, ...patch }));
+    const set = (patch: Partial<typeof blank>) => { setFormError(null); setForm(f => ({ ...f, ...patch })); };
 
     const submit = async () => {
         if (saving) return;
         const symbol = form.symbol.trim().toUpperCase();
-        if (!symbol) { error("Enter a symbol"); return; }
-        if (!form.closureFrom || !form.closureTo) { error("Enter the book closure start and end dates"); return; }
-        if (form.closureTo < form.closureFrom) { error("Book closure can't end before it starts"); return; }
-        if (form.exDate && form.exDate > form.closureFrom) { error("The ex-date should be on or before the closure starts"); return; }
+        if (!symbol) { setFormError({ field: "symbol", text: "Enter the stock symbol, e.g. HUBC" }); return; }
+        if (!form.closureFrom || !form.closureTo) { setFormError({ field: "closure", text: "Enter when the book closure starts and ends" }); return; }
+        if (form.closureTo < form.closureFrom) { setFormError({ field: "closure", text: "Book closure can't end before it starts" }); return; }
+        if (form.exDate && form.exDate > form.closureFrom) { setFormError({ field: "exDate", text: "The ex-date should be on or before the closure starts" }); return; }
         setSaving(true);
         const res = await addAction({
             symbol,
@@ -142,8 +145,8 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
                 icon={<CalendarClock />}
                 subtitle={!loaded ? "Loading…" : upcoming.length ? `${upcoming.length} upcoming · ${upcoming.filter(a => held.has(a.symbol)).length} on stocks you hold` : "Nothing upcoming"}
                 right={
-                    <button type="button" onClick={() => setShowForm(s => !s)} aria-expanded={showForm} className={`btn ${showForm ? "btn-secondary" : "btn-primary"} min-h-11 sm:min-h-10 shrink-0`}>
-                        {showForm ? <><X className="w-4 h-4" aria-hidden /> Close</> : <><Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden /> Add<span className="hidden sm:inline">&nbsp;announcement</span></>}
+                    <button type="button" onClick={() => { setFormError(null); setShowForm(s => !s); }} aria-expanded={showForm} className={`btn ${showForm ? "btn-secondary" : "btn-primary"} min-h-11 sm:min-h-10 shrink-0`}>
+                        {showForm ? <><X className="w-4 h-4" aria-hidden /> Close</> : <><Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden /><span>Add<span className="hidden sm:inline"> announcement</span></span></>}
                     </button>
                 }
             />
@@ -155,7 +158,7 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
                     <p className="page-subtitle">Copy the dates from the company&apos;s book-closure notice on PSX. Nothing is fetched automatically yet.</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-3">
                         <label className="block"><span className={labelCls}>Symbol</span>
-                            <input list="ca-symbols" value={form.symbol} onChange={e => set({ symbol: e.target.value.toUpperCase() })} autoCapitalize="characters" placeholder="e.g. HUBC" className={inputCls} />
+                            <input list="ca-symbols" value={form.symbol} onChange={e => set({ symbol: e.target.value.toUpperCase() })} autoCapitalize="characters" placeholder="e.g. HUBC" aria-invalid={formError?.field === "symbol"} className={`${inputCls} ${formError?.field === "symbol" ? "!border-red-500" : ""}`} />
                             <datalist id="ca-symbols">{heldSymbols.map(s => <option key={s} value={s} />)}</datalist>
                         </label>
                         <label className="block"><span className={labelCls}>Type</span>
@@ -177,19 +180,20 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
                             <input value={form.details} maxLength={200} onChange={e => set({ details: e.target.value })} placeholder="e.g. Final cash dividend 25%" className={inputCls} />
                         </label>
                         <label className="block"><span className={labelCls}>Closure starts</span>
-                            <input type="date" value={form.closureFrom} onChange={e => set({ closureFrom: e.target.value, closureTo: form.closureTo || e.target.value })} className={inputCls} />
+                            <input type="date" value={form.closureFrom} onChange={e => set({ closureFrom: e.target.value, closureTo: form.closureTo || e.target.value })} aria-invalid={formError?.field === "closure"} className={`${inputCls} ${formError?.field === "closure" ? "!border-red-500" : ""}`} />
                         </label>
                         <label className="block"><span className={labelCls}>Closure ends</span>
-                            <input type="date" value={form.closureTo} min={form.closureFrom || undefined} onChange={e => set({ closureTo: e.target.value })} className={inputCls} />
+                            <input type="date" value={form.closureTo} min={form.closureFrom || undefined} onChange={e => set({ closureTo: e.target.value })} aria-invalid={formError?.field === "closure"} className={`${inputCls} ${formError?.field === "closure" ? "!border-red-500" : ""}`} />
                         </label>
                         <label className="block"><span className={labelCls}>Ex-date (optional)</span>
-                            <input type="date" value={form.exDate} onChange={e => set({ exDate: e.target.value })} className={inputCls} />
+                            <input type="date" value={form.exDate} onChange={e => set({ exDate: e.target.value })} aria-invalid={formError?.field === "exDate"} className={`${inputCls} ${formError?.field === "exDate" ? "!border-red-500" : ""}`} />
                         </label>
                         <label className="block"><span className={labelCls}>Payment date (optional)</span>
                             <input type="date" value={form.paymentDate} onChange={e => set({ paymentDate: e.target.value })} className={inputCls} />
                         </label>
                     </div>
-                    <div className="flex justify-end">
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                        {formError && <p role="alert" className="sm:mr-auto text-sm font-semibold text-red-600 dark:text-red-400">{formError.text}</p>}
                         <button type="button" onClick={submit} disabled={saving} className="btn btn-primary btn-lg">{saving ? "Saving…" : "Save announcement"}</button>
                     </div>
                 </div>
@@ -206,6 +210,7 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
                     <CalendarClock className="w-8 h-8 text-fg-subtle mb-3" strokeWidth={1.5} aria-hidden />
                     <p className="text-sm font-semibold text-fg-2">No upcoming book closures</p>
                     <p className="page-subtitle mt-1 max-w-sm">Add an announcement to see the last day to own a stock and what you&apos;d receive.</p>
+                    <button type="button" onClick={() => setShowForm(true)} className="btn btn-secondary btn-lg mt-4"><Plus className="w-4 h-4" aria-hidden /> Add announcement</button>
                 </div>
             )}
 

@@ -203,7 +203,7 @@ export default function ForexPage() {
                 )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-                    <section id="forex-chart" className="lg:col-span-2 h-[400px] sm:h-[560px] scroll-mt-28" aria-label="Exchange rate chart">
+                    <section id="forex-chart" className="lg:col-span-2 h-[420px] sm:h-[560px] scroll-mt-28" aria-label="Exchange rate chart">
                         {trendState === 'ok' ? (
                             <TradingChart
                                 title={`${selectedPair?.code} / ${currency}`}
@@ -237,7 +237,7 @@ export default function ForexPage() {
                         )}
                     </section>
 
-                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4 sm:gap-6" aria-label="Selected currency and converter">
+                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 items-start gap-4 sm:gap-6" aria-label="Selected currency and converter">
                         {selectedPair && (
                             <section className="card p-4 sm:p-6" aria-labelledby="pair-title">
                                 <div className="flex items-start justify-between gap-3 mb-3">
@@ -248,26 +248,13 @@ export default function ForexPage() {
                                     {selectedPair.hasChange !== false && <ChangeBadge value={selectedPair.changePercent} variant="pill" className="shrink-0" />}
                                 </div>
                                 <p className="kpi-value num text-fg">{sym}{fmtPrice(priceOf(selectedPair))}</p>
-                                <p className="text-xs text-fg-muted mt-1">Price of 1 {selectedPair.code} in {currency}</p>
-                                <dl className="mt-4 pt-1 divide-y divide-zinc-100 dark:divide-white/5 border-t border-zinc-100 dark:border-white/5">
-                                    <div className="flex items-center justify-between gap-3 py-2.5">
-                                        <dt className="text-sm text-fg-muted">1 {currency} buys</dt>
-                                        <dd className="num text-sm font-semibold text-fg">{fmtInverse(priceOf(selectedPair))} {selectedPair.code}</dd>
-                                    </div>
-                                    {currency !== 'USD' && selectedPair.code !== 'USD' && (
-                                        <div className="flex items-center justify-between gap-3 py-2.5">
-                                            <dt className="text-sm text-fg-muted">In US dollars</dt>
-                                            <dd className="num text-sm font-semibold text-fg">${fmtPrice(selectedPair.usdPrice)}</dd>
-                                        </div>
-                                    )}
-                                    <div className="flex items-center justify-between gap-3 py-2.5">
-                                        <dt className="text-sm text-fg-muted">24h change</dt>
-                                        <dd className="text-sm">{selectedPair.hasChange === false ? <span className="text-flat">—</span> : <ChangeBadge value={selectedPair.changePercent} />}</dd>
-                                    </div>
-                                </dl>
+                                <p className="text-xs text-fg-muted mt-1">
+                                    Price of 1 {selectedPair.code} in {currency}
+                                    {currency !== 'USD' && selectedPair.code !== 'USD' && <> · <span className="num text-fg-2">${fmtPrice(selectedPair.usdPrice)}</span> in US dollars</>}
+                                </p>
                             </section>
                         )}
-                        <CurrencyConverter />
+                        <CurrencyConverter from={selectedPair?.code ?? 'USD'} to={currency} />
                     </aside>
                 </div>
 
@@ -276,7 +263,7 @@ export default function ForexPage() {
                     <div className="p-4 sm:p-6 pb-3 sm:pb-4 space-y-3">
                         <SectionHeader
                             title={<span id="rates-title">Exchange rates</span>}
-                            subtitle={<>Price of 1 unit in {currency} · <span className="num">{forexRates.length}{total ? ` of ${total}` : ''}</span> currencies</>}
+                            subtitle={<>Price of 1 unit in {currency} · <span className="num">{forexRates.length}{total ? ` of ${total}` : ''}</span> currencies · tap one to chart and convert it</>}
                         />
                         <label className="relative block">
                             <span className="sr-only">Search currency</span>

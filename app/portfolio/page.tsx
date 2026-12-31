@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
-import { Briefcase, Download, RotateCcw, BarChart3, ChevronDown, ArrowDownToLine, Upload, Plus, X, Trash2, MoreHorizontal, Pencil, ClipboardList, CalendarClock, PieChart as PieChartIcon, TrendingUp, History } from "lucide-react";
+import { Briefcase, Check, CheckCircle2, Coins, Download, RotateCcw, BarChart3, ChevronDown, ArrowDownToLine, Upload, Plus, X, Trash2, MoreHorizontal, Pencil, ClipboardList, CalendarClock, PieChart as PieChartIcon, TrendingUp, History } from "lucide-react";
 import {
     PieChart, Pie, Cell, Sector, BarChart, Bar, AreaChart, Area,
     XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -21,11 +21,11 @@ import { useConfirm } from "../context/ConfirmContext";
 import BenchmarkCard from "../components/BenchmarkCard";
 import SymbolPicker from "../components/SymbolPicker";
 import {
-    fetchTxns, addTxn, updateTxn, deleteTxn, clearTxns, computeHoldings, valueHoldings, computePortfolioTotals, brokerageAmount, tradeTotal, txnsToCsv, importTxns, type BrokerageMode, type Txn,
+    fetchTxns, addTxn, updateTxn, deleteTxn, clearTxns, computeHoldings, valueHoldings, computePortfolioTotals, brokerageAmount, tradeTotal, txnsToCsv, importTxns, newTradesOnly, type BrokerageMode, type Txn,
 } from "../lib/portfolio";
 import {
     fetchAllPrices, priceKey, priceIn, ASSET_TYPES,
-    COMMODITY_SYMBOLS, type AssetType, type PriceBook,
+    COMMODITY_SYMBOLS, type AssetType, type PriceBook, cachedPrices,
 } from "../lib/prices";
 
 const todayStr = () => {
@@ -150,16 +150,38 @@ const parseUpload = (text: string, book: PriceBook): { txns: UploadTxn[]; errors
     return { txns, errors };
 };
 
+/**
+ * "· PSX prices as of 1:58 PM (44 min old)". PSX's market summary is a snapshot
+ * that can lag the market, so show when PSX published it, not when we fetched
+ * it, and say how old it is once that's more than 10 minutes.
+ */
+const pricesLabel = (book: PriceBook, hasPsx: boolean): string => {
+    if (hasPsx && book.psxLive?.asOf) {
+        const at = new Date(book.psxLive.asOf);
+        return ` · PSX prices live, as of ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    }
+    if (hasPsx && book.psxAsOf) {
+        const at = new Date(book.psxAsOf);
+        const mins = Math.round((Date.now() - at.getTime()) / 60_000);
+        const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const sameDay = at.toDateString() === new Date().toDateString();
+        const when = sameDay ? time : `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+        return ` · PSX prices as of ${when}${mins > 10 && sameDay ? ` (${mins} min old)` : ""}`;
+    }
+    return book.updated ? ` · prices ${book.updated}` : "";
+};
+
 export default function PortfolioPage() {
     const { settings } = useSettings();
     const { success, info, error } = useToast();
     const confirm = useConfirm();
     // Holdings stay in their own currency (PSX in PKR, NASDAQ in USD); only the
     // aggregate figures are converted to the active display currency.
-    const { currency: displayCur, rates } = useCurrency();
+    const { currency: displayCur, rates, options: curOptions, canSwitch: canSwitchCur, setCurrency } = useCurrency();
 
     const [txns, setTxns] = useState<Txn[]>([]);
-    const [book, setBook] = useState<PriceBook>({ map: {}, rate: 278, updated: "" });
+    // Start from the last prices this tab loaded, so totals show at once on a revisit.
+    const [book, setBook] = useState<PriceBook>(() => cachedPrices() ?? { map: {}, rate: 278, updated: "" });
     const [pricesLoading, setPricesLoading] = useState(true);
     const [ledgerLoading, setLedgerLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -194,6 +216,16 @@ export default function PortfolioPage() {
     // Id of the trade being edited in the form (null = recording a new one).
     const [editingId, setEditingId] = useState<string | null>(null);
 
+    // Inline form feedback: field errors under each input, and a confirmation
+    // line after a save (the form stays open so several trades can be entered).
+    type FormField = "symbol" | "quantity" | "price" | "brokerage";
+    const [formErrors, setFormErrors] = useState<Partial<Record<FormField, string>>>({});
+    const [lastSaved, setLastSaved] = useState<string | null>(null);
+    useEffect(() => {
+        setFormErrors({});
+    }, [form]);
+    const scrollToForm = () => window.setTimeout(() => document.getElementById("record-trade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+
     const reload = useCallback(async () => {
         setLedgerLoading(true);
         try { setTxns(await fetchTxns()); } finally { setLedgerLoading(false); }
@@ -208,7 +240,14 @@ export default function PortfolioPage() {
 
     const loadPrices = useCallback(async () => {
         setPricesLoading(true);
-        try { setBook(await fetchAllPrices()); } finally { setPricesLoading(false); }
+        // Held markets first (totals render fast), then every market in the
+        // background for the trade form's symbol list and CSV upload.
+        let held: PriceBook | null = null;
+        try { held = await fetchAllPrices({ liveHoldings: true, onProgress: setBook }); setBook(held); } finally { setPricesLoading(false); }
+        fetchAllPrices().then(all => setBook(cur => {
+            const top = held ?? cur;
+            return { ...all, map: { ...all.map, ...top.map }, psxLive: top.psxLive, psxAsOf: top.psxAsOf ?? all.psxAsOf };
+        })).catch(() => {});
     }, []);
 
     useEffect(() => {
@@ -281,7 +320,9 @@ export default function PortfolioPage() {
     // The ledger loads first and live prices later. Until prices are in, any number
     // that depends on them (value, unrealised, day and total P/L) is unknown — showing
     // 0 would read as a real, alarming valuation, so show a placeholder instead.
-    const priceWait = ledgerLoading || (pricesLoading && txns.length > 0);
+    // Only blank the totals before the first prices arrive; a background
+    // refresh keeps showing the last numbers until the new ones land.
+    const priceWait = ledgerLoading || (pricesLoading && txns.length > 0 && book.updated === "");
 
     // One shared definition (lib/portfolio): Total P/L = unrealized + realized.
     const totals = useMemo(
@@ -332,13 +373,24 @@ export default function PortfolioPage() {
         return Array.from(byDate.entries()).map(([date, invested]) => ({ date, invested }));
     }, [txns, displayCur, convert]);
 
+    // Money: whole units from 1,000 up (Rs 55,123), two decimals below (Rs 9.47).
+    const money = (abs: number) => abs.toLocaleString(undefined, abs >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const fmt = (amt: number | null | undefined, cur: string = displayCur) =>
-        amt == null ? "—" : `${currencySymbol(cur)}${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        amt == null ? "—" : `${amt < 0 ? "−" : ""}${currencySymbol(cur)}${money(Math.abs(amt))}`;
     // |x| < 0.005 rounds to 0.00 — show it flat, never "+0.00".
     const signed = (amt: number | null | undefined, cur: string = displayCur) =>
-        amt == null ? "—" : `${Math.abs(amt) < 0.005 ? "" : amt > 0 ? "+" : "−"}${currencySymbol(cur)}${Math.abs(amt).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        amt == null ? "—" : `${Math.abs(amt) < 0.005 ? "" : amt > 0 ? "+" : "−"}${currencySymbol(cur)}${money(Math.abs(amt))}`;
     /** ChangeBadge money mode: formats the absolute amount; the sign goes in front. */
     const absMoney = (cur: string = displayCur) => (abs: number) => fmt(abs, cur);
+    const fmtUnit = (abs: number, cur: string) =>
+        `${currencySymbol(cur)}${abs.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    // Today's move on one unit: "▼ Rs 0.01 (0.12%)". The rupee amount is
+    // derived from price and percent (price − price ÷ (1 + pct/100)).
+    const unitMove = (price: number | null | undefined, pct: number, cur: string) => {
+        if (price == null || !Number.isFinite(pct) || pct <= -100) return <ChangeBadge value={pct} />;
+        const amt = price - price / (1 + pct / 100);
+        return <ChangeBadge value={pct} format={abs => `${fmtUnit(Math.abs(amt), cur)} (${abs.toFixed(2)}%)`} />;
+    };
     const compact = (v: number) => `${currencySymbol(displayCur)}${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
     // Pop-out shape for the selected donut slice (tap / hover)
     const renderActiveSlice = (props: unknown) => {
@@ -379,18 +431,29 @@ export default function PortfolioPage() {
     const submit = async () => {
         if (saving) return;
         const q = parseFloat(form.quantity), p = parseFloat(form.price), b = form.brokerage.trim() === "" ? 0 : parseFloat(form.brokerage);
-        if (!form.symbol.trim()) { info("Enter a symbol"); return; }
-        if (!Number.isFinite(q) || q <= 0) { info("Enter a valid quantity"); return; }
-        if (!Number.isFinite(p) || p <= 0) { info("Enter a valid price"); return; }
-        if (!Number.isFinite(b) || b < 0) { info("Enter a valid brokerage"); return; }
-        if (form.brokerageMode === "PERCENT" && b > 100) { info("Brokerage percentage cannot exceed 100"); return; }
-        if (form.type === "SELL") {
+        const errs: Partial<Record<FormField, string>> = {};
+        if (!form.symbol.trim()) errs.symbol = "Pick or type a symbol";
+        if (!Number.isFinite(q) || q <= 0) errs.quantity = "Enter how many units, more than 0";
+        if (!Number.isFinite(p) || p <= 0) errs.price = "Enter the price per unit, more than 0";
+        if (!Number.isFinite(b) || b < 0) errs.brokerage = "Brokerage can't be negative";
+        else if (form.brokerageMode === "PERCENT" && b > 100) errs.brokerage = "A percentage can't be over 100";
+        if (form.type === "SELL" && !errs.symbol && !errs.quantity) {
             const base = editingId ? computeHoldings(txns.filter(x => x.id !== editingId)).holdings : holdings;
             const holding = base.find(h => h.assetType === form.assetType && h.symbol.toUpperCase() === form.symbol.trim().toUpperCase() && h.currency === form.currency);
             if (!holding || q > holding.quantity + 1e-9) {
-                info(`You can sell up to ${holding?.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 }) || "0"} units`);
-                return;
+                errs.quantity = holding ? `You can sell up to ${holding.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}` : `You don't hold ${form.symbol.trim().toUpperCase()}`;
             }
+        }
+        const firstBad = (["symbol", "quantity", "price", "brokerage"] as const).find(k => errs[k]);
+        if (firstBad) {
+            setFormErrors(errs);
+            setLastSaved(null);
+            const ids = { symbol: "tf-symbol-wrap", quantity: "tf-qty", price: "tf-price", brokerage: "tf-brk" } as const;
+            const el = document.getElementById(ids[firstBad]);
+            // Symbol: scroll only, since focusing opens its suggestion list over the message.
+            if (firstBad === "symbol") el?.scrollIntoView({ behavior: "smooth", block: "center" });
+            else (el as HTMLInputElement | null)?.focus();
+            return;
         }
         const info2 = book.map[priceKey(form.assetType, form.symbol)];
         setSaving(true);
@@ -408,6 +471,7 @@ export default function PortfolioPage() {
             setShowAdd(false);
         } else {
             success(`${form.type} ${q} ${form.symbol.toUpperCase()} recorded`);
+            setLastSaved(`${form.type === "SELL" ? "Sold" : "Bought"} ${q.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${form.symbol.trim().toUpperCase()}. It's in your holdings. Add another, or close.`);
         }
         setForm(f => ({ ...f, symbol: "", quantity: "", price: "", brokerage: "", note: "" }));
     };
@@ -419,11 +483,12 @@ export default function PortfolioPage() {
             quantity: String(t.quantity), price: String(t.price), currency: t.currency,
             brokerage: t.brokerage ? String(t.brokerage) : "", brokerageMode: t.brokerageMode ?? "PERCENT", note: t.note ?? "",
         });
+        setLastSaved(null);
         setShowAdd(true);
-        window.setTimeout(() => document.getElementById("record-trade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+        scrollToForm();
     };
 
-    const closeForm = () => { setEditingId(null); setShowAdd(false); };
+    const closeForm = () => { setEditingId(null); setShowAdd(false); setLastSaved(null); };
 
     // Jump to this stock's trades, where each row can be edited or deleted.
     const viewTrades = (holding: typeof rows[number]) => {
@@ -455,8 +520,9 @@ export default function PortfolioPage() {
             symbol: holding.symbol, quantity: "", price: holding.current != null ? String(Number(holding.current.toFixed(holding.current < 1 ? 6 : 2))) : "",
             currency: holding.currency, brokerage: "", brokerageMode: form.brokerageMode, note: "Partial sale",
         });
+        setLastSaved(null);
         setShowAdd(true);
-        window.setTimeout(() => document.getElementById("record-trade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+        scrollToForm();
     };
 
     const openAddTrade = () => {
@@ -465,7 +531,9 @@ export default function PortfolioPage() {
             date: todayStr(), type: "BUY", assetType: "PSX",
             symbol: "", quantity: "", price: "", currency: "PKR", brokerage: "", brokerageMode: form.brokerageMode, note: "",
         });
+        setLastSaved(null);
         setShowAdd(true);
+        scrollToForm();
     };
 
     const availableForForm = form.type === "SELL"
@@ -548,14 +616,10 @@ export default function PortfolioPage() {
                 error(`Upload blocked: ${parsed.errors.length} validation issue${parsed.errors.length === 1 ? "" : "s"}`);
                 return;
             }
-            const newRows = parsed.txns.filter(incoming => {
-                return !txns.some(existing => {
-                    const sameAsset = existing.assetType === incoming.assetType
-                        && existing.symbol.toUpperCase() === incoming.symbol.toUpperCase()
-                        && existing.currency === incoming.currency;
-                    return sameAsset && Math.abs(existing.quantity - incoming.quantity) <= 1e-9;
-                });
-            });
+            // A row is "already there" only if every field matches a stored trade
+            // (date, type, symbol, quantity, price, brokerage); same-size trades
+            // on other days or of the other side are new.
+            const newRows = newTradesOnly(parsed.txns, txns);
             const skipped = parsed.txns.length - newRows.length;
             const imported = await importTxns(newRows);
             if (imported !== newRows.length) {
@@ -587,7 +651,7 @@ export default function PortfolioPage() {
     const tabs = [
         { id: "holdings" as const, label: "Holdings" },
         { id: "analytics" as const, label: "Analytics" },
-        { id: "benchmark" as const, label: "vs KSE100" },
+        { id: "benchmark" as const, label: "vs KSE100", short: "Benchmark" },
         { id: "history" as const, label: "History" },
     ];
     const menuItemCls = "w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium disabled:opacity-40";
@@ -627,6 +691,18 @@ export default function PortfolioPage() {
                             </button>
                             {actionsMenuOpen && (
                                 <div role="menu" className="card-float absolute right-0 top-[calc(100%+0.5rem)] z-50 w-60 p-1.5">
+                                    {/* Phones: the display currency lives here so the tab row stays tabs-only. */}
+                                    {canSwitchCur && (
+                                        <div className="sm:hidden" role="group" aria-label="Display currency">
+                                            <p className="eyebrow px-3 pt-2 pb-1 flex items-center gap-1.5"><Coins className="w-3.5 h-3.5" aria-hidden /> Show totals in</p>
+                                            {curOptions.map(code => (
+                                                <button key={code} type="button" role="menuitemradio" aria-checked={displayCur === code} onClick={() => { setCurrency(code); setActionsMenuOpen(false); }} className={`${menuItemCls} justify-between ${displayCur === code ? "text-fg font-semibold" : "text-fg-2"} hover:bg-zinc-100 dark:hover:bg-white/10`}>
+                                                    {code}{displayCur === code && <Check className="w-4 h-4 text-accent" aria-hidden />}
+                                                </button>
+                                            ))}
+                                            <div className="h-px bg-zinc-200 dark:bg-white/10 my-1" />
+                                        </div>
+                                    )}
                                     <button type="button" role="menuitem" onClick={() => { setActionsMenuOpen(false); uploadInputRef.current?.click(); }} disabled={uploading} className={`${menuItemCls} text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10`}>
                                         <Upload className="w-4 h-4 shrink-0" aria-hidden /> {uploading ? "Validating…" : "Upload CSV"}
                                     </button>
@@ -649,9 +725,10 @@ export default function PortfolioPage() {
                     </>
                 }
             >
-                <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar scroll-fade-x pr-6 sm:pr-0">
-                    <div className="segmented" role="tablist" aria-label="Portfolio sections">
+                {/* Phones: four equal tabs that fit 358px with no scrolling; the
+                    currency switch moves into the "…" menu. sm+: inline tabs. */}
+                <div>
+                    <div className="segmented flex w-full sm:inline-flex sm:w-auto" role="tablist" aria-label="Portfolio sections">
                         {tabs.map(t => (
                             <button
                                 key={t.id}
@@ -661,16 +738,14 @@ export default function PortfolioPage() {
                                 aria-selected={portTab === t.id}
                                 aria-controls="pf-panel"
                                 onClick={() => setPortTab(t.id)}
-                                className="min-h-11 sm:min-h-9 px-3 sm:px-3.5"
+                                className="min-h-11 sm:min-h-9 flex-1 sm:flex-none min-w-0 !px-1 sm:!px-3.5 inline-flex items-center justify-center"
                             >
-                                {t.label}
-                                {t.id === "holdings" && rows.length > 0 && <span className="num ml-1.5 text-fg-subtle">{rows.length}</span>}
-                                {t.id === "history" && ledger.length > 0 && <span className="num ml-1.5 text-fg-subtle">{ledger.length}</span>}
+                                {t.short ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}
+                                {t.id === "holdings" && rows.length > 0 && <span className="num ml-1 sm:ml-1.5 text-fg-subtle">{rows.length}</span>}
+                                {t.id === "history" && ledger.length > 0 && <span className="num ml-1 sm:ml-1.5 text-fg-subtle">{ledger.length}</span>}
                             </button>
                         ))}
                     </div>
-                </div>
-                <div className="sm:hidden shrink-0"><CurrencyToggle /></div>
                 </div>
             </PageHeader>
 
@@ -687,8 +762,8 @@ export default function PortfolioPage() {
                 {/* Asset-class filter (narrows holdings and the totals below). */}
                 {/* Only classes you actually hold; hidden when there's just one. */}
                 {heldTypes.length > 1 && (
-                    <div className="overflow-x-auto no-scrollbar -mx-1 px-1">
-                        <div className="segmented" role="group" aria-label="Asset class">
+                    <div>
+                        <div className="segmented flex-wrap" role="group" aria-label="Asset class">
                             <button type="button" aria-pressed={selectedCategory === "ALL"} onClick={() => setSelectedCategory("ALL")} className="min-h-11 sm:min-h-9">All assets</button>
                             {heldTypes.map(type => (
                                 <button key={type.value} type="button" aria-pressed={selectedCategory === type.value} onClick={() => setSelectedCategory(type.value)} className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5">
@@ -709,7 +784,7 @@ export default function PortfolioPage() {
                         <div className="min-w-0">
                             <p className="eyebrow mb-1.5">Current value{selectedCategory !== "ALL" ? ` · ${ASSET_TYPES.find(t => t.value === selectedCategory)?.label}` : ""}</p>
                             <FitText className="kpi-value num text-fg sm:!text-4xl">{priceWait ? "…" : fmt(totals.value)}</FitText>
-                            <p className="text-xs text-fg-muted mt-1.5">{priceWait ? "Loading live prices…" : `${totals.count} holding${totals.count === 1 ? "" : "s"}${book.updated ? ` · prices ${book.updated}` : ""}`}</p>
+                            <p className="text-xs text-fg-muted mt-1.5">{priceWait ? "Loading live prices…" : `${totals.count} holding${totals.count === 1 ? "" : "s"}${pricesLabel(book, rows.some(r => r.assetType === "PSX"))}`}</p>
                         </div>
                         <div className="min-w-0 sm:text-right">
                             <p className="eyebrow mb-1.5">Today</p>
@@ -725,6 +800,7 @@ export default function PortfolioPage() {
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
                             <dt className="eyebrow mb-1">Invested</dt>
                             <dd className="num text-[15px] sm:text-base font-semibold text-fg truncate">{ledgerLoading ? waitNum : fmt(totals.invested)}</dd>
+                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Cost of what you hold, fees in</p>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
                             <dt className="eyebrow mb-1">Unrealized</dt>
@@ -734,10 +810,12 @@ export default function PortfolioPage() {
                                     <ChangeBadge value={totals.unrealizedPct} className="text-xs" />
                                 </>}
                             </dd>
+                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Paper gain on shares you still hold</p>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
                             <dt className="eyebrow mb-1">Realized</dt>
                             <dd className="text-[15px] sm:text-base">{ledgerLoading ? waitNum : <ChangeBadge value={totals.realized} format={absMoney()} showArrow={false} />}</dd>
+                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Locked in from shares you sold</p>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
                             <dt className="eyebrow mb-1" title="Unrealized plus realized profit and loss">Total P/L</dt>
@@ -747,6 +825,7 @@ export default function PortfolioPage() {
                                     {totals.totalPct != null && <ChangeBadge value={totals.totalPct} className="text-xs" />}
                                 </>}
                             </dd>
+                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Unrealized plus realized</p>
                         </div>
                     </dl>
                 </section>
@@ -781,6 +860,7 @@ export default function PortfolioPage() {
                             </div>
                             <div className="col-span-2 order-3 lg:order-none lg:col-span-5">
                                 <label htmlFor="tf-symbol" className={fieldLabelCls}>Symbol <span className="text-accent" aria-hidden="true">*</span></label>
+                                <div id="tf-symbol-wrap" className={formErrors.symbol ? "[&_input]:!border-red-500" : undefined}>
                                 <SymbolPicker
                                     value={form.symbol}
                                     onChange={symbol => setForm(f => ({ ...f, symbol }))}
@@ -788,8 +868,9 @@ export default function PortfolioPage() {
                                     placeholder={form.assetType === "COMMODITY" ? "GOLD" : "Symbol or company name, e.g. PPL"}
                                     className="field"
                                 />
-                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted truncate">
-                                    {pickedInfo
+                                </div>
+                                <p className={`mt-1.5 text-xs min-h-4 truncate ${formErrors.symbol ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`} role={formErrors.symbol ? "alert" : undefined}>
+                                    {formErrors.symbol ? formErrors.symbol : pickedInfo
                                         ? <><span className="font-semibold text-fg-2">{pickedInfo.name || form.symbol}</span>{pickedLive != null && <> · live <span className="num">{fmt(pickedLive, form.currency)}</span></>}</>
                                         : form.symbol.trim() ? "Not in the live list — it will be saved as typed." : "Start typing a symbol or company name."}
                                 </p>
@@ -813,11 +894,11 @@ export default function PortfolioPage() {
                                     onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))}
                                     placeholder="0"
                                     aria-describedby="quantity-help"
-                                    aria-invalid={quantityExceedsAvailable}
-                                    className={`field num ${quantityExceedsAvailable ? "!border-red-500" : ""}`}
+                                    aria-invalid={quantityExceedsAvailable || !!formErrors.quantity}
+                                    className={`field num ${quantityExceedsAvailable || formErrors.quantity ? "!border-red-500" : ""}`}
                                 />
-                                <p id="quantity-help" className={`mt-1.5 text-xs min-h-4 ${quantityExceedsAvailable ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`}>
-                                    {quantityExceedsAvailable
+                                <p id="quantity-help" className={`mt-1.5 text-xs min-h-4 ${quantityExceedsAvailable || formErrors.quantity ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`}>
+                                    {formErrors.quantity ? formErrors.quantity : quantityExceedsAvailable
                                         ? `You only hold ${availableForForm?.toLocaleString(undefined, { maximumFractionDigits: 6 })}`
                                         : availableForForm != null
                                             ? `You hold ${availableForForm.toLocaleString(undefined, { maximumFractionDigits: 6 })}`
@@ -827,10 +908,10 @@ export default function PortfolioPage() {
                             <div className="col-span-1 order-6 lg:order-none lg:col-span-3">
                                 <label htmlFor="tf-price" className={fieldLabelCls}>Price per unit <span className="text-accent" aria-hidden="true">*</span></label>
                                 <div className="relative">
-                                    <input id="tf-price" type="number" inputMode="decimal" min="0" step="any" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} placeholder="0.00" className="field num pr-[4.75rem]" />
+                                    <input id="tf-price" type="number" inputMode="decimal" min="0" step="any" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} placeholder="0.00" aria-invalid={!!formErrors.price} aria-describedby="price-help" className={`field num pr-[4.75rem] ${formErrors.price ? "!border-red-500" : ""}`} />
                                     <button type="button" onClick={autofillPrice} title="Fill with the live market price" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 text-accent"><RotateCcw className="w-3.5 h-3.5" aria-hidden /> Live</button>
                                 </div>
-                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted">In {form.currency}</p>
+                                <p id="price-help" className={`mt-1.5 text-xs min-h-4 ${formErrors.price ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`}>{formErrors.price ?? `In ${form.currency}. Live fills today's price.`}</p>
                             </div>
                             <div className="col-span-2 order-7 lg:order-none lg:col-span-4">
                                 <label htmlFor="tf-brk" className={fieldLabelCls}>Brokerage <span className="font-normal text-fg-muted">(optional)</span></label>
@@ -845,7 +926,9 @@ export default function PortfolioPage() {
                                         value={form.brokerage}
                                         onChange={e => setForm(f => ({ ...f, brokerage: e.target.value }))}
                                         placeholder="0"
-                                        className="field num min-w-0"
+                                        aria-invalid={!!formErrors.brokerage}
+                                        aria-describedby="brk-help"
+                                        className={`field num min-w-0 ${formErrors.brokerage ? "!border-red-500" : ""}`}
                                     />
                                     <select
                                         value={form.brokerageMode}
@@ -857,7 +940,7 @@ export default function PortfolioPage() {
                                         <option value="AMOUNT">{form.currency}</option>
                                     </select>
                                 </div>
-                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted">{form.brokerageMode === "PERCENT" ? "Percent of the trade value" : `Flat fee in ${form.currency}`}</p>
+                                <p id="brk-help" className={`mt-1.5 text-xs min-h-4 ${formErrors.brokerage ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`}>{formErrors.brokerage ?? (form.brokerageMode === "PERCENT" ? "Percent of the trade value" : `Flat fee in ${form.currency}`)}</p>
                             </div>
                             <div className="col-span-1 order-2 lg:order-none lg:col-span-2">
                                 <label htmlFor="tf-cur" className={fieldLabelCls}>Currency</label>
@@ -883,6 +966,11 @@ export default function PortfolioPage() {
                         </div>
 
                         <div className="mt-5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                            {lastSaved && (
+                                <p role="status" className="sm:mr-auto flex items-start gap-2 text-sm font-medium text-up">
+                                    <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {lastSaved}
+                                </p>
+                            )}
                             <button type="button" onClick={closeForm} className="btn btn-secondary btn-lg">
                                 {editingId ? "Cancel" : "Close"}
                             </button>
@@ -1032,7 +1120,7 @@ export default function PortfolioPage() {
                     <section className="card p-4 sm:p-6" aria-label="Current holdings">
                         <SectionHeader
                             title="Current holdings"
-                            subtitle={ledgerLoading ? "Loading…" : pricesLoading ? "Pricing…" : `${rows.length} position${rows.length === 1 ? "" : "s"}${book.updated ? ` · prices ${book.updated}` : ""}`}
+                            subtitle={ledgerLoading ? "Loading…" : pricesLoading ? "Pricing…" : `${rows.length} position${rows.length === 1 ? "" : "s"}`}
                         />
                         {ledgerLoading && rows.length === 0 ? (
                             <div className="py-16 flex items-center justify-center">
@@ -1081,7 +1169,7 @@ export default function PortfolioPage() {
                                                         <dl className="card-inset p-3 grid grid-cols-2 gap-x-4 gap-y-3">
                                                             <div><dt className="eyebrow">Units</dt><dd className="num text-sm mt-0.5">{r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</dd></div>
                                                             <div><dt className="eyebrow">Avg cost</dt><dd className="num text-sm mt-0.5">{fmt(r.avgCost, r.currency)}</dd></div>
-                                                            <div><dt className="eyebrow">Price</dt><dd className="num text-sm mt-0.5">{fmt(r.current, r.currency)}</dd>{r.dayPct != null && <dd className="text-xs mt-0.5"><ChangeBadge value={r.dayPct} /></dd>}</div>
+                                                            <div><dt className="eyebrow">Price</dt><dd className="num text-sm mt-0.5">{fmt(r.current, r.currency)}</dd>{r.dayPct != null && <dd className="text-xs mt-0.5 whitespace-nowrap">{unitMove(r.current, r.dayPct, r.currency)}</dd>}</div>
                                                             <div><dt className="eyebrow">Invested</dt><dd className="num text-sm mt-0.5">{fmt(r.invested, r.currency)}</dd></div>
                                                             <div><dt className="eyebrow">Today</dt><dd className="text-sm mt-0.5">{r.dayPnl == null ? "—" : <ChangeBadge value={r.dayPnl} format={absMoney(r.currency)} showArrow={false} />}</dd></div>
                                                             <div><dt className="eyebrow">Unrealized</dt><dd className="text-sm mt-0.5">{r.pnlPct == null ? "—" : <ChangeBadge value={r.pnlPct} />}</dd></div>
@@ -1115,8 +1203,9 @@ export default function PortfolioPage() {
                                                 <th className="num hidden lg:table-cell">Invested</th>
                                                 <th className="num">Value</th>
                                                 <th className="num hidden md:table-cell">Today</th>
-                                                <th className="num">Unrealized P/L</th>
-                                                <th className="text-right"><span className="sr-only">Actions</span></th>
+                                                <th className="num" title="Gain or loss on shares you still hold, at today's price">Unrealized P/L</th>
+                                                {/* pr-8 below lg keeps the last icon clear of the .table-scroll edge fade. */}
+                                                <th className="text-right pr-8 lg:pr-4"><span className="sr-only">Actions</span></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1136,7 +1225,7 @@ export default function PortfolioPage() {
                                                     <td className="num hidden md:table-cell">
                                                         <div>{fmt(r.current, r.currency)}</div>
                                                         {/* Today's move on one unit; the Today column is the whole position. */}
-                                                        {r.dayPct != null && <div className="text-xs"><ChangeBadge value={r.dayPct} /></div>}
+                                                        {r.dayPct != null && <div className="text-xs whitespace-nowrap">{unitMove(r.current, r.dayPct, r.currency)}</div>}
                                                     </td>
                                                     <td className="num text-fg-muted hidden lg:table-cell">{fmt(r.invested, r.currency)}</td>
                                                     <td className="num font-semibold">{fmt(r.value, r.currency)}</td>
@@ -1145,7 +1234,7 @@ export default function PortfolioPage() {
                                                         {r.pnl == null ? <span className="text-fg-subtle">—</span> : <div><ChangeBadge value={r.pnl} format={absMoney(r.currency)} showArrow={false} /></div>}
                                                         {r.pnlPct != null && <div className="text-xs"><ChangeBadge value={r.pnlPct} /></div>}
                                                     </td>
-                                                    <td className="text-right whitespace-nowrap">
+                                                    <td className="text-right whitespace-nowrap pr-8 lg:pr-4">
                                                         <div className="inline-flex items-center gap-0.5">
                                                             <button type="button" onClick={() => startSell(r)} className="btn-icon" aria-label={`Sell ${r.symbol}`} title={`Sell ${r.symbol}`}>
                                                                 <ArrowDownToLine aria-hidden />
@@ -1175,6 +1264,7 @@ export default function PortfolioPage() {
                             title="Trade history"
                             icon={<History />}
                             subtitle={`${ledger.length} trade${ledger.length === 1 ? "" : "s"}`}
+                            action={{ label: "Open full reports (ledger, P&L, cash flow)", href: "/portfolio/reports" }}
                             right={symbolFilter ? (
                                 <button type="button" onClick={() => setSymbolFilter(null)} className="btn btn-secondary btn-sm min-h-11 sm:min-h-9 shrink-0" aria-label={`Showing only ${symbolFilter.symbol}. Clear filter`}>
                                     {symbolFilter.symbol} only <X className="w-4 h-4" aria-hidden />
@@ -1233,7 +1323,7 @@ export default function PortfolioPage() {
                                                 <th className="num">Price</th>
                                                 <th className="num hidden lg:table-cell">Brokerage</th>
                                                 <th className="num">Net total</th>
-                                                <th><span className="sr-only">Actions</span></th>
+                                                <th className="pr-8 lg:pr-4"><span className="sr-only">Actions</span></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1246,7 +1336,7 @@ export default function PortfolioPage() {
                                                     <td className="num">{fmt(t.price, t.currency)}</td>
                                                     <td className="num text-fg-muted hidden lg:table-cell">{fmt(brokerageAmount(t), t.currency)}</td>
                                                     <td className="num font-semibold" title={t.type === "BUY" ? "Cost including brokerage" : "Proceeds after brokerage"}>{fmt(tradeTotal(t), t.currency)}</td>
-                                                    <td className="text-right whitespace-nowrap">
+                                                    <td className="text-right whitespace-nowrap pr-8 lg:pr-4">
                                                         <div className="inline-flex items-center gap-0.5">
                                                             <button type="button" onClick={() => startEdit(t)} className="btn-icon" title="Edit trade" aria-label={`Edit ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Pencil aria-hidden /></button>
                                                             <button type="button" onClick={() => remove(t)} className="btn-icon hover:!text-red-600 hover:!bg-red-500/10" title="Delete trade" aria-label={`Delete ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Trash2 aria-hidden /></button>

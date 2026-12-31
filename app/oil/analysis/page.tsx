@@ -11,12 +11,12 @@ export default function OilAnalysisPage() {
     return (
         <div className="min-h-screen overflow-x-clip">
             <PageHeader
-                title="Energy chart"
+                title="Compare energy"
                 icon={<LineChart />}
-                subtitle="Futures price history and performance across energy contracts"
+                subtitle="Chart any contract and rank them all by % change"
                 actions={
                     <>
-                        <button onClick={() => router.push("/oil")} className="btn btn-ghost w-11 h-11 p-0" aria-label="Back to oil & energy" title="Back to oil & energy">
+                        <button type="button" onClick={() => router.push("/oil")} className="btn-icon" aria-label="Back to oil & energy" title="Back to oil & energy">
                             <ArrowLeft className="w-5 h-5" aria-hidden />
                         </button>
                         <CurrencyToggle />

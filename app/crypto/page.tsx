@@ -1,6 +1,6 @@
 "use client";
 
-import { Bitcoin, TrendingDown } from "lucide-react";
+import { Bitcoin, TrendingDown, Search, SearchX, X } from "lucide-react";
 
 import PageSkeleton from "../components/PageSkeleton";
 
@@ -34,6 +34,7 @@ export default function CryptoPage() {
     const [chartLoading, setChartLoading] = useState(false);
     const [chartTF, setChartTF] = useState("1W");
     const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+    const [search, setSearch] = useState("");
     const ct = useChartTheme();
     const { settings } = useSettings();
     const { currency: displayCurrency, sym, rates, conv } = useCurrency();
@@ -129,8 +130,13 @@ export default function CryptoPage() {
     const impliedPkr = selectedCoin?.usdPrice ? (selectedCoin.pkrPrice / selectedCoin.usdPrice) : rateOf(rates, 'PKR');
     const fx = displayCurrency === 'USD' ? 1 : displayCurrency === 'PKR' ? impliedPkr : rateOf(rates, displayCurrency);
     const inDisplay = (usd: number) => usd * fx;
-    const fmtLevel = (usd: number | null | undefined) =>
-        usd == null ? '—' : `${sym}${inDisplay(usd).toLocaleString(undefined, { maximumFractionDigits: inDisplay(usd) > 1 ? 2 : 6 })}`;
+    // Whole units from 1,000 up (house style), 2 dp above 1, more for sub-unit coins.
+    const fmtLevel = (usd: number | null | undefined) => {
+        if (usd == null) return '—';
+        const v = inDisplay(usd);
+        const opts = v >= 1000 ? { maximumFractionDigits: 0 } : v > 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { minimumFractionDigits: 4, maximumFractionDigits: 6 };
+        return `${sym}${v.toLocaleString(undefined, opts)}`;
+    };
     // Pivot support/resistance from real 24h high/low/close
     const levels = selectedCoin ? computePivotLevels(selectedCoin.high24h, selectedCoin.low24h, selectedCoin.usdPrice) : null;
     const nl = (levels && typeof selectedCoin?.usdPrice === 'number')
@@ -177,14 +183,16 @@ export default function CryptoPage() {
         setSelectedCoin(coin);
         if (scroll) document.getElementById('crypto-chart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
+    const q = search.trim().toLowerCase();
+    const visibleCoins = q
+        ? cryptoData.filter((c: any) => (c.symbol || '').toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q))
+        : cryptoData;
     const ladder = levels ? [
-        { label: 'R3', val: levels.r3, tone: 'text-down' },
         { label: 'R2', val: levels.r2, tone: 'text-down' },
         { label: 'R1', val: levels.r1, tone: 'text-down' },
         { label: 'Pivot', val: levels.pivot, tone: 'text-fg' },
         { label: 'S1', val: levels.s1, tone: 'text-up' },
         { label: 'S2', val: levels.s2, tone: 'text-up' },
-        { label: 'S3', val: levels.s3, tone: 'text-up' },
     ] : [];
 
     return (
@@ -223,7 +231,7 @@ export default function CryptoPage() {
                 </section>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-                    <section id="crypto-chart" className="lg:col-span-2 h-[420px] sm:h-[600px] relative scroll-mt-28" aria-label="Price chart">
+                    <section id="crypto-chart" className="lg:col-span-2 h-[420px] sm:h-[560px] relative scroll-mt-28" aria-label="Price chart">
                         {chartLoading && (
                             <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 dark:bg-black/40 rounded-2xl" aria-busy="true">
                                 <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" aria-label={LOADING_CAPTION}></div>
@@ -249,9 +257,39 @@ export default function CryptoPage() {
                         )}
                     </section>
 
-                    {/* Pivot support / resistance from the real 24h high, low and close */}
+                    {/* Selected coin + pivot support / resistance from the real 24h high, low and close */}
+                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 items-start gap-4 sm:gap-6" aria-label="Selected coin">
+                    {selectedCoin && (
+                        <section className="card p-4 sm:p-6" aria-labelledby="coin-title">
+                            <div className="flex items-start justify-between gap-3 mb-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <CoinMark symbol={selectedCoin.symbol} image={selectedCoin.image} always />
+                                    <div className="min-w-0">
+                                        <p className="eyebrow mb-0.5">Selected coin{selectedCoin.rank != null ? ` · #${selectedCoin.rank}` : ''}</p>
+                                        <h2 id="coin-title" className="section-title text-fg truncate">{selectedCoin.symbol} <span className="font-medium text-fg-muted">· {selectedCoin.name}</span></h2>
+                                    </div>
+                                </div>
+                                <ChangeBadge value={selectedCoin.changePercent} variant="pill" className="shrink-0" />
+                            </div>
+                            <FitText className="kpi-value num text-fg" min={0.55} title={coinPrice(selectedCoin)}>{coinPrice(selectedCoin)}</FitText>
+                            <dl className="mt-4 pt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-zinc-100 dark:border-white/5">
+                                <div className="min-w-0">
+                                    <dt className="eyebrow mb-1">24h low</dt>
+                                    <dd className="num text-sm font-semibold text-fg truncate">{typeof selectedCoin.low24h === 'number' ? coinPrice({ usdPrice: selectedCoin.low24h, pkrPrice: selectedCoin.low24h * impliedFx(selectedCoin) }) : '—'}</dd>
+                                </div>
+                                <div className="min-w-0">
+                                    <dt className="eyebrow mb-1">24h high</dt>
+                                    <dd className="num text-sm font-semibold text-fg truncate">{typeof selectedCoin.high24h === 'number' ? coinPrice({ usdPrice: selectedCoin.high24h, pkrPrice: selectedCoin.high24h * impliedFx(selectedCoin) }) : '—'}</dd>
+                                </div>
+                                <div className="min-w-0">
+                                    <dt className="eyebrow mb-1">Market cap</dt>
+                                    <dd className="num text-sm font-semibold text-fg truncate">{compactMoney(selectedCoin.marketCap)}</dd>
+                                </div>
+                            </dl>
+                        </section>
+                    )}
                     <section className="card p-4 sm:p-6" aria-labelledby="levels-title">
-                        <SectionHeader title={<span id="levels-title">Support &amp; resistance</span>} subtitle="Pivot levels from the last 24 hours" />
+                        <SectionHeader title={<span id="levels-title">Support &amp; resistance</span>} subtitle="Where buyers (support) or sellers (resistance) often step in · last 24 hours" />
                         {levels ? (
                             <>
                                 <div className="grid grid-cols-2 gap-3 mb-4">
@@ -277,12 +315,39 @@ export default function CryptoPage() {
                             <p className="card-empty p-6 text-sm text-fg-muted text-center">Not enough 24h data to compute levels.</p>
                         )}
                     </section>
+                    </aside>
                 </div>
 
                 {/* All coins — full-width table, more rows load as you scroll the page */}
                 <section className="card overflow-hidden" aria-labelledby="coins-title">
-                    <div className="p-4 sm:p-6 pb-0 sm:pb-0">
-                        <SectionHeader title={<span id="coins-title">All coins</span>} subtitle={<>Prices in {displayCurrency} · <span className="num">{cryptoData.length}</span> coins loaded</>} />
+                    <div className="p-4 sm:p-6 pb-3 sm:pb-4 space-y-3">
+                        <SectionHeader
+                            title={<span id="coins-title">All coins</span>}
+                            subtitle={<>Prices in {displayCurrency} · <span className="num">{q ? `${visibleCoins.length} of ${cryptoData.length}` : cryptoData.length}</span> coins · tap one to chart it</>}
+                        />
+                        <label className="relative block">
+                            <span className="sr-only">Search coins</span>
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search coin name or symbol"
+                                autoComplete="off"
+                                className="field pl-10 pr-12"
+                            />
+                            {search && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearch("")}
+                                    aria-label="Clear search"
+                                    title="Clear search"
+                                    className="absolute right-1 top-1/2 -translate-y-1/2 btn btn-ghost min-w-10 px-0"
+                                >
+                                    <X className="w-4 h-4" aria-hidden />
+                                </button>
+                            )}
+                        </label>
                     </div>
                     <table className="data-table">
                         <thead>
@@ -296,7 +361,15 @@ export default function CryptoPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {cryptoData.map((coin) => {
+                            {visibleCoins.length === 0 && (
+                                <tr>
+                                    <td colSpan={6} className="py-12 text-center">
+                                        <SearchX className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={1.5} aria-hidden />
+                                        <p className="text-sm text-fg-muted">{loadingMore || hasMore ? `Looking further for “${search}”…` : `No coin matches “${search}”.`}</p>
+                                    </td>
+                                </tr>
+                            )}
+                            {visibleCoins.map((coin) => {
                                 const selected = selectedCoin?.id === coin.id;
                                 return (
                                     <tr
@@ -338,7 +411,7 @@ export default function CryptoPage() {
                             Loading more…
                         </div>
                     )}
-                    {!hasMore && cryptoData.length > 0 && (
+                    {!hasMore && cryptoData.length > 0 && !q && (
                         <p className="py-4 text-center text-sm text-fg-muted">All <span className="num">{cryptoData.length}</span> coins shown</p>
                     )}
                 </section>
@@ -348,14 +421,14 @@ export default function CryptoPage() {
 }
 
 /** Coin logo from the feed, falling back to its ticker initials. */
-function CoinMark({ symbol, image }: { symbol?: string; image?: string }) {
+function CoinMark({ symbol, image, always = false }: { symbol?: string; image?: string; always?: boolean }) {
     const [broken, setBroken] = useState(false);
     if (image && !broken) {
         // eslint-disable-next-line @next/next/no-img-element
-        return <img src={image} alt="" width={32} height={32} loading="lazy" onError={() => setBroken(true)} className="hidden sm:block w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10" />;
+        return <img src={image} alt="" width={32} height={32} loading="lazy" onError={() => setBroken(true)} className={`${always ? "block" : "hidden sm:block"} w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10`} />;
     }
     return (
-        <span className="hidden sm:flex w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10 text-fg-2 items-center justify-center text-[11px] font-bold" aria-hidden>
+        <span className={`${always ? "flex" : "hidden sm:flex"} w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10 text-fg-2 items-center justify-center text-[11px] font-bold`} aria-hidden>
             {symbol?.slice(0, 3)}
         </span>
     );

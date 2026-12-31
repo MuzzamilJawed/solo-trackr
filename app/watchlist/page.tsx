@@ -3,7 +3,6 @@
 import { Star, Folder, Trash2, BarChart3, Plus, TrendingUp, TrendingDown } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import SectionHeader from "../components/SectionHeader";
-import StatCard from "../components/StatCard";
 import ChangeBadge from "../components/ChangeBadge";
 
 import PageSkeleton from "../components/PageSkeleton";
@@ -24,7 +23,7 @@ const TYPE_LABEL: Record<AssetType, string> = {
 const TYPE_OPTIONS: AssetType[] = ["PSX", "NASDAQ", "CRYPTO", "FOREX", "COMMODITY"];
 
 export default function WatchlistPage() {
-  const { success, error } = useToast();
+  const { success, error, info } = useToast();
   const confirm = useConfirm();
   const { settings } = useSettings();
   const [watchlists, setWatchlists] = useState<any[]>([]);
@@ -37,6 +36,7 @@ export default function WatchlistPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState<AssetType>("PSX");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const activeWatchlist = watchlists.find(wl => wl._id === selectedWlId) || watchlists[0];
 
@@ -110,7 +110,7 @@ export default function WatchlistPage() {
     const watchlist = watchlists.find(wl => wl._id === watchlistId);
     if (!watchlist || !symbol) return;
     const currentSymbols = watchlist.symbols || [];
-    if (currentSymbols.includes(symbol.toUpperCase())) return;
+    if (currentSymbols.includes(symbol.toUpperCase())) { info(`${symbol.toUpperCase()} is already in "${watchlist.name}"`); return; }
     const newSymbols = [...currentSymbols, symbol.toUpperCase()];
     // The first symbol locks the category's market type; later adds keep it.
     const newType: AssetType = currentSymbols.length === 0 && type ? type : (watchlist.type || 'PSX');
@@ -136,7 +136,8 @@ export default function WatchlistPage() {
 
   const handleCreateWatchlist = async () => {
     const name = newName.trim();
-    if (!name) { error("Enter a category name"); return; }
+    if (!name) { setCreateError("Give the watchlist a name"); return; }
+    if (watchlists.some(w => String(w.name).trim().toLowerCase() === name.toLowerCase())) { setCreateError(`You already have a watchlist called "${name}"`); return; }
     try {
       const res = await fetch('/api/watchlists', {
         method: 'POST',
@@ -150,13 +151,14 @@ export default function WatchlistPage() {
         setNewName("");
         setNewType("PSX");
         setShowCreate(false);
-        success(`Category "${name}" created — ${TYPE_LABEL[newType]}`);
+        setCreateError(null);
+        success(`Watchlist "${name}" created. Add ${TYPE_LABEL[newType]} symbols below.`);
       } else {
-        error(json.error || "Couldn't create category");
+        setCreateError(json.error || "Couldn't create the watchlist");
       }
     } catch (err) {
-      console.error('Failed to create category', err);
-      error("Network error — couldn't create category");
+      console.error('Failed to create watchlist', err);
+      setCreateError("Network error. Couldn't create the watchlist.");
     }
   };
 
@@ -219,19 +221,23 @@ export default function WatchlistPage() {
   // Sorted best → worst for the change-by-symbol bars.
   const ranked = [...watchlistItems].sort((a: any, b: any) => (b.changePercent || 0) - (a.changePercent || 0));
   const maxAbs = Math.max(0.01, ...ranked.map((it: any) => Math.abs(it.changePercent || 0)));
+  // PSX and NASDAQ lists are pinned to PKR / USD, so the currency switch only
+  // shows for lists it actually changes (crypto, forex, metals).
+  const currencyMatters = !MARKET_CURRENCY[activeType];
 
   return (
     <div className="min-h-screen text-fg">
       <PageHeader
         title="Watchlists"
         icon={<Star />}
-        // PSX and NASDAQ categories ignore this — they render in PKR / USD.
-        actions={<CurrencyToggle />}
+        subtitle="Symbols you're keeping an eye on"
+        actions={currencyMatters ? <CurrencyToggle /> : undefined}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           {watchlists.length > 0 && (
-            <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
-              <div className="segmented" role="tablist" aria-label="Watchlists">
+            /* Wraps instead of scrolling, so no list name is ever cut off on phones. */
+            <div className="min-w-0 flex-1">
+              <div className="segmented flex-wrap" role="tablist" aria-label="Watchlists">
                 {watchlists.map(wl => (
                   <button
                     key={wl._id}
@@ -241,9 +247,9 @@ export default function WatchlistPage() {
                     onClick={() => setSelectedWlId(wl._id)}
                     className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9"
                   >
-                    <Folder className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden />
+                    <Folder className="hidden sm:block w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden />
                     {wl.name}
-                    <span className="text-[11px] font-medium text-fg-muted">{wl.type || 'PSX'}</span>
+                    <span className="hidden sm:inline text-[11px] font-medium text-fg-muted">{wl.type || 'PSX'}</span>
                     <span className="num text-[11px] px-1.5 py-0.5 rounded-md bg-zinc-200/70 dark:bg-white/10">{wl.symbols?.length || 0}</span>
                   </button>
                 ))}
@@ -253,7 +259,7 @@ export default function WatchlistPage() {
           {/* Icon-only on phones so the list tabs keep the width. */}
           <button
             type="button"
-            onClick={() => setShowCreate(s => !s)}
+            onClick={() => { setCreateError(null); setShowCreate(s => !s); }}
             aria-expanded={showCreate}
             aria-label="New watchlist"
             title="New watchlist"
@@ -278,24 +284,30 @@ export default function WatchlistPage() {
       <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
         {showCreate && (
           <div className="card p-4 sm:p-5">
-            <p className="section-title text-fg mb-3">New watchlist</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="wl-new-name" className="sr-only">Name</label>
-              <input
-                id="wl-new-name"
-                value={newName}
-                onChange={e => setNewName(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleCreateWatchlist()}
-                placeholder="Name (e.g. Tech bets, Metals)"
-                autoFocus
-                className="field flex-1 min-w-[180px]"
-              />
+            <p className="section-title text-fg">New watchlist</p>
+            <p className="page-subtitle mt-0.5 mb-3">Each watchlist follows one market, so prices stay comparable.</p>
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="flex-1 min-w-[180px]">
+                <label htmlFor="wl-new-name" className="sr-only">Name</label>
+                <input
+                  id="wl-new-name"
+                  value={newName}
+                  onChange={e => { setNewName(e.target.value); setCreateError(null); }}
+                  onKeyDown={e => e.key === 'Enter' && handleCreateWatchlist()}
+                  placeholder="Name (e.g. Tech bets, Metals)"
+                  autoFocus
+                  aria-invalid={!!createError}
+                  aria-describedby={createError ? "wl-new-error" : undefined}
+                  className={`field ${createError ? "!border-red-500" : ""}`}
+                />
+                {createError && <p id="wl-new-error" role="alert" className="mt-1.5 text-xs font-semibold text-red-600 dark:text-red-400">{createError}</p>}
+              </div>
               <label htmlFor="wl-new-type" className="sr-only">Market</label>
               <select id="wl-new-type" value={newType} onChange={e => setNewType(e.target.value as AssetType)} className="field !w-auto shrink-0" title="Market type for this watchlist">
                 {TYPE_OPTIONS.map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
               </select>
-              <button type="button" onClick={handleCreateWatchlist} className="btn btn-primary btn-sm min-h-11 shrink-0">Create</button>
-              <button type="button" onClick={() => { setShowCreate(false); setNewName(""); }} className="btn btn-ghost btn-sm min-h-11 shrink-0">Cancel</button>
+              <button type="button" onClick={handleCreateWatchlist} className="btn btn-primary min-h-11 shrink-0">Create</button>
+              <button type="button" onClick={() => { setShowCreate(false); setNewName(""); setCreateError(null); }} className="btn btn-ghost min-h-11 shrink-0">Cancel</button>
             </div>
           </div>
         )}
@@ -348,24 +360,42 @@ export default function WatchlistPage() {
             {watchlistItems.length === 0 && (
               <div className="col-span-full card-empty py-14 px-6 text-center">
                 <p className="text-sm font-semibold text-fg-2">This {TYPE_LABEL[activeType]} watchlist is empty</p>
-                <p className="page-subtitle mt-1">Use “Add to watchlist” above to add {TYPE_LABEL[activeType]} symbols.</p>
+                <p className="page-subtitle mt-1">Search above to add {TYPE_LABEL[activeType]} symbols.</p>
               </div>
             )}
           </div>
         )}
 
         {watchlistItems.length > 0 && (
-          <section>
-            <SectionHeader title="Today's summary" icon={<BarChart3 />} subtitle={activeWatchlist?.name} />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-              <StatCard compact label="Symbols" value={totalItems} icon={<Star />} />
-              <StatCard compact label="Average change" value={`${avgChange > 0 ? "+" : ""}${avgChange.toFixed(2)}%`} icon={<BarChart3 />} change={avgChange} />
-              {bestPerformer && <StatCard compact label="Best" value={bestPerformer.symbol} icon={<TrendingUp />} change={bestPerformer.changePercent || 0} />}
-              {worstPerformer && <StatCard compact label="Worst" value={worstPerformer.symbol} icon={<TrendingDown />} change={worstPerformer.changePercent || 0} />}
+          /* One summary card: three headline figures in a divided strip, then the
+             change-by-symbol bars (was four separate tiles plus a card). */
+          <section className="card overflow-hidden" aria-label="Today's summary">
+            <div className="px-4 pt-4 sm:px-6 sm:pt-6">
+              <SectionHeader title="Today's summary" icon={<BarChart3 />} subtitle={`${activeWatchlist?.name ?? "This list"} · ${totalItems} symbol${totalItems === 1 ? "" : "s"}`} />
             </div>
+            <dl className={`grid ${totalItems > 1 ? "grid-cols-3" : "grid-cols-1"} border-y border-zinc-100 dark:border-white/5 bg-zinc-50/60 dark:bg-white/[0.02] divide-x divide-zinc-100 dark:divide-white/5`}>
+              <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                <dt className="eyebrow mb-1">Average</dt>
+                <dd className="text-base sm:text-lg"><ChangeBadge value={avgChange} /></dd>
+              </div>
+              {totalItems > 1 && bestPerformer && (
+                <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                  <dt className="eyebrow mb-1 flex items-center gap-1"><TrendingUp className="w-3.5 h-3.5 text-up" aria-hidden /> Best</dt>
+                  <dd className="text-sm sm:text-base font-semibold text-fg truncate">{bestPerformer.symbol}</dd>
+                  <dd className="text-xs"><ChangeBadge value={bestPerformer.changePercent || 0} /></dd>
+                </div>
+              )}
+              {totalItems > 1 && worstPerformer && (
+                <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                  <dt className="eyebrow mb-1 flex items-center gap-1"><TrendingDown className="w-3.5 h-3.5 text-down" aria-hidden /> Worst</dt>
+                  <dd className="text-sm sm:text-base font-semibold text-fg truncate">{worstPerformer.symbol}</dd>
+                  <dd className="text-xs"><ChangeBadge value={worstPerformer.changePercent || 0} /></dd>
+                </div>
+              )}
+            </dl>
 
             {ranked.length > 1 && (
-              <div className="card p-4 sm:p-6 mt-3 sm:mt-6">
+              <div className="p-4 sm:p-6">
                 <div className="flex items-baseline justify-between gap-3 mb-3">
                   <p className="eyebrow">Change by symbol (%)</p>
                   <p className="text-xs text-fg-muted">Today, best to worst</p>

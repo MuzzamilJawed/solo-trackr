@@ -9,7 +9,6 @@ import { usePullRefresh } from "./lib/pullRefresh";
 import LoadErrorBanner from "./components/LoadErrorBanner";
 import FreshnessBadge from "./components/FreshnessBadge";
 import { cleanPsxName } from "./lib/psxName";
-import { direction } from "./lib/change";
 import ChangeBadge from "./components/ChangeBadge";
 import PageHeader from "./components/PageHeader";
 import { currencySymbol } from "./lib/currency";
@@ -149,7 +148,6 @@ export default function Home() {
     mod("forex") && { key: "usd", label: `USD / ${fxQuote}`, value: usdValue, change: usdRow?.changePercent ?? null, href: "/forex" },
     mod("metals") && { key: "gold", label: "Gold · tola", value: money(goldData.tola24k?.usdPrice, goldData.tola24k?.pkrPrice), change: goldData.tola24k?.changePercent ?? null, href: "/metals" },
     mod("metals") && { key: "silver", label: "Silver · oz", value: money(silverData.ounce?.usdPrice, silverData.ounce?.pkrPrice), change: silverData.ounce?.changePercent ?? null, href: "/metals" },
-    mod("oil") && { key: "wti", label: "WTI crude", value: money(oilData?.crudeOil?.usdPrice ?? oilData?.crudeOil?.price, oilData?.crudeOil?.pkrPrice), change: oilData?.crudeOil?.changePercent ?? null, href: "/oil/crudeOil" },
     mod("oil") && { key: "brent", label: "Brent crude", value: money(oilData?.brentOil?.usdPrice ?? oilData?.brentOil?.price, oilData?.brentOil?.pkrPrice), change: oilData?.brentOil?.changePercent ?? null, href: "/oil/brentOil" },
     mod("crypto") && cryptoData[0] && { key: "btc", label: `${String(cryptoData[0].symbol || "BTC").toUpperCase()}`, value: money(cryptoData[0].usdPrice, cryptoData[0].pkrPrice), change: cryptoData[0].changePercent ?? null, href: "/crypto" },
   ].filter(Boolean) as TickerItem[];
@@ -330,20 +328,24 @@ function compact(v: string | number | null | undefined): string {
 
 interface TickerItem { key: string; label: string; value: string; change: number | null; href: string }
 
-/** One card split into cells; a thin top rule shows each price's direction at a glance. */
+/** One card split into cells, one per market. */
 function TickerStrip({ items }: { items: TickerItem[] }) {
   return (
     <div className="card overflow-hidden">
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-none xl:grid-flow-col xl:auto-cols-fr -mr-px -mb-px">
-        {items.map(t => {
-          const dir = direction(t.change);
+        {items.map((t, i) => {
+          // The last tile fills the row's leftover cells, so an odd count never
+          // leaves an empty box (2 columns on phones, 4 on tablets).
+          const last = i === items.length - 1;
+          const span2 = last && items.length % 2 === 1 ? "col-span-2" : "";
+          const rem4 = items.length % 4;
+          const spanSm = last && rem4 !== 0 ? (rem4 === 1 ? "sm:col-span-4" : rem4 === 2 ? "sm:col-span-3" : "sm:col-span-2") : "sm:col-span-1";
           return (
             <Link
               key={t.key}
               href={t.href}
-              className="group relative min-w-0 px-3.5 sm:px-4 py-3 border-r border-b border-zinc-100 dark:border-white/5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
+              className={`group relative min-w-0 px-3.5 sm:px-4 py-3 border-r border-b border-zinc-100 dark:border-white/5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors ${span2} ${spanSm} xl:col-span-1`}
             >
-              <span aria-hidden className={`absolute left-0 right-0 top-0 h-0.5 ${dir === "up" ? "bg-up/70" : dir === "down" ? "bg-down/70" : "bg-transparent"}`} />
               <p className="eyebrow truncate group-hover:text-accent transition-colors">{t.label}</p>
               <FitText className="num mt-1 text-lg sm:text-xl font-bold leading-tight text-fg" title={`${t.label}: ${t.value}`} min={0.7}>
                 {t.value}

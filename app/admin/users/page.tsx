@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Users, ShieldCheck, Search, X, Star, Briefcase, Globe, Layers,
     CalendarDays, Clock, Mail, Phone, ChevronRight, Eye,
@@ -11,6 +11,7 @@ import StatStrip from "../../components/StatStrip";
 import { useBackHandler } from "../../lib/backStack";
 import { useToast } from "../../context/ToastContext";
 import { useAuth } from "../../context/AuthContext";
+import { useConfirm } from "../../context/ConfirmContext";
 
 interface DirectoryUser {
     id: string;
@@ -73,6 +74,7 @@ const initials = (name: string) =>
 export default function AdminUsersPage() {
     const { success, error } = useToast();
     const { user: me } = useAuth();
+    const confirm = useConfirm();
 
     const [users, setUsers] = useState<DirectoryUser[]>([]);
     const [summary, setSummary] = useState({ total: 0, admins: 0, withGoogle: 0 });
@@ -83,6 +85,10 @@ export default function AdminUsersPage() {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [detail, setDetail] = useState<UserDetail | null>(null);
     const [detailLoading, setDetailLoading] = useState(false);
+    const [detailError, setDetailError] = useState(false);
+    const [detailNonce, setDetailNonce] = useState(0);   // bump to retry
+    const drawerRef = useRef<HTMLElement>(null);
+    const openerRef = useRef<HTMLElement | null>(null);
     const [savingRole, setSavingRole] = useState(false);
 
     const load = useCallback(async () => {
@@ -107,30 +113,46 @@ export default function AdminUsersPage() {
     // Android Back closes the detail drawer.
     useBackHandler(!!selectedId, () => setSelectedId(null));
 
-    // Escape closes the detail drawer.
+    // Escape closes the detail drawer. Focus moves into the drawer on open
+    // and back to the row that opened it on close. (The confirm dialog handles
+    // its own Escape, so ignore it while one is up.)
+    const drawerOpen = !!selectedId;
     useEffect(() => {
-        if (!selectedId) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSelectedId(null); };
+        if (!drawerOpen) return;
+        openerRef.current = document.activeElement as HTMLElement | null;
+        drawerRef.current?.focus({ preventScroll: true });
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !document.querySelector('[role="alertdialog"]')) setSelectedId(null);
+        };
         window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [selectedId]);
+        return () => {
+            window.removeEventListener("keydown", onKey);
+            const el = openerRef.current;
+            if (el && document.contains(el)) el.focus({ preventScroll: true });
+        };
+    }, [drawerOpen]);
 
     // Fetch the full record whenever a row is opened.
     useEffect(() => {
-        if (!selectedId) { setDetail(null); return; }
+        if (!selectedId) { setDetail(null); setDetailError(false); return; }
         let active = true;
         setDetailLoading(true);
+        setDetailError(false);
         (async () => {
             try {
                 const res = await fetch(`/api/admin/users/${selectedId}`, { cache: "no-store" });
                 const json = await res.json();
-                if (active && json?.success) setDetail(json.data);
+                if (!active) return;
+                if (json?.success) setDetail(json.data);
+                else setDetailError(true);
+            } catch {
+                if (active) setDetailError(true);
             } finally {
                 if (active) setDetailLoading(false);
             }
         })();
         return () => { active = false; };
-    }, [selectedId]);
+    }, [selectedId, detailNonce]);
 
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -146,7 +168,20 @@ export default function AdminUsersPage() {
         });
     }, [users, query, sortKey]);
 
-    const changeRole = async (id: string, role: "admin" | "user") => {
+    const changeRole = async (id: string, role: "admin" | "user", name: string) => {
+        const ok = await confirm(role === "admin"
+            ? {
+                title: `Make ${name} an administrator?`,
+                message: "Administrators can see this user directory and change anyone's role. Their watchlists and portfolio stay private.",
+                confirmLabel: "Make administrator",
+            }
+            : {
+                title: `Remove ${name}'s administrator access?`,
+                message: "They keep their account and data, but lose access to this directory.",
+                confirmLabel: "Remove access",
+                destructive: true,
+            });
+        if (!ok) return;
         setSavingRole(true);
         try {
             const res = await fetch(`/api/admin/users/${id}`, {
@@ -237,7 +272,17 @@ export default function AdminUsersPage() {
                     </div>
 
                     {visible.length === 0 ? (
-                        <div className="m-4 card-empty py-12 px-6 text-center page-subtitle">No users match “{query}”</div>
+                        <div className="m-4 card-empty py-12 px-6 text-center">
+                            {query.trim() ? (
+                                <>
+                                    <p className="text-sm font-semibold text-fg-2">No users match &ldquo;{query.trim()}&rdquo;</p>
+                                    <p className="page-subtitle mt-1 mb-4">Search looks at names and email addresses.</p>
+                                    <button type="button" onClick={() => setQuery("")} className="btn btn-secondary btn-sm">Clear search</button>
+                                </>
+                            ) : (
+                                <p className="page-subtitle">No registered users yet.</p>
+                            )}
+                        </div>
                     ) : (
                         <>
                             {/* Phones: one tappable card per user */}
@@ -258,7 +303,7 @@ export default function AdminUsersPage() {
                                                 <span className="block text-xs text-fg-muted truncate">{u.email}</span>
                                                 <span className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-muted min-w-0">
                                                     {roleBadge(u.role)}
-                                                    <span><span className="num">{u.trades}</span> trades</span>
+                                                    <span className="whitespace-nowrap"><span className="num">{u.trades}</span> trades</span>
                                                     <span aria-hidden>·</span>
                                                     <span className="truncate">Joined {fmtDate(u.createdAt)}</span>
                                                 </span>
@@ -336,17 +381,24 @@ export default function AdminUsersPage() {
             {selectedId && (
                 <>
                     <div onClick={() => setSelectedId(null)} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[110]" />
-                    <aside role="dialog" aria-modal="true" aria-label="User details" className="fixed right-0 top-0 h-screen h-dvh w-[min(30rem,100vw)] glass-chrome !bg-[var(--glass-float)] border-l border-[var(--glass-card-border)] shadow-2xl z-[115] overflow-y-auto">
+                    <aside ref={drawerRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="User details" className="outline-none fixed right-0 top-0 h-screen h-dvh w-[min(30rem,100vw)] glass-chrome !bg-[var(--glass-float)] border-l border-[var(--glass-card-border)] shadow-2xl z-[115] overflow-y-auto">
                         <div className="sticky top-0 glass-chrome border-b border-[var(--glass-card-border)] px-5 py-3 pt-[calc(0.75rem_+_var(--sa-top))] flex items-center justify-between gap-2">
                             <h2 className="section-title">User details</h2>
-                            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close" title="Close" className="btn-icon">
+                            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close user details" title="Close" className="btn-icon">
                                 <X strokeWidth={2} aria-hidden />
                             </button>
                         </div>
 
-                        {detailLoading || !detail ? (
-                            <div className="py-20 flex items-center justify-center">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
+                        {detailError && !detailLoading ? (
+                            <div className="m-5 card-empty p-8 text-center" role="alert">
+                                <p className="text-sm font-semibold text-fg-2">Couldn&apos;t load this user</p>
+                                <p className="page-subtitle mt-1 mb-4">Check your connection and try again.</p>
+                                <button type="button" onClick={() => setDetailNonce(n => n + 1)} className="btn btn-secondary">Try again</button>
+                            </div>
+                        ) : detailLoading || !detail ? (
+                            <div className="py-20 flex flex-col items-center justify-center gap-3" role="status">
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" aria-hidden />
+                                <p className="page-subtitle">Loading user…</p>
                             </div>
                         ) : (
                             <div className="p-5 space-y-6">
@@ -419,9 +471,9 @@ export default function AdminUsersPage() {
                                                 key={r}
                                                 type="button"
                                                 aria-pressed={detail.role === r}
-                                                onClick={() => detail.role !== r && changeRole(detail.id, r)}
-                                                disabled={savingRole || detail.role === r}
-                                                className="flex-1 capitalize disabled:cursor-default"
+                                                onClick={() => detail.role !== r && changeRole(detail.id, r, detail.name)}
+                                                disabled={savingRole || detail.role === r || (me?.id === detail.id && r === "user")}
+                                                className="flex-1 capitalize disabled:cursor-default [&:disabled:not([aria-pressed=true])]:opacity-40"
                                             >
                                                 {r}
                                             </button>

@@ -10,11 +10,11 @@ import { usePullRefresh } from "../../lib/pullRefresh";
 import { fetchNews, matchSymbols, timeAgo, type NewsItem, type StockRef } from "../../lib/news";
 import { computeHoldings, fetchTxns } from "../../lib/portfolio";
 
-type Filter = "all" | "holdings" | "announcements";
+type Filter = "all" | "stocks" | "holdings" | "announcements";
 const RANGES = [
-    { days: 1, label: "Today" },
-    { days: 3, label: "3 days" },
-    { days: 7, label: "7 days" },
+    { days: 1, label: "Today", short: "Today" },
+    { days: 3, label: "3 days", short: "3d" },
+    { days: 7, label: "7 days", short: "7d" },
 ];
 
 export default function PsxNewsPage() {
@@ -64,6 +64,7 @@ export default function PsxNewsPage() {
         const q = query.trim().toLowerCase();
         return tagged.filter(i => {
             if (filter === "announcements" && !i.announcement) return false;
+            if (filter === "stocks" && i.symbols.length === 0) return false;
             if (filter === "holdings" && !i.symbols.some(s => held.includes(s))) return false;
             return !q || i.title.toLowerCase().includes(q) || i.symbols.some(s => s.toLowerCase() === q);
         });
@@ -72,6 +73,7 @@ export default function PsxNewsPage() {
     const counts = useMemo(() => ({
         holdings: tagged.filter(i => i.symbols.some(s => held.includes(s))).length,
         announcements: tagged.filter(i => i.announcement).length,
+        stocks: tagged.filter(i => i.symbols.length > 0).length,
     }), [tagged, held]);
 
 
@@ -92,13 +94,14 @@ export default function PsxNewsPage() {
                 {failed && <LoadErrorBanner hasData={items.length > 0} what="the news" onRetry={load} />}
 
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"><div className="segmented" role="group" aria-label="Filter news">
-                        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className="min-h-[44px] sm:min-h-0">All <span className="num">{tagged.length}</span></button>
-                        <button type="button" aria-pressed={filter === "holdings"} onClick={() => setFilter("holdings")} className="min-h-[44px] sm:min-h-0">My holdings <span className="num">{counts.holdings}</span></button>
-                        <button type="button" aria-pressed={filter === "announcements"} onClick={() => setFilter("announcements")} className="min-h-[44px] sm:min-h-0">Dividends &amp; results <span className="num">{counts.announcements}</span></button>
+                    <div className="overflow-x-auto no-scrollbar scroll-fade-x -mx-4 px-4 sm:mx-0 sm:px-0"><div className="segmented" role="group" aria-label="Filter news">
+                        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className="min-h-[44px] sm:min-h-0">All {!loading && <span className="num">{tagged.length}</span>}</button>
+                        <button type="button" aria-pressed={filter === "stocks"} onClick={() => setFilter("stocks")} className="min-h-[44px] sm:min-h-0" title="Stories that name a PSX-listed company">Mentions a stock {!loading && <span className="num">{counts.stocks}</span>}</button>
+                        <button type="button" aria-pressed={filter === "holdings"} onClick={() => setFilter("holdings")} className="min-h-[44px] sm:min-h-0">My holdings {!loading && <span className="num">{counts.holdings}</span>}</button>
+                        <button type="button" aria-pressed={filter === "announcements"} onClick={() => setFilter("announcements")} className="min-h-[44px] sm:min-h-0">Dividends &amp; results {!loading && <span className="num">{counts.announcements}</span>}</button>
                     </div></div>
-                    <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
-                        <div className="relative flex-1 min-w-[12rem] lg:w-64">
+                    <div className="flex gap-2 items-center">
+                        <div className="relative flex-1 min-w-0 lg:w-64">
                             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" aria-hidden />
                             <input
                                 value={query}
@@ -110,7 +113,7 @@ export default function PsxNewsPage() {
                         </div>
                         <div className="segmented" role="group" aria-label="Time range">
                             {RANGES.map(r => (
-                                <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)} className="min-h-[44px] sm:min-h-0">{r.label}</button>
+                                <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)} className="min-h-[44px] sm:min-h-0" aria-label={r.label}><span className="sm:hidden">{r.short}</span><span className="hidden sm:inline">{r.label}</span></button>
                             ))}
                         </div>
                     </div>
@@ -133,6 +136,7 @@ export default function PsxNewsPage() {
                     <div className="card-empty py-16 px-6 text-center text-sm text-fg-muted">
                         {filter === "holdings" && held.length === 0
                             ? "You don't hold any PSX stocks yet, so there's nothing to match."
+                            : filter === "holdings" ? "No stories mention your holdings in this range. Try 7 days."
                             : days === 1 ? "No matching stories yet today. Try 3 days." : "No matching stories in this range."}
                     </div>
                 ) : (

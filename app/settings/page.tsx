@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTheme } from "next-themes";
 import { useSettings } from "../context/SettingsContext";
 import { useToast } from "../context/ToastContext";
@@ -67,7 +67,21 @@ function Row({ label, help, htmlFor, icon: Icon, children }: { label: string; he
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
-  const { settings, updateSettings } = useSettings();
+  const { settings, updateSettings: saveSettings } = useSettings();
+  // "Changes save automatically" needs proof: every change flashes a small
+  // "Saved" tick in the header for a moment.
+  const [savedAt, setSavedAt] = useState(0);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashSaved = useCallback(() => {
+    setSavedAt(Date.now());
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSavedAt(0), 2200);
+  }, []);
+  const updateSettings = useCallback((patch: Parameters<typeof saveSettings>[0]) => {
+    saveSettings(patch);
+    flashSaved();
+  }, [saveSettings, flashSaved]);
+  useEffect(() => () => { if (savedTimer.current) clearTimeout(savedTimer.current); }, []);
   const { info } = useToast();
   const confirm = useConfirm();
   const [mounted, setMounted] = useState(false);
@@ -134,7 +148,17 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen text-fg">
-      <PageHeader title="Settings" icon={<Settings />} subtitle="Changes save automatically" childrenClassName="lg:hidden">
+      <PageHeader
+        title="Settings"
+        icon={<Settings />}
+        subtitle="Changes save automatically"
+        childrenClassName="lg:hidden"
+        actions={
+          <span role="status" aria-live="polite" className={`inline-flex items-center gap-1 text-xs font-semibold text-up transition-opacity duration-300 ${savedAt ? "opacity-100" : "opacity-0"}`}>
+            {savedAt ? <><Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden /> Saved</> : null}
+          </span>
+        }
+      >
         {/* Phone / tablet: icon tabs in the sticky header. */}
         <div className="segmented w-full overflow-x-auto no-scrollbar" role="tablist" aria-label="Settings sections">
           {TABS.map(t => (
@@ -203,7 +227,7 @@ export default function SettingsPage() {
                 <Row label="Theme" help="Light, dark, or follow your device" icon={Sun}>
                   <div className="segmented w-full sm:w-auto" role="radiogroup" aria-label="Theme">
                     {([["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "System", Monitor]] as const).map(([v, l, Icon]) => (
-                      <button key={v} type="button" role="radio" aria-checked={themeValue === v} aria-pressed={themeValue === v} onClick={() => setTheme(v)} title={l} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5">
+                      <button key={v} type="button" role="radio" aria-checked={themeValue === v} aria-pressed={themeValue === v} onClick={() => { setTheme(v); flashSaved(); }} title={l} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5">
                         <Icon className="w-4 h-4" aria-hidden /> {l}
                       </button>
                     ))}

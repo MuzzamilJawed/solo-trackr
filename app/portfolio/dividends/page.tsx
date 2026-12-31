@@ -43,6 +43,9 @@ export default function DividendsPage() {
                             <p className="text-sm text-fg-muted mt-2 leading-relaxed">
                                 You&apos;ll get a notification when the last day to own a stock you hold is within 3 days, so you don&apos;t sell before you&apos;re entitled.
                             </p>
+                            <p className="text-sm text-fg-muted mt-2 leading-relaxed">
+                                <span className="font-semibold text-fg-2">Book closure</span> is when the company freezes its list of shareholders. You must own the shares before the <span className="font-semibold text-fg-2">ex-date</span> to get the payout.
+                            </p>
                             <p className="text-xs text-fg-muted mt-3 flex items-start gap-1.5">
                                 <Info className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
                                 Announcements are entered by hand from the company&apos;s PSX notice.

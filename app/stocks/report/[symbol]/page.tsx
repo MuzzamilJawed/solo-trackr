@@ -607,8 +607,11 @@ function ReportContent({ symbol }: { symbol: string }) {
     const printRef = useRef<HTMLDivElement>(null);
     const ct = useChartTheme();
 
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         async function load() {
+            setLoading(true);
+            setError(null);
             try {
                 const res = await fetch(`/api/stock-report/${symbol}?exchange=${exchange}`);
                 const json = await res.json();
@@ -621,14 +624,18 @@ function ReportContent({ symbol }: { symbol: string }) {
             }
         }
         load();
-    }, [symbol, exchange]);
+    }, [symbol, exchange, attempt]);
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="min-h-screen flex flex-col">
+                <PageHeader title={symbol} icon={<FileText />} subtitle="Research report" />
+                <div className="flex-1 flex items-center justify-center p-4">
                 <div className="text-center space-y-3" role="status">
                     <div className="mx-auto w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" aria-hidden />
-                    <p className="text-sm font-medium text-fg-2">Loading report…</p>
+                    <p className="text-sm font-medium text-fg-2">Building the {symbol} report…</p>
+                    <p className="page-subtitle max-w-xs mx-auto">Gathering prices, financials and price history. This can take up to 20 seconds.</p>
+                </div>
                 </div>
             </div>
         );
@@ -636,14 +643,22 @@ function ReportContent({ symbol }: { symbol: string }) {
 
     if (error || !report) {
         return (
-            <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="min-h-screen flex flex-col">
+                <PageHeader title={symbol} icon={<FileText />} subtitle="Research report" />
+                <div className="flex-1 flex items-center justify-center p-4">
                 <div className="card-empty w-full max-w-md p-6 text-center space-y-3">
-                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" strokeWidth={2} />
-                    <p className="text-sm font-semibold text-fg">Report unavailable</p>
-                    {error && <p className="text-xs text-fg-muted">{error}</p>}
-                    <button onClick={() => router.back()} className="btn btn-primary">
-                        <ArrowLeft className="w-4 h-4" strokeWidth={2} /> Go back
-                    </button>
+                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" strokeWidth={2} aria-hidden />
+                    <p className="text-sm font-semibold text-fg">We couldn&apos;t build the {symbol} report</p>
+                    <p className="text-xs text-fg-muted">
+                        {error && /fetch|network|timeout/i.test(error) ? "The connection dropped or the data source took too long. Try again in a moment." : (error || "The data source didn't return enough data for this stock.")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2 pt-1">
+                        <button type="button" onClick={() => setAttempt(a => a + 1)} className="btn btn-primary min-h-11 sm:min-h-10">Try again</button>
+                        <button type="button" onClick={() => router.back()} className="btn btn-secondary min-h-11 sm:min-h-10">
+                            <ArrowLeft className="w-4 h-4" strokeWidth={2} aria-hidden /> Go back
+                        </button>
+                    </div>
+                </div>
                 </div>
             </div>
         );
@@ -795,9 +810,9 @@ function ReportContent({ symbol }: { symbol: string }) {
                 {/* `contents` keeps the header sticky to the page while print hides it. */}
                 <div className="no-print contents">
                     <PageHeader
-                        title={`${report.symbol} report`}
+                        title={<>{report.symbol}<span className="hidden sm:inline"> report</span></>}
                         icon={<FileText />}
-                        subtitle={`${report.name}${report.sector ? ` · ${report.sector}` : ""} · ${new Date(report.generatedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`}
+                        subtitle={`Research report · ${report.name}${report.sector ? ` · ${report.sector}` : ""} · ${new Date(report.generatedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`}
                         actions={
                             <>
                                 <button
@@ -1203,7 +1218,7 @@ function ReportContent({ symbol }: { symbol: string }) {
 
                     {/* ══ PSX historical financials ══ */}
                     {psxRows.length > 0 && psxYears.length > 0 && (
-                        <Card title="PSX historical financials" subtitle={`${exchange}: ${report.symbol}, as published by PSX`}>
+                        <Card title="PSX historical financials" subtitle={`${exchange}: ${report.symbol}, as published by PSX: rupees in thousands (000s), except EPS`}>
                             <div className="table-scroll">
                                 <table className="data-table">
                                     <thead>

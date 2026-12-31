@@ -110,7 +110,7 @@ function scoreDaily(stocks: Stock[]): Opportunity[] {
             metrics: [
                 { label: "Move", value: Math.abs(stock.changePercent) < 0.005 ? "0.00%" : `${stock.changePercent > 0 ? "+" : ""}${stock.changePercent.toFixed(2)}%` },
                 { label: "Volume", value: compactNumber(volume) },
-                { label: "Range", value: `${Math.round(rangePosition * 100)}%` },
+                { label: "Day range", value: `${Math.round(rangePosition * 100)}%` },
             ],
         };
     });
@@ -191,6 +191,21 @@ export default function OpportunitiesPage() {
         return new Map(ranked.map((stock, position) => [stock.symbol, position + 1]));
     }, [stocks]);
 
+    // Sectors that actually have stocks in the chosen index, with counts, so a
+    // pick never leads to an empty list.
+    const sectorOptions = useMemo(() => {
+        const counts = new Map<string, number>();
+        stocks.forEach(stock => {
+            if (index !== "all" && !isIndexMember(stock, index, liquidityRanks.get(stock.symbol) || Number.MAX_SAFE_INTEGER)) return;
+            const key = stock.sector || "Other";
+            counts.set(key, (counts.get(key) || 0) + 1);
+        });
+        return sectors.filter(name => counts.has(name)).map(name => ({ name, count: counts.get(name) || 0 }));
+    }, [stocks, sectors, index, liquidityRanks]);
+    useEffect(() => {
+        if (sector !== "all" && stocks.length > 0 && !sectorOptions.some(o => o.name === sector)) setSector("all");
+    }, [sector, sectorOptions, stocks.length]);
+
     const filteredUniverse = useMemo(() => stocks.filter(stock => {
         const sectorMatches = sector === "all" || (stock.sector || "Other") === sector;
         const indexMatches = index === "all" || isIndexMember(stock, index, liquidityRanks.get(stock.symbol) || Number.MAX_SAFE_INTEGER);
@@ -220,6 +235,7 @@ export default function OpportunitiesPage() {
 
     const visibleOpportunities = importantOnly ? opportunities.filter(item => item.score >= (horizon === "daily" ? 30 : 35)) : opportunities;
 
+    const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const addToWatchlist = async (symbol: string) => {
         const list = watchlists.find(item => item._id === watchlistId);
         if (!list) {
@@ -228,6 +244,7 @@ export default function OpportunitiesPage() {
             return;
         }
         const symbols = Array.from(new Set([...(list.symbols || []), symbol.toUpperCase()]));
+        setSavingSymbol(symbol);
         try {
             const response = await fetch(`/api/watchlists/${list._id}`, {
                 method: "PUT",
@@ -239,7 +256,9 @@ export default function OpportunitiesPage() {
             setWatchlists(current => current.map(item => item._id === list._id ? json.data : item));
             success(`${symbol.toUpperCase()} added to ${list.name}`);
         } catch {
-            error("Unable to update watchlist");
+            error("Couldn't add to the watchlist. Try again.");
+        } finally {
+            setSavingSymbol(null);
         }
     };
 
@@ -277,7 +296,7 @@ export default function OpportunitiesPage() {
                             {sector !== "all" && <FilterChip icon={<Building2 className="w-3.5 h-3.5" aria-hidden />} label={sector} onClear={() => setSector("all")} />}
                             {watchlistId && (
                                 <button type="button" onClick={() => setShowFilters(true)} className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full border border-zinc-200 dark:border-white/10 text-fg-2 text-xs font-semibold hover:border-accent/40 hover:text-accent" title="Change the watchlist that + adds to">
-                                    <Star className="w-3.5 h-3.5" aria-hidden />{watchlists.find(w => w._id === watchlistId)?.name ?? "Watchlist"}
+                                    <Plus className="w-3.5 h-3.5" aria-hidden /><span className="text-fg-muted font-medium">Adds to</span> {watchlists.find(w => w._id === watchlistId)?.name ?? "Watchlist"}
                                 </button>
                             )}
                         </div>
@@ -294,12 +313,13 @@ export default function OpportunitiesPage() {
                                 onClick={() => setShowFilters(v => !v)}
                                 aria-expanded={showFilters}
                                 aria-controls="opp-filters"
-                                className={`btn-icon relative ${showFilters || activeFilters > 0 ? "!text-accent" : ""} ${showFilters ? "bg-accent/10" : ""}`}
+                                className={`btn btn-secondary btn-sm min-h-11 sm:min-h-9 px-3 ${showFilters || activeFilters > 0 ? "!text-accent" : ""}`}
                                 aria-label={`${showFilters ? "Hide" : "Show"} filters${activeFilters ? ` (${activeFilters} active)` : ""}`}
-                                title={showFilters ? "Hide filters" : "Show filters"}
+                                title={showFilters ? "Hide filters" : "Filter by index, sector or watchlist"}
                             >
-                                <SlidersHorizontal aria-hidden />
-                                {activeFilters > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-[11px] font-bold leading-4 text-center num">{activeFilters}</span>}
+                                <SlidersHorizontal className="w-4 h-4" aria-hidden />
+                                <span className="hidden sm:inline">Filters</span>
+                                {activeFilters > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[11px] font-bold leading-5 text-center num">{activeFilters}</span>}
                             </button>
                         </div>
                     </div>
@@ -307,7 +327,7 @@ export default function OpportunitiesPage() {
                     {showFilters && (
                         <div id="opp-filters" className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-zinc-100 dark:border-white/5">
                             <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Layers className="w-3.5 h-3.5" aria-hidden /> Index</span><select value={index} onChange={event => setIndex(event.target.value)} className="field mt-1"><option value="all">All market</option>{indices.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
-                            <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" aria-hidden /> Sector</span><select value={sector} onChange={event => setSector(event.target.value)} className="field mt-1"><option value="all">All sectors</option>{sectors.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+                            <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" aria-hidden /> Sector</span><select value={sector} onChange={event => setSector(event.target.value)} className="field mt-1"><option value="all">All sectors</option>{sectorOptions.map(item => <option key={item.name} value={item.name}>{item.name} ({item.count})</option>)}</select></label>
                             <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Star className="w-3.5 h-3.5" aria-hidden /> Add to watchlist</span><select value={watchlistId} onChange={event => setWatchlistId(event.target.value)} className="field mt-1"><option value="">Select watchlist</option>{watchlists.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label>
                         </div>
                     )}
@@ -317,12 +337,19 @@ export default function OpportunitiesPage() {
 
                 <section className="card overflow-hidden">
                     <div className="px-4 sm:px-6 pt-4 sm:pt-5">
-                        <SectionHeader title="Ranked list" icon={<TrendingUp />} right={<span className="eyebrow shrink-0">Score out of 100</span>} />
+                        <SectionHeader title="Ranked list" icon={<TrendingUp />} right={<span className="eyebrow shrink-0 cursor-help underline decoration-dotted underline-offset-4" title={horizon === "daily" ? "Higher means a stronger day: bigger gain, heavier volume and a close near the day's high" : "Higher means a stronger month: price trend, how many sessions closed up and volume against its average"}>Score out of 100</span>} />
                     </div>
                     {loading ? (
                         <div className="h-48 flex items-center justify-center"><Loader2 className="w-7 h-7 text-accent animate-spin" aria-label="Loading" /></div>
                     ) : visibleOpportunities.length === 0 ? (
-                        <div className="card-empty m-4 sm:m-6 p-8 text-center text-sm text-fg-muted">No high-scoring matches for these filters yet. Switch to &ldquo;All ranked&rdquo; or clear a filter.</div>
+                        <div className="card-empty m-4 sm:m-6 p-8 text-center">
+                            <p className="text-sm font-semibold text-fg-2">No strong scores for these filters</p>
+                            <p className="page-subtitle mt-1">Show every ranked stock, or widen the filters.</p>
+                            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                                {importantOnly && <button type="button" onClick={() => setImportantOnly(false)} className="btn btn-primary btn-sm min-h-11 sm:min-h-9">Show all ranked</button>}
+                                {activeFilters > 0 && <button type="button" onClick={() => { setIndex("all"); setSector("all"); }} className="btn btn-secondary btn-sm min-h-11 sm:min-h-9">Clear filters</button>}
+                            </div>
+                        </div>
                     ) : (
                         <ul className="divide-y divide-zinc-100 dark:divide-white/5 border-t border-zinc-100 dark:border-white/5">
                             {visibleOpportunities.slice(0, 100).map(item => {
@@ -355,12 +382,13 @@ export default function OpportunitiesPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => addToWatchlist(item.stock.symbol)}
-                                                    disabled={saved}
+                                                    disabled={saved || savingSymbol === item.stock.symbol}
+                                                    aria-busy={savingSymbol === item.stock.symbol}
                                                     className={`btn-icon ${saved ? "!text-accent" : ""}`}
                                                     aria-label={saved ? `${item.stock.symbol} is in the selected watchlist` : `Add ${item.stock.symbol} to watchlist`}
                                                     title={saved ? "Already in selected watchlist" : watchlistId ? "Add to selected watchlist" : "Pick a watchlist in the filters first"}
                                                 >
-                                                    {saved ? <Check aria-hidden /> : <Plus aria-hidden />}
+                                                    {saved ? <Check aria-hidden /> : savingSymbol === item.stock.symbol ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
                                                 </button>
                                             </div>
                                         </div>

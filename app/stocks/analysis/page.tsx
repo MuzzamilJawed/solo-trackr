@@ -50,7 +50,7 @@ const num = (n: number | null | undefined, d = 2) => (n == null ? "—" : n.toLo
 
 /** Muted "Rs" prefix + tabular value, 2 decimals: the one price format. */
 function Price({ value, className = "" }: { value: number | null | undefined; className?: string }) {
-    return <span className={`num ${className}`}><span className="text-fg-muted font-normal mr-0.5">Rs</span>{num(value)}</span>;
+    return <span className={`num ${className}`}><span className="text-fg-muted font-normal mr-1">Rs</span>{num(value)}</span>;
 }
 
 // Phones get fewer chart price lines so the labels don't pile up.
@@ -92,6 +92,7 @@ function AnalysisInner() {
     const [stocks, setStocks] = useState<StockRef[]>([]);
     const [query, setQuery] = useState(symbol);
     const [open, setOpen] = useState(false);
+    const [noMatch, setNoMatch] = useState<string | null>(null);
     const [recent, setRecent] = useState<string[]>([]);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { setRecent(readRecent()); }, []);
@@ -154,7 +155,14 @@ function AnalysisInner() {
         setRecent(next);
         router.push(`/stocks/analysis?symbol=${encodeURIComponent(s)}`);
     };
-    const submit = () => go(suggestions[0]?.symbol ?? query);
+    // Don't send an unknown ticker off to a failed history load: say so here.
+    const submit = () => {
+        const q = query.trim().toUpperCase();
+        if (!q) return;
+        if (!suggestions[0] && stocks.length > 0 && !stocks.some(s => s.symbol === q)) { setNoMatch(q); setOpen(false); return; }
+        setNoMatch(null);
+        go(suggestions[0]?.symbol ?? q);
+    };
 
     const name = stocks.find(s => s.symbol === symbol)?.name;
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -218,7 +226,7 @@ function AnalysisInner() {
                                 <Search className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-subtle pointer-events-none" aria-hidden />
                                 <input
                                     value={query}
-                                    onChange={e => { setQuery(e.target.value); setOpen(true); }}
+                                    onChange={e => { setQuery(e.target.value); setOpen(true); setNoMatch(null); }}
                                     onFocus={() => setOpen(true)}
                                     role="combobox"
                                     aria-expanded={open && suggestions.length > 0}
@@ -253,6 +261,13 @@ function AnalysisInner() {
                             </ul>
                         )}
                     </div>
+
+                    {noMatch && (
+                        <p role="alert" className="mt-2 text-sm text-fg-2 flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" aria-hidden />
+                            No PSX stock matches &ldquo;{noMatch}&rdquo;. Try the ticker (e.g. OGDC) or part of the company name.
+                        </p>
+                    )}
 
                     {/* Quick picks: recent first, then popular. */}
                     <div className="flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar -mx-1 px-1">
@@ -292,7 +307,12 @@ function AnalysisInner() {
                     </div>
                 )}
 
-                {state === "error" && <LoadErrorBanner hasData={false} what={`price history for ${symbol}`} onRetry={load} />}
+                {state === "error" && (stocks.length > 0 && symbol && !stocks.some(s => s.symbol === symbol) ? (
+                    <div role="status" className="card-empty p-6 sm:p-8 text-center max-w-2xl mx-auto">
+                        <p className="text-sm font-semibold text-fg-2">{symbol} isn&apos;t a listed PSX symbol</p>
+                        <p className="page-subtitle mt-1">Search above by ticker or company name, or pick one of the popular stocks.</p>
+                    </div>
+                ) : <LoadErrorBanner hasData={false} what={`price history for ${symbol}`} onRetry={load} />)}
 
                 {state === "no-data" && (
                     <div role="status" className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-800 dark:text-amber-200 max-w-2xl">
@@ -358,7 +378,7 @@ function AnalysisInner() {
                             chart's own 1D/1W buttons drive the same state. */}
                         <section className="card p-4 sm:p-6">
                             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                <p className="eyebrow">Price history</p>
+                                <p className="text-xs text-fg-muted">Daily shows the last year, weekly the last five.</p>
                                 <div className="segmented" role="group" aria-label="Price history range">
                                     {TIMEFRAMES.map(t => (
                                         <button key={t.id} type="button" aria-pressed={tf === t.id} onClick={() => setTf(t.id)}>{t.label}</button>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
     UserCircle, ShieldCheck, Mail, Phone, CalendarDays, Clock, KeyRound,
-    Star, Briefcase, Layers, Check, BarChart3, Eye, UserRound,
+    Star, Briefcase, Layers, Check, BarChart3, Eye, UserRound, Loader2,
 } from "lucide-react";
 import { phoneProblem } from "../lib/phone";
 import PageSkeleton from "../components/PageSkeleton";
@@ -60,6 +60,10 @@ export default function ProfilePage() {
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [savingPassword, setSavingPassword] = useState(false);
+    // Inline, per-field problems — shown under the field instead of a toast
+    // that disappears before you can fix the input.
+    const [detailErrors, setDetailErrors] = useState<{ name?: string; phone?: string; form?: string }>({});
+    const [passwordError, setPasswordError] = useState<string | null>(null);
     const [linkingGoogle, setLinkingGoogle] = useState(false);
 
     const load = useCallback(async () => {
@@ -82,12 +86,19 @@ export default function ProfilePage() {
 
     const detailsDirty = !!profile && (name.trim() !== profile.name || phone.trim() !== (profile.phone || ""));
 
-    const saveDetails = async () => {
+    const saveDetails = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         const trimmed = name.trim();
-        if (!trimmed) { error("Enter your name"); return; }
+        const errs: typeof detailErrors = {};
+        if (!trimmed) errs.name = "Enter your name";
         if (phone.trim()) {
             const problem = phoneProblem(phone);
-            if (problem) { error(problem); return; }
+            if (problem) errs.phone = problem;
+        }
+        setDetailErrors(errs);
+        if (errs.name || errs.phone) {
+            document.getElementById(errs.name ? "pf-name" : "pf-phone")?.focus();
+            return;
         }
         if (!detailsDirty) return;
         setSavingName(true);
@@ -104,10 +115,10 @@ export default function ProfilePage() {
                 await refresh();          // update the sidebar chip too
                 success("Profile updated");
             } else {
-                error(json?.error || "Couldn't update your profile");
+                setDetailErrors({ form: json?.error || "Couldn't update your profile" });
             }
         } catch {
-            error("Network error — couldn't update your profile");
+            setDetailErrors({ form: "Network error — couldn't update your profile. Check your connection and try again." });
         } finally {
             setSavingName(false);
         }
@@ -157,9 +168,12 @@ export default function ProfilePage() {
         }
     };
 
-    const savePassword = async () => {
-        if (newPassword.length < 8) { error("New password must be at least 8 characters"); return; }
-        if (newPassword !== confirmPassword) { error("The two passwords don't match"); return; }
+    const savePassword = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        if (profile?.hasPassword && !currentPassword) { setPasswordError("Enter your current password"); document.getElementById("pf-cur-pw")?.focus(); return; }
+        if (newPassword.length < 8) { setPasswordError("New password must be at least 8 characters"); document.getElementById("pf-new-pw")?.focus(); return; }
+        if (newPassword !== confirmPassword) { setPasswordError("The two passwords don't match"); document.getElementById("pf-conf-pw")?.focus(); return; }
+        setPasswordError(null);
         setSavingPassword(true);
         try {
             const res = await fetch("/api/profile/password", {
@@ -173,10 +187,10 @@ export default function ProfilePage() {
                 setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
                 success(profile?.hasPassword ? "Password changed" : "Password set — you can now sign in with email");
             } else {
-                error(json?.error || "Couldn't change your password");
+                setPasswordError(json?.error || "Couldn't change your password");
             }
         } catch {
-            error("Network error — couldn't change your password");
+            setPasswordError("Network error — couldn't change your password. Check your connection and try again.");
         } finally {
             setSavingPassword(false);
         }
@@ -207,6 +221,9 @@ export default function ProfilePage() {
     // subtitle wraps in the narrower tablet columns.
     const cardSubCls = "page-subtitle mb-4 md:min-h-[2.25rem] lg:min-h-[1.25rem]";
     const buttonCls = "btn btn-primary w-full min-h-11";
+    const invalidCls = "aria-invalid:!border-down aria-invalid:focus:!shadow-[0_0_0_3px_color-mix(in_srgb,var(--down)_25%,transparent)]";
+    const errCls = "text-xs font-medium text-down";
+    const alertCls = "text-sm text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2";
 
     const googleLinked = profile.providers.includes("google");
 
@@ -267,7 +284,7 @@ export default function ProfilePage() {
                                 {["credentials", "google"].map(p => {
                                     const on = profile.providers.includes(p);
                                     return (
-                                        <span key={p} className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border ${on ? "bg-accent/10 text-accent border-accent/20" : "bg-zinc-100 dark:bg-white/5 text-fg-muted border-zinc-200 dark:border-white/10"}`}>
+                                        <span key={p} className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border ${on ? "bg-accent/10 text-accent border-accent/20" : "border-dashed border-zinc-300 dark:border-white/15 text-fg-muted"}`}>
                                             {on && <Check className="w-3 h-3" strokeWidth={3} aria-hidden />}
                                             {p === "credentials" ? "Password" : "Google"}
                                             <span className="sr-only">{on ? " (connected)" : " (not connected)"}</span>
@@ -321,7 +338,7 @@ export default function ProfilePage() {
                     line up row-for-row and end at the same height. */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch">
                     {/* Account details */}
-                    <section className={cardCls}>
+                    <form className={cardCls} onSubmit={saveDetails} noValidate>
                         <h2 className={`${cardTitleCls} flex items-center gap-2`}>
                             <UserRound className="w-[18px] h-[18px] shrink-0 text-accent" strokeWidth={2} aria-hidden /> Account details
                         </h2>
@@ -330,42 +347,68 @@ export default function ProfilePage() {
                         <div className="space-y-3">
                             <div className={fieldCls}>
                                 <label htmlFor="pf-name" className={labelCls}>Name</label>
-                                <input id="pf-name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && saveDetails()} className={inputCls} />
+                                <input
+                                    id="pf-name"
+                                    autoComplete="name"
+                                    value={name}
+                                    onChange={e => { setName(e.target.value); setDetailErrors(er => ({ ...er, name: undefined, form: undefined })); }}
+                                    aria-invalid={!!detailErrors.name || undefined}
+                                    aria-describedby={detailErrors.name ? "pf-name-err" : undefined}
+                                    className={`${inputCls} ${invalidCls}`}
+                                />
+                                {detailErrors.name && <p id="pf-name-err" className={errCls}>{detailErrors.name}</p>}
                             </div>
                             <div className={fieldCls}>
-                                <label htmlFor="pf-phone" className={labelCls}>Phone</label>
+                                <label htmlFor="pf-phone" className={labelCls}>Phone <span className="text-fg-muted font-normal">· optional</span></label>
                                 <input
                                     id="pf-phone"
                                     type="tel"
                                     inputMode="tel"
                                     autoComplete="tel"
                                     value={phone}
-                                    onChange={e => setPhone(e.target.value)}
-                                    onKeyDown={e => e.key === "Enter" && saveDetails()}
+                                    onChange={e => { setPhone(e.target.value); setDetailErrors(er => ({ ...er, phone: undefined, form: undefined })); }}
+                                    onBlur={() => phone.trim() && setDetailErrors(er => ({ ...er, phone: phoneProblem(phone) ?? undefined }))}
+                                    aria-invalid={!!detailErrors.phone || undefined}
+                                    aria-describedby={detailErrors.phone ? "pf-phone-err" : undefined}
                                     placeholder="+92 300 1234567"
-                                    className={inputCls}
+                                    className={`${inputCls} ${invalidCls}`}
                                 />
+                                {detailErrors.phone && <p id="pf-phone-err" className={errCls}>{detailErrors.phone}</p>}
                             </div>
                             <div className={fieldCls}>
                                 <label htmlFor="pf-email" className={labelCls}>Email <span className="text-fg-muted font-normal">· can&apos;t be changed</span></label>
-                                <input id="pf-email" value={profile.email} disabled className={`${inputCls} opacity-60 cursor-not-allowed`} />
+                                <input id="pf-email" value={profile.email} readOnly aria-readonly className={`${inputCls} text-fg-muted cursor-default`} />
                             </div>
                         </div>
 
-                        <div className="mt-auto pt-4">
-                            <button
-                                type="button"
-                                onClick={saveDetails}
-                                disabled={savingName || !name.trim() || !detailsDirty}
-                                className={buttonCls}
-                            >
-                                {savingName ? "Saving…" : "Save changes"}
-                            </button>
+                        <div className="mt-auto pt-4 space-y-3">
+                            {detailErrors.form && <p role="alert" className={alertCls}>{detailErrors.form}</p>}
+                            <div className="flex gap-2">
+                                {detailsDirty && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setName(profile.name); setPhone(profile.phone || ""); setDetailErrors({}); }}
+                                        className="btn btn-secondary min-h-11"
+                                    >
+                                        Discard
+                                    </button>
+                                )}
+                                <button
+                                    type="submit"
+                                    disabled={savingName || !detailsDirty}
+                                    className={`${buttonCls} flex-1`}
+                                >
+                                    {savingName && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
+                                    {savingName ? "Saving…" : detailsDirty ? "Save changes" : "No changes to save"}
+                                </button>
+                            </div>
                         </div>
-                    </section>
+                    </form>
 
                     {/* Password */}
-                    <section className={cardCls}>
+                    <form className={cardCls} onSubmit={savePassword} noValidate>
+                        {/* Lets password managers pair the new password with this account. */}
+                        <input type="text" name="username" autoComplete="username" value={profile.email} readOnly hidden />
                         <h2 className={`${cardTitleCls} flex items-center gap-2`}>
                             <KeyRound className="w-[18px] h-[18px] shrink-0 text-accent" strokeWidth={2} aria-hidden /> {profile.hasPassword ? "Change password" : "Set a password"}
                         </h2>
@@ -379,30 +422,42 @@ export default function ProfilePage() {
                             {profile.hasPassword && (
                                 <div className={fieldCls}>
                                     <label htmlFor="pf-cur-pw" className={labelCls}>Current password</label>
-                                    <PasswordField id="pf-cur-pw" value={currentPassword} onChange={setCurrentPassword} autoComplete="current-password" className={passwordCls} />
+                                    <PasswordField id="pf-cur-pw" value={currentPassword} onChange={v => { setCurrentPassword(v); setPasswordError(null); }} autoComplete="current-password" className={passwordCls} />
                                 </div>
                             )}
                             <div className={fieldCls}>
                                 <label htmlFor="pf-new-pw" className={labelCls}>New password</label>
-                                <PasswordField id="pf-new-pw" value={newPassword} onChange={setNewPassword} autoComplete="new-password" placeholder="At least 8 characters" className={passwordCls} />
+                                <PasswordField id="pf-new-pw" value={newPassword} onChange={v => { setNewPassword(v); setPasswordError(null); }} autoComplete="new-password" placeholder="At least 8 characters" className={passwordCls} />
+                                {newPassword.length > 0 && newPassword.length < 8 && (
+                                    <p className="text-xs font-medium text-fg-muted"><span className="num">{newPassword.length}</span> of 8 characters</p>
+                                )}
                             </div>
                             <div className={fieldCls}>
                                 <label htmlFor="pf-conf-pw" className={labelCls}>Confirm new password</label>
-                                <PasswordField id="pf-conf-pw" value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" className={passwordCls} />
+                                <PasswordField id="pf-conf-pw" value={confirmPassword} onChange={v => { setConfirmPassword(v); setPasswordError(null); }} autoComplete="new-password" className={passwordCls} />
+                                {/* Live, so a mismatch isn't only found on submit. */}
+                                {confirmPassword.length > 0 && (
+                                    <p role="status" className={`text-xs font-medium flex items-center gap-1 ${newPassword === confirmPassword ? "text-up" : "text-amber-600 dark:text-amber-400"}`}>
+                                        {newPassword === confirmPassword
+                                            ? <><Check className="w-3 h-3" strokeWidth={3} aria-hidden /> Passwords match</>
+                                            : <>Passwords don&apos;t match yet</>}
+                                    </p>
+                                )}
                             </div>
                         </div>
 
-                        <div className="mt-auto pt-4">
+                        <div className="mt-auto pt-4 space-y-3">
+                            {passwordError && <p role="alert" className={alertCls}>{passwordError}</p>}
                             <button
-                                type="button"
-                                onClick={savePassword}
+                                type="submit"
                                 disabled={savingPassword || !newPassword || !confirmPassword}
                                 className={buttonCls}
                             >
+                                {savingPassword && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
                                 {savingPassword ? "Saving…" : profile.hasPassword ? "Change password" : "Set password"}
                             </button>
                         </div>
-                    </section>
+                    </form>
                 </div>
             </main>
         </div>
