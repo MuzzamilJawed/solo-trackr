@@ -46,7 +46,19 @@ const fromApi = (doc: any): Txn => ({
 });
 
 /** All transactions for the signed-in user; empty when signed out. */
-export async function fetchTxns(): Promise<Txn[]> {
+// Calls made while one is already in flight share it (a page load used to
+// fire six identical requests). Nothing is cached after it settles, so a
+// fetch after an add/edit/delete always sees the new data.
+let txnsInFlight: Promise<Txn[]> | null = null;
+
+export function fetchTxns(): Promise<Txn[]> {
+  if (!txnsInFlight) {
+    txnsInFlight = loadTxns().finally(() => { txnsInFlight = null; });
+  }
+  return txnsInFlight;
+}
+
+async function loadTxns(): Promise<Txn[]> {
   try {
     const res = await fetch("/api/portfolio", { cache: "no-store" });
     const json = await res.json();
@@ -122,6 +134,35 @@ export async function clearTxns(): Promise<{
   } catch {
     return { success: false, deleted: 0 };
   }
+}
+
+/**
+ * Identity of a trade for duplicate detection: every field that makes it a
+ * distinct trade. Symbol + quantity alone is not enough: two sells of 5 shares
+ * on different days, or a buy and sell of the same size, are separate trades.
+ */
+export function tradeKey(t: Pick<Txn, "date" | "type" | "assetType" | "symbol" | "currency" | "quantity" | "price"> & { brokerage?: number; brokerageMode?: BrokerageMode }): string {
+  const n = (v: unknown) => String(Number(Number(v || 0).toFixed(8)));
+  return [
+    t.date, t.type, t.assetType, String(t.symbol).toUpperCase(), t.currency,
+    n(t.quantity), n(t.price), n(t.brokerage), t.brokerageMode || "PERCENT",
+  ].join("|");
+}
+
+/**
+ * Rows of `incoming` that aren't already in `existing`, matched as a multiset:
+ * re-uploading the same file adds nothing, but two genuinely identical trades
+ * in one file are both kept (each existing row cancels out one incoming row).
+ */
+export function newTradesOnly<T extends Parameters<typeof tradeKey>[0]>(incoming: T[], existing: Parameters<typeof tradeKey>[0][]): T[] {
+  const have = new Map<string, number>();
+  for (const e of existing) { const k = tradeKey(e); have.set(k, (have.get(k) || 0) + 1); }
+  return incoming.filter((t) => {
+    const k = tradeKey(t);
+    const left = have.get(k) || 0;
+    if (left > 0) { have.set(k, left - 1); return false; }
+    return true;
+  });
 }
 
 export async function importTxns(txns: Omit<Txn, "id">[]): Promise<number> {
@@ -382,6 +423,9 @@ export function computePortfolioTotals(
 
 // CSV export of a set of transactions.
 export function txnsToCsv(txns: Txn[]): string {
+  // Derived amounts to 2 decimals: avoids float noise like 1194.8000000000002.
+  // Inputs (quantity, price, brokerage) are written as entered.
+  const money = (v: number) => String(Math.round((Number(v) || 0) * 100) / 100);
   const head = [
     "Date",
     "Type",
@@ -408,9 +452,9 @@ export function txnsToCsv(txns: Txn[]): string {
     t.currency,
     String(t.brokerage || 0),
     t.brokerageMode || "PERCENT",
-    String(brokerageAmount(t)),
-    String((Number(t.quantity) || 0) * (Number(t.price) || 0)),
-    String(tradeTotal(t)),
+    money(brokerageAmount(t)),
+    money((Number(t.quantity) || 0) * (Number(t.price) || 0)),
+    money(tradeTotal(t)),
   ]);
   return [head, ...rows].map((r) => r.join(",")).join("\n");
 }

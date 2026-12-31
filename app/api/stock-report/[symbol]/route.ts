@@ -1,6 +1,17 @@
 ﻿import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 
+// PSX company pages publish financials and market cap "in thousands (000's)
+// except EPS". Yahoo figures are already in rupees. Scale PSX values on the way
+// in so every figure this route returns is in rupees.
+const thousands = (n: number | null): number | null => (n == null ? null : n * 1000);
+const PER_SHARE = /\beps\b|per share|ratio|%|margin|yield/i;
+function psxFigure(label: string, raw: string): number | null {
+    const n = parseNum(raw);
+    return PER_SHARE.test(label) ? n : thousands(n);
+}
+
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function safe(val: any): any {
@@ -158,7 +169,8 @@ async function fetchPsxDetail(symbol: string): Promise<any> {
             divYield: rawDivYield !== null ? rawDivYield / 100 : null,
             ldcp: parseNum(getStat(['LDCP'])),
             volume: parseNum(getStat(['Volume', 'VOL', 'Avg. Volume'])),
-            marketCap: parseNum(getStat(['Market Cap', 'Mkt. Cap', 'Mkt Cap', 'M. Cap', 'MARKET CAP'])),
+            // PSX prints "Market Cap (000's)": thousands of rupees, so scale to rupees.
+            marketCap: thousands(parseNum(getStat(['Market Cap', 'Mkt. Cap', 'Mkt Cap', 'M. Cap', 'MARKET CAP']))),
             bookValuePerShare: parseNum(getStat(['Book Value', 'Book Value/Share', 'BV/Share'])),
             wk52High, wk52Low, dayHigh, dayLow,
             stats,
@@ -228,7 +240,7 @@ export async function GET(
             const row = psxRows.find((r: any) =>
                 keywords.some((k: string) => r.label.toLowerCase().includes(k.toLowerCase()))
             );
-            return row?.values?.[colIndex] ? parseNum(row.values[colIndex]) : null;
+            return row?.values?.[colIndex] ? psxFigure(row.label, row.values[colIndex]) : null;
         }
 
         // ── Compute PSX row values first (needed for fallbacks below) ────
@@ -262,8 +274,8 @@ export async function GET(
             const niRow  = psxRows.find((r: any) => /profit after tax|pat|net profit/i.test(r.label));
             historicalRevenue = psxYears.map((y: string, i: number) => ({
                 year: y,
-                revenue:   revRow ? parseNum(revRow.values[i]) : null,
-                netIncome: niRow  ? parseNum(niRow.values[i])  : null,
+                revenue:   revRow ? psxFigure(revRow.label, revRow.values[i]) : null,
+                netIncome: niRow  ? psxFigure(niRow.label, niRow.values[i])  : null,
             }));
         }
 

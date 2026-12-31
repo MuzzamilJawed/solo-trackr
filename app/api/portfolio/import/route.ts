@@ -3,12 +3,13 @@ import dbConnect from "../../../lib/mongodb";
 import Transaction from "../../../models/Transaction";
 import { requireUser, fail } from "../../../lib/apiAuth";
 import { normalizeTxn } from "../shape";
+import { newTradesOnly } from "../../../lib/portfolio";
 
 const MAX_IMPORT = 5000;
 
-// Bulk insert — used once, when a browser that still holds the old
-// localStorage ledger signs in for the first time. Malformed rows are skipped
-// rather than failing the whole import.
+// Bulk insert: CSV uploads, and the one-time move of an old localStorage
+// ledger. Malformed rows and trades already stored are skipped rather than
+// failing the whole import.
 export async function POST(request: Request) {
   const { session, response } = await requireUser();
   if (!session) return response;
@@ -19,28 +20,15 @@ export async function POST(request: Request) {
       ? body.txns.slice(0, MAX_IMPORT)
       : [];
     const existing = await Transaction.find({ userId: session.uid })
-      .select("assetType symbol currency quantity")
+      .select("date type assetType symbol currency quantity price brokerage brokerageMode")
       .lean();
-    const seen = new Set(
-      existing.map(
-        (row) =>
-          `${row.assetType}:${String(row.symbol).toUpperCase()}:${
-            row.currency
-          }:${Number(row.quantity)}`,
-      ),
-    );
-
-    const docs = rows
+    const valid = rows
       .map(normalizeTxn)
-      .filter((t: any) => !("error" in t))
-      .filter((t: any) => {
-        const key = `${t.assetType}:${String(t.symbol).toUpperCase()}:${
-          t.currency
-        }:${Number(t.quantity)}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
+      .filter((t: any) => !("error" in t));
+
+    // Skip only trades already stored (every field equal, counted per copy), so
+    // re-uploading an export is a no-op while distinct same-size trades import.
+    const docs = newTradesOnly(valid as any[], existing as any[])
       .map((t: any) => ({ ...t, userId: session.uid }));
 
     if (docs.length === 0)

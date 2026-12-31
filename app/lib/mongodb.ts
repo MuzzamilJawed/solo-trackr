@@ -32,7 +32,14 @@ async function dbConnect() {
       return mongoose;
     });
   }
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (err) {
+    // Forget the failed attempt so the next request retries; otherwise one
+    // outage (e.g. MongoDB not started yet) breaks the app until a restart.
+    cached.promise = null;
+    throw err;
+  }
   // Bootstraps the admin account on the very first connection of the process.
   await ensureSeed();
   return cached.conn;

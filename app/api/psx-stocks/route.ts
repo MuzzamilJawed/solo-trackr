@@ -271,10 +271,17 @@ async function fetchMarketSummary(): Promise<NextResponse> {
       });
     });
 
+    // PSX publishes this page as a snapshot and prints its time above the table
+    // ("2026-12-31 13:58:06", Pakistan time). It can lag the live market by tens
+    // of minutes, so pass it on: "timestamp" is only when we fetched the page.
+    const stamp = $('#loadMarket h4').first().text().trim().match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/);
+    const asOf = stamp ? new Date(`${stamp[1]}T${stamp[2]}+05:00`).toISOString() : null;
+
     return NextResponse.json({ 
       data: stocks.slice(0, 800),
       indices: indices,
       stats: stats,
+      asOf,
       timestamp: new Date().toISOString()
     });
   } catch (error) {
