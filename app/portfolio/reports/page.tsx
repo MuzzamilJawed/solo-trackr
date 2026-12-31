@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BarChart3, Briefcase, CalendarDays, ClipboardList, Download, RefreshCw, WalletCards } from "lucide-react";
+import { BarChart3, ClipboardList, Download, RefreshCw, WalletCards, X } from "lucide-react";
 import CurrencyToggle from "../../components/CurrencyToggle";
 import FitText from "../../components/FitText";
+import PageHeader from "../../components/PageHeader";
+import SectionHeader from "../../components/SectionHeader";
+import ChangeBadge from "../../components/ChangeBadge";
 import { useCurrency } from "../../context/CurrencyContext";
 import { useToast } from "../../context/ToastContext";
-import { brokerageAmount, computeHoldings, fetchTxns, txnsToCsv, type Txn } from "../../lib/portfolio";
+import { brokerageAmount, computeHoldings, computePortfolioTotals, fetchTxns, txnsToCsv, valueHoldings, type Txn } from "../../lib/portfolio";
 import { convertAmount, currencySymbol } from "../../lib/currency";
 import { fetchAllPrices, priceIn, priceKey, type PriceBook } from "../../lib/prices";
 
 type ReportView = "ledger" | "pnl" | "cashflow";
 
-const reportOptions: { value: ReportView; label: string; description: string }[] = [
-    { value: "ledger", label: "Complete Ledger", description: "Every past and present trade" },
-    { value: "pnl", label: "P/L Summary", description: "Realized and open performance" },
-    { value: "cashflow", label: "Cash Flow", description: "Money in, money out, and fees" },
+const reportOptions: { value: ReportView; label: string; title: string; description: string }[] = [
+    { value: "ledger", label: "Ledger", title: "Complete ledger", description: "Every past and present trade" },
+    { value: "pnl", label: "P&L", title: "Profit & loss", description: "Realized and open performance" },
+    { value: "cashflow", label: "Cash flow", title: "Monthly cash flow", description: "Money in, money out, and fees" },
 ];
 
 const formatDate = (value: string) => {
@@ -26,25 +29,32 @@ const formatDate = (value: string) => {
 
 export default function PortfolioReportsPage() {
     const { currency: displayCur, rates } = useCurrency();
-    const { error, info } = useToast();
+    const { info } = useToast();
     const [reportView, setReportView] = useState<ReportView>("ledger");
     const [txns, setTxns] = useState<Txn[]>([]);
     const [book, setBook] = useState<PriceBook>({ map: {}, rate: 278, updated: "" });
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
     const [loading, setLoading] = useState(true);
+    const [pricing, setPricing] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
+    // The ledger (fast, from the account) renders as soon as it lands; live
+    // prices (slow, many feeds) only feed the P&L view and arrive after.
     const reload = useCallback(async () => {
         setRefreshing(true);
+        setPricing(true);
+        const prices = fetchAllPrices()
+            .then(setBook)
+            .catch(() => undefined)
+            .finally(() => setPricing(false));
         try {
-            const [ledger, prices] = await Promise.all([fetchTxns(), fetchAllPrices()]);
-            setTxns(ledger);
-            setBook(prices);
+            setTxns(await fetchTxns());
         } finally {
             setLoading(false);
-            setRefreshing(false);
         }
+        await prices;
+        setRefreshing(false);
     }, []);
 
     useEffect(() => {
@@ -65,6 +75,8 @@ export default function PortfolioReportsPage() {
             : `${currencySymbol(currency)}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     ), [displayCur]);
     const fmtDisplay = (amount: number) => fmt(amount, displayCur);
+    /** Money-mode formatter for ChangeBadge: absolute value, sign goes in front. */
+    const absMoney = (currency: string) => (abs: number) => fmt(abs, currency);
 
     const filteredTxns = useMemo(() => [...txns]
         .filter(t => (!from || t.date >= from) && (!to || t.date <= to))
@@ -91,21 +103,16 @@ export default function PortfolioReportsPage() {
     }, [convert, filteredTxns]);
 
     const derived = useMemo(() => computeHoldings(txns), [txns]);
-    const positionRows = useMemo(() => derived.holdings.map(holding => {
+    const positionRows = useMemo(() => valueHoldings(derived.holdings, holding => {
         const quote = book.map[priceKey(holding.assetType, holding.symbol)];
-        const current = priceIn(quote, holding.currency, book.rate);
-        const invested = holding.quantity * holding.avgCost;
-        const value = current == null ? null : holding.quantity * current;
-        return { ...holding, current, invested, value, pnl: value == null ? null : value - invested };
+        return { price: priceIn(quote, holding.currency, book.rate), changePct: quote?.changePct ?? null, name: quote?.name };
     }), [book, derived.holdings]);
 
-    const pnlTotals = useMemo(() => {
-        const invested = positionRows.reduce((sum, row) => sum + convert(row.invested, row.currency), 0);
-        const value = positionRows.reduce((sum, row) => sum + (row.value == null ? 0 : convert(row.value, row.currency)), 0);
-        const unrealized = value - positionRows.reduce((sum, row) => sum + (row.value == null ? 0 : convert(row.invested, row.currency)), 0);
-        const realized = convert(derived.realized.PKR, "PKR") + convert(derived.realized.USD, "USD");
-        return { invested, value, unrealized, realized, total: unrealized + realized };
-    }, [convert, derived.realized, positionRows]);
+    // Same totals as the Portfolio screen and dashboard (lib/portfolio).
+    const pnlTotals = useMemo(
+        () => computePortfolioTotals(positionRows, derived.realized, (amount, currency) => convert(amount, currency)),
+        [convert, derived.realized, positionRows],
+    );
 
     const cashFlowRows = useMemo(() => {
         const byMonth = new Map<string, { bought: number; sold: number; fees: number; net: number }>();
@@ -145,163 +152,254 @@ export default function PortfolioReportsPage() {
 
     const activeReport = reportOptions.find(option => option.value === reportView) || reportOptions[0];
 
+    const tabBtn = "min-h-11 sm:min-h-9 flex-1 sm:flex-none";
+
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white selection:bg-blue-500/30">
-            <header className="safe-top sticky top-0 z-40 bg-white/85 dark:bg-black/60 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pl-8 sm:pr-8 py-4 sm:py-6 flex flex-col gap-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="flex items-start gap-3 min-w-0">
-                            <Link href="/portfolio" className="mt-1 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors" aria-label="Back to portfolio">
-                                <ArrowLeft className="w-4 h-4" strokeWidth={2.5} />
-                            </Link>
-                            <div className="min-w-0">
-                                <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase flex items-center gap-2">
-                                    <ClipboardList className="w-6 h-6 sm:w-7 sm:h-7 text-blue-500 shrink-0" strokeWidth={2} />
-                                    <FitText className="min-w-0">Portfolio <span className="text-blue-500">Reports</span></FitText>
-                                </h1>
-                                <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.15em] mt-1">Full trading record · Net performance tracking</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 self-start sm:self-auto">
-                            <button onClick={reload} disabled={refreshing} className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 text-[11px] font-black uppercase tracking-widest disabled:opacity-50" title="Refresh report data">
-                                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} strokeWidth={2.5} /> Refresh
-                            </button>
-                            <CurrencyToggle />
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
-                        <div className="min-w-0">
-                            <label htmlFor="report-view" className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Report</label>
-                            <select id="report-view" value={reportView} onChange={event => setReportView(event.target.value as ReportView)} className="w-full sm:w-80 h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10">
-                                {reportOptions.map(option => <option key={option.value} value={option.value}>{option.label} · {option.description}</option>)}
-                            </select>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <div className="inline-flex items-center gap-2 h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
-                                <CalendarDays className="w-3.5 h-3.5 text-zinc-400" strokeWidth={2} />
-                                <input type="date" value={from} onChange={event => setFrom(event.target.value)} aria-label="Report start date" className="bg-transparent text-xs font-bold outline-none w-[8.5rem]" />
-                                <span className="text-[11px] font-black text-zinc-400">TO</span>
-                                <input type="date" value={to} onChange={event => setTo(event.target.value)} aria-label="Report end date" className="bg-transparent text-xs font-bold outline-none w-[8.5rem]" />
-                            </div>
-                            <button onClick={downloadReport} disabled={filteredTxns.length === 0} className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-[11px] font-black uppercase tracking-widest" title="Export the selected report records">
-                                <Download className="w-3.5 h-3.5" strokeWidth={2.5} /> Export
-                            </button>
-                        </div>
-                    </div>
+        <div className="min-h-screen text-fg">
+            <PageHeader
+                title="Reports"
+                icon={<ClipboardList />}
+                subtitle={activeReport.description}
+                actions={
+                    <>
+                        <button onClick={reload} disabled={refreshing} className="btn btn-ghost min-h-11 min-w-11 px-0 sm:px-3" aria-label="Refresh report data" title="Refresh report data">
+                            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden /> <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                        <CurrencyToggle />
+                    </>
+                }
+            >
+                <div className="segmented flex sm:inline-flex w-full sm:w-auto" role="tablist" aria-label="Report">
+                    {reportOptions.map(option => (
+                        <button key={option.value} type="button" role="tab" aria-selected={reportView === option.value} onClick={() => setReportView(option.value)} className={tabBtn}>
+                            {option.label}
+                        </button>
+                    ))}
                 </div>
-            </header>
+            </PageHeader>
 
-            <main className="page-shell mx-auto p-4 sm:p-8 space-y-5 sm:space-y-7">
-                <div className="flex items-center justify-between gap-3">
-                    <div>
-                        <p className="text-[11px] font-black uppercase tracking-widest text-blue-500">{activeReport.label}</p>
-                        <p className="text-xs text-zinc-500 mt-1">{filteredTxns.length} record{filteredTxns.length === 1 ? "" : "s"} in selected period</p>
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
+                {/* Period + export toolbar */}
+                <div className="card p-3 sm:p-4 flex flex-wrap items-end gap-3">
+                    <div className="min-w-0 flex-1 basis-[8.5rem] sm:flex-none sm:w-48">
+                        <label htmlFor="report-from" className="eyebrow block mb-1.5">From</label>
+                        <input id="report-from" type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} className="field" />
                     </div>
-                    <Link href="/portfolio" className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-zinc-500 hover:text-blue-500">Open Portfolio <Briefcase className="w-3.5 h-3.5" /></Link>
+                    <div className="min-w-0 flex-1 basis-[8.5rem] sm:flex-none sm:w-48">
+                        <label htmlFor="report-to" className="eyebrow block mb-1.5">To</label>
+                        <input id="report-to" type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} className="field" />
+                    </div>
+                    {(from || to) && (
+                        <button type="button" onClick={() => { setFrom(""); setTo(""); }} className="btn btn-ghost min-h-11" aria-label="Clear date range">
+                            <X className="w-4 h-4" aria-hidden /> Clear
+                        </button>
+                    )}
+                    <button type="button" onClick={downloadReport} disabled={loading || filteredTxns.length === 0} className="btn btn-secondary min-h-11 w-full sm:w-auto sm:ml-auto" title="Download the records in this period as CSV">
+                        <Download className="w-4 h-4" aria-hidden /> Export CSV
+                    </button>
                 </div>
+
+                <SectionHeader
+                    title={activeReport.title}
+                    subtitle={loading ? "Loading records…" : `${filteredTxns.length} record${filteredTxns.length === 1 ? "" : "s"}${from || to ? " in the selected period" : " in total"}`}
+                    action={{ label: "Open portfolio", href: "/portfolio" }}
+                />
 
                 {loading ? (
-                    <div className="card py-20 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">Loading portfolio records</div>
-                ) : txns.length === 0 ? (
-                    <div className="card py-20 text-center">
-                        <WalletCards className="w-8 h-8 mx-auto text-zinc-300 dark:text-zinc-700" />
-                        <p className="mt-3 text-[11px] font-black text-zinc-400 uppercase tracking-widest">No portfolio records yet</p>
-                        <Link href="/portfolio" className="inline-flex mt-4 h-10 items-center px-4 rounded-xl bg-blue-600 text-white text-[11px] font-black uppercase tracking-widest">Add First Trade</Link>
-                    </div>
-                ) : reportView === "ledger" ? (
-                    <section className="card overflow-hidden">
-                        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-zinc-200 dark:divide-white/10 border-b border-zinc-100 dark:border-white/5">
-                            {[
-                                ["Bought", fmtDisplay(reportTotals.bought), "text-green-500"],
-                                ["Sold", fmtDisplay(reportTotals.sold), "text-red-500"],
-                                ["Brokerage", fmtDisplay(reportTotals.fees), "text-amber-500"],
-                                ["Net cash flow", fmtDisplay(reportTotals.net), reportTotals.net >= 0 ? "text-green-500" : "text-red-500"],
-                            ].map(([label, value, tone]) => (
-                                <div key={label} className="p-3 sm:p-4 min-w-0">
-                                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{label}</p>
-                                    <FitText className={`mt-1 text-sm sm:text-lg font-black font-mono tabular-nums ${tone}`}>{value}</FitText>
+                    <div className="space-y-4" aria-busy="true" aria-label="Loading portfolio records">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                            {[0, 1, 2, 3].map(i => (
+                                <div key={i} className="card p-4 space-y-3">
+                                    <div className="h-3 w-16 rounded bg-zinc-100 dark:bg-white/5 animate-pulse" />
+                                    <div className="h-6 w-28 max-w-full rounded-md bg-zinc-100 dark:bg-white/5 animate-pulse" />
                                 </div>
                             ))}
                         </div>
+                        <div className="card p-4 sm:p-6 space-y-3">
+                            {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-9 rounded-lg bg-zinc-100 dark:bg-white/5 animate-pulse" />)}
+                        </div>
+                    </div>
+                ) : txns.length === 0 ? (
+                    <div className="card-empty py-16 px-4 flex flex-col items-center text-center gap-3">
+                        <WalletCards className="w-8 h-8 text-fg-subtle" strokeWidth={1.75} aria-hidden />
+                        <p className="text-sm text-fg-muted">No portfolio records yet</p>
+                        <Link href="/portfolio" className="btn btn-primary btn-lg">Add your first trade</Link>
+                    </div>
+                ) : reportView === "ledger" ? (
+                    <section className="space-y-4" aria-label="Complete ledger">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                            {[
+                                { label: "Bought", value: fmtDisplay(reportTotals.bought) },
+                                { label: "Sold", value: fmtDisplay(reportTotals.sold) },
+                                { label: "Brokerage", value: fmtDisplay(reportTotals.fees) },
+                            ].map(tile => (
+                                <div key={tile.label} className="card p-4 min-w-0">
+                                    <p className="eyebrow mb-1">{tile.label}</p>
+                                    <FitText className="kpi-value num text-fg">{tile.value}</FitText>
+                                </div>
+                            ))}
+                            <div className="card p-4 min-w-0">
+                                <p className="eyebrow mb-1">Net cash flow</p>
+                                <FitText className="kpi-value"><ChangeBadge value={reportTotals.net} format={absMoney(displayCur)} showArrow={false} /></FitText>
+                            </div>
+                        </div>
                         {filteredTxns.length === 0 ? (
-                            <div className="py-16 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">No records in this date range</div>
+                            <div className="card-empty py-14 text-center text-sm text-fg-muted">No records in this date range</div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[760px] text-left border-collapse">
-                                    <thead>
-                                        <tr className="text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5">
-                                            <th className="px-4 sm:px-6 py-3">Date</th>
-                                            <th className="px-4 py-3">Trade</th>
-                                            <th className="px-4 py-3">Asset</th>
-                                            <th className="px-4 py-3 text-right">Qty</th>
-                                            <th className="px-4 py-3 text-right">Price</th>
-                                            <th className="px-4 py-3 text-right">Gross</th>
-                                            <th className="px-4 py-3 text-right">Brokerage</th>
-                                            <th className="px-4 sm:px-6 py-3 text-right">Net cash</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                                        {filteredTxns.map(t => {
-                                            const gross = t.quantity * t.price;
-                                            const fee = brokerageAmount(t);
-                                            const net = t.type === "BUY" ? -(gross + fee) : gross - fee;
-                                            return (
-                                                <tr key={t.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
-                                                    <td className="px-4 sm:px-6 py-3 text-xs font-mono tabular-nums text-zinc-500">{formatDate(t.date)}</td>
-                                                    <td className="px-4 py-3"><span className={`text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded ${t.type === "BUY" ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}>{t.type}</span></td>
-                                                    <td className="px-4 py-3"><div className="text-xs font-black">{t.symbol}</div><div className="text-[10px] text-zinc-400 uppercase tracking-widest">{t.assetType} · {t.currency}</div></td>
-                                                    <td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
-                                                    <td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{fmt(t.price, t.currency)}</td>
-                                                    <td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{fmt(gross, t.currency)}</td>
-                                                    <td className="px-4 py-3 text-right text-xs font-mono tabular-nums text-amber-500">{fmt(fee, t.currency)}</td>
-                                                    <td className={`px-4 sm:px-6 py-3 text-right text-xs font-black font-mono tabular-nums ${net >= 0 ? "text-green-500" : "text-red-500"}`}>{fmt(net, t.currency)}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                            <div className="card overflow-hidden">
+                                {/* Phones: one row per trade, net cash always visible. */}
+                                <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5">
+                                    {filteredTxns.map(t => {
+                                        const gross = t.quantity * t.price;
+                                        const fee = brokerageAmount(t);
+                                        const net = t.type === "BUY" ? -(gross + fee) : gross - fee;
+                                        return (
+                                            <li key={t.id} className="px-4 py-3 flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="text-sm flex items-center gap-1.5 min-w-0">
+                                                        <span className="num text-fg-muted">{formatDate(t.date)}</span>
+                                                        <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span>
+                                                        <span className="font-semibold truncate">{t.symbol}</span>
+                                                    </p>
+                                                    <p className="text-xs text-fg-muted mt-0.5 truncate">
+                                                        <span className="num">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span> @ <span className="num">{fmt(t.price, t.currency)}</span> · fee <span className="num">{fmt(fee, t.currency)}</span>
+                                                    </p>
+                                                </div>
+                                                <ChangeBadge value={net} format={absMoney(t.currency)} showArrow={false} className="text-sm shrink-0" />
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                                <div className="hidden sm:block table-scroll">
+                                    <table className="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Trade</th>
+                                                <th>Asset</th>
+                                                <th className="num">Qty</th>
+                                                <th className="num">Price</th>
+                                                <th className="num hidden md:table-cell">Gross</th>
+                                                <th className="num hidden lg:table-cell">Brokerage</th>
+                                                <th className="num">Net cash</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {filteredTxns.map(t => {
+                                                const gross = t.quantity * t.price;
+                                                const fee = brokerageAmount(t);
+                                                const net = t.type === "BUY" ? -(gross + fee) : gross - fee;
+                                                return (
+                                                    <tr key={t.id}>
+                                                        <td className="num !text-left text-fg-muted whitespace-nowrap">{formatDate(t.date)}</td>
+                                                        <td><span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span></td>
+                                                        <td><div className="font-semibold">{t.symbol}</div><div className="text-xs text-fg-muted">{t.assetType} · {t.currency}</div></td>
+                                                        <td className="num">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
+                                                        <td className="num">{fmt(t.price, t.currency)}</td>
+                                                        <td className="num hidden md:table-cell">{fmt(gross, t.currency)}</td>
+                                                        <td className="num hidden lg:table-cell text-fg-muted">{fmt(fee, t.currency)}</td>
+                                                        <td className="num whitespace-nowrap"><ChangeBadge value={net} format={absMoney(t.currency)} showArrow={false} /></td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         )}
                     </section>
                 ) : reportView === "pnl" ? (
-                    <section className="space-y-4">
+                    <section className="space-y-4" aria-label="Profit and loss">
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                            {[
-                                ["Open cost basis", fmtDisplay(pnlTotals.invested), "text-zinc-900 dark:text-white"],
-                                ["Current value", fmtDisplay(pnlTotals.value), "text-blue-500"],
-                                ["Realized P/L", fmtDisplay(pnlTotals.realized), pnlTotals.realized >= 0 ? "text-green-500" : "text-red-500"],
-                                ["Total P/L", fmtDisplay(pnlTotals.total), pnlTotals.total >= 0 ? "text-green-500" : "text-red-500"],
-                            ].map(([label, value, tone]) => (
-                                <div key={label} className="rounded-2xl bg-blue-500/[0.04] dark:bg-blue-500/[0.06] border border-blue-500/15 p-4 min-w-0">
-                                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{label}</p>
-                                    <FitText className={`mt-2 text-lg sm:text-2xl font-black font-mono tabular-nums ${tone}`}>{value}</FitText>
-                                </div>
-                            ))}
+                            <div className="card p-4 min-w-0">
+                                <p className="eyebrow mb-1">Open cost basis</p>
+                                <FitText className="kpi-value num text-fg">{fmtDisplay(pnlTotals.invested)}</FitText>
+                            </div>
+                            <div className="card p-4 min-w-0">
+                                <p className="eyebrow mb-1">Current value</p>
+                                <FitText className="kpi-value num text-fg">{pricing ? <span className="text-fg-subtle">…</span> : fmtDisplay(pnlTotals.value)}</FitText>
+                            </div>
+                            <div className="card p-4 min-w-0">
+                                <p className="eyebrow mb-1">Realized P/L</p>
+                                <FitText className="kpi-value"><ChangeBadge value={pnlTotals.realized} format={absMoney(displayCur)} showArrow={false} /></FitText>
+                            </div>
+                            <div className="card p-4 min-w-0">
+                                <p className="eyebrow mb-1">Total P/L (incl. realized)</p>
+                                <FitText className="kpi-value">{pricing ? <span className="num text-fg-subtle">…</span> : <ChangeBadge value={pnlTotals.total} format={absMoney(displayCur)} showArrow={false} />}</FitText>
+                                {!pricing && pnlTotals.totalPct != null && <ChangeBadge value={pnlTotals.totalPct} variant="pill" className="mt-1.5" />}
+                            </div>
                         </div>
-                        <div className="card overflow-hidden">
-                            <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex items-center gap-2"><BarChart3 className="w-4 h-4 text-blue-500" /><h2 className="text-sm font-black uppercase tracking-tight">Current positions</h2></div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[620px] text-left border-collapse">
-                                    <thead><tr className="text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5"><th className="px-4 sm:px-6 py-3">Position</th><th className="px-4 py-3 text-right">Units</th><th className="px-4 py-3 text-right">Cost basis</th><th className="px-4 py-3 text-right">Current value</th><th className="px-4 sm:px-6 py-3 text-right">P/L</th></tr></thead>
-                                    <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                                        {positionRows.map(row => <tr key={`${row.assetType}:${row.symbol}:${row.currency}`}><td className="px-4 sm:px-6 py-3"><span className="text-xs font-black">{row.symbol}</span><span className="ml-2 text-[10px] font-black text-zinc-400 uppercase">{row.assetType}</span></td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{row.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{fmt(row.invested, row.currency)}</td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums">{fmt(row.value, row.currency)}</td><td className={`px-4 sm:px-6 py-3 text-right text-xs font-black font-mono tabular-nums ${row.pnl == null ? "text-zinc-400" : row.pnl >= 0 ? "text-green-500" : "text-red-500"}`}>{row.pnl == null ? "No price" : fmt(row.pnl, row.currency)}</td></tr>)}
+                        <div className="card p-4 sm:p-6">
+                            <SectionHeader as="h3" title="Current positions" icon={<BarChart3 />} subtitle="Unrealized P/L per open position" />
+                            <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5 -mx-4">
+                                {positionRows.map(row => (
+                                    <li key={`${row.assetType}:${row.symbol}:${row.currency}`} className="px-4 py-3 flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold truncate">{row.symbol} <span className="text-xs font-normal text-fg-muted">{row.assetType}</span></p>
+                                            <p className="text-xs text-fg-muted mt-0.5 truncate"><span className="num">{row.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span> units · cost <span className="num">{fmt(row.invested, row.currency)}</span></p>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="num text-sm font-semibold">{fmt(row.value, row.currency)}</p>
+                                            {row.pnl == null ? <p className="text-xs text-fg-muted">{pricing ? "Pricing…" : "No price"}</p> : <ChangeBadge value={row.pnl} format={absMoney(row.currency)} showArrow={false} className="text-xs" />}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                            <div className="hidden sm:block table-scroll -mx-6">
+                                <table className="data-table">
+                                    <thead><tr><th>Position</th><th className="num">Units</th><th className="num">Cost basis</th><th className="num">Current value</th><th className="num">P/L</th></tr></thead>
+                                    <tbody>
+                                        {positionRows.map(row => (
+                                            <tr key={`${row.assetType}:${row.symbol}:${row.currency}`}>
+                                                <td><span className="font-semibold">{row.symbol}</span><span className="ml-2 text-xs text-fg-muted">{row.assetType}</span></td>
+                                                <td className="num">{row.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
+                                                <td className="num">{fmt(row.invested, row.currency)}</td>
+                                                <td className="num">{fmt(row.value, row.currency)}</td>
+                                                <td className="num whitespace-nowrap">{row.pnl == null ? <span className="text-fg-muted">{pricing ? "Pricing…" : "No price"}</span> : <ChangeBadge value={row.pnl} format={absMoney(row.currency)} showArrow={false} />}</td>
+                                            </tr>
+                                        ))}
                                     </tbody>
                                 </table>
                             </div>
                         </div>
                     </section>
                 ) : (
-                    <section className="card overflow-hidden">
-                        <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5"><h2 className="text-sm font-black uppercase tracking-tight">Monthly cash flow</h2><p className="text-[10px] text-zinc-400 mt-1">BUY values include brokerage outflow; SELL values show net proceeds.</p></div>
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[620px] text-left border-collapse">
-                                <thead><tr className="text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5"><th className="px-4 sm:px-6 py-3">Month</th><th className="px-4 py-3 text-right">Bought</th><th className="px-4 py-3 text-right">Sold</th><th className="px-4 py-3 text-right">Brokerage</th><th className="px-4 sm:px-6 py-3 text-right">Net flow</th></tr></thead>
-                                <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                                    {cashFlowRows.map(row => <tr key={row.month}><td className="px-4 sm:px-6 py-3 text-xs font-black">{row.month}</td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums text-green-500">{fmtDisplay(row.bought)}</td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums text-red-500">{fmtDisplay(row.sold)}</td><td className="px-4 py-3 text-right text-xs font-mono tabular-nums text-amber-500">{fmtDisplay(row.fees)}</td><td className={`px-4 sm:px-6 py-3 text-right text-xs font-black font-mono tabular-nums ${row.net >= 0 ? "text-green-500" : "text-red-500"}`}>{fmtDisplay(row.net)}</td></tr>)}
-                                </tbody>
-                            </table>
-                        </div>
+                    <section className="card p-4 sm:p-6" aria-label="Monthly cash flow">
+                        <p className="page-subtitle mb-4">Buys include brokerage; sells show net proceeds. Amounts in {displayCur}.</p>
+                        {cashFlowRows.length === 0 ? (
+                            <div className="card-empty py-14 text-center text-sm text-fg-muted">No records in this date range</div>
+                        ) : (
+                            <>
+                                <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5 -mx-4">
+                                    {cashFlowRows.map(row => (
+                                        <li key={row.month} className="px-4 py-3 flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="num text-sm font-semibold">{row.month}</p>
+                                                <p className="text-xs text-fg-muted mt-0.5">Bought <span className="num">{fmtDisplay(row.bought)}</span> · sold <span className="num">{fmtDisplay(row.sold)}</span></p>
+                                                <p className="text-xs text-fg-muted">Fees <span className="num">{fmtDisplay(row.fees)}</span></p>
+                                            </div>
+                                            <ChangeBadge value={row.net} format={absMoney(displayCur)} showArrow={false} className="text-sm shrink-0" />
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="hidden sm:block table-scroll -mx-6">
+                                    <table className="data-table">
+                                        <thead><tr><th>Month</th><th className="num">Bought</th><th className="num">Sold</th><th className="num">Brokerage</th><th className="num">Net flow</th></tr></thead>
+                                        <tbody>
+                                            {cashFlowRows.map(row => (
+                                                <tr key={row.month}>
+                                                    <td className="num !text-left font-semibold">{row.month}</td>
+                                                    <td className="num">{fmtDisplay(row.bought)}</td>
+                                                    <td className="num">{fmtDisplay(row.sold)}</td>
+                                                    <td className="num text-fg-muted">{fmtDisplay(row.fees)}</td>
+                                                    <td className="num whitespace-nowrap"><ChangeBadge value={row.net} format={absMoney(displayCur)} showArrow={false} /></td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
                     </section>
                 )}
             </main>

@@ -18,18 +18,19 @@ export default function AuthCard({
     footer?: React.ReactNode;
 }) {
     return (
-        <div className="min-h-screen h-dvh bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white overflow-y-auto">
+        <div className="min-h-screen h-dvh text-fg overflow-y-auto">
             <div className="fixed inset-0 overflow-hidden pointer-events-none">
                 <div className="absolute inset-0 auth-bg-grid" />
-                <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-blue-600/15 blur-[130px] rounded-full" />
+                <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-accent/15 blur-[130px] rounded-full" />
                 <div className="auth-blob-b absolute bottom-[-22%] right-[-15%] w-[58%] h-[58%] bg-indigo-600/15 blur-[130px] rounded-full" />
-                <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-zinc-50 dark:from-[#050505] to-transparent" />
+                {/* Fade to the page canvas itself, so there's no lighter band at the foot. */}
+                <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-app-light dark:from-app-dark to-transparent" />
             </div>
 
             <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6">
                 <div className="w-full max-w-[430px]">
                     <div className="flex flex-col items-center mb-7">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/25 mb-4">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent to-indigo-600 flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
                             <span className="text-white font-black text-3xl italic leading-none">S</span>
                         </div>
                         <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
@@ -38,8 +39,8 @@ export default function AuthCard({
                     </div>
 
                     <div className="card backdrop-blur-sm p-6 sm:p-7">
-                        <h2 className="text-lg font-black tracking-tighter italic uppercase leading-none">{title}</h2>
-                        <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-2 mb-6 leading-relaxed">
+                        <h2 className="section-title text-fg">{title}</h2>
+                        <p className="page-subtitle mt-1.5 mb-6">
                             {subtitle}
                         </p>
                         {children}
@@ -49,9 +50,9 @@ export default function AuthCard({
                         {footer ?? (
                             <Link
                                 href="/login"
-                                className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-zinc-500 hover:text-blue-600 transition-colors"
+                                className="inline-flex items-center gap-1.5 min-h-11 text-sm font-medium text-fg-muted hover:text-accent transition-colors"
                             >
-                                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={3} /> Back to sign in
+                                <ArrowLeft className="w-4 h-4" strokeWidth={2} aria-hidden /> Back to sign in
                             </Link>
                         )}
                     </div>

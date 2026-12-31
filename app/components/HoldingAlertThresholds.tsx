@@ -28,8 +28,8 @@ export default function HoldingAlertThresholds() {
         <div className="border-t border-zinc-100 dark:border-white/5 pt-5 space-y-4">
             <div className="flex items-center justify-between gap-4">
                 <div>
-                    <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">Holding notifications</p>
-                    <p className="text-xs text-zinc-500 mt-0.5">A pop-up when a stock you hold passes a limit, has news, or a dividend cut-off is near. Nothing shows when nothing happens.</p>
+                    <p className="text-sm font-semibold text-fg">Holding notifications</p>
+                    <p className="text-xs text-fg-muted mt-0.5">A pop-up when a stock you hold passes a limit, has news, or a dividend cut-off is near. Nothing shows when nothing happens.</p>
                 </div>
                 <button
                     type="button"
@@ -37,7 +37,7 @@ export default function HoldingAlertThresholds() {
                     aria-checked={rules.enabled}
                     aria-label="Holding notifications"
                     onClick={() => update({ enabled: !rules.enabled })}
-                    className={`relative w-12 h-6 rounded-full transition-all duration-300 shrink-0 before:absolute before:-inset-2.5 before:content-[''] ${rules.enabled ? "bg-blue-600" : "bg-zinc-200 dark:bg-zinc-700"}`}
+                    className={`relative w-12 h-6 rounded-full transition-all duration-300 shrink-0 before:absolute before:-inset-2.5 before:content-[''] ${rules.enabled ? "bg-accent" : "bg-zinc-200 dark:bg-zinc-700"}`}
                 >
                     <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-300 ${rules.enabled ? "translate-x-6" : ""}`} />
                 </button>
@@ -50,7 +50,7 @@ export default function HoldingAlertThresholds() {
                     ["dayMove", "Big day move", "notify when it moves this % in one day"],
                 ] as const).map(([k, label, hint]) => (
                     <label key={k} className="block">
-                        <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300">{label} (%)</span>
+                        <span className="text-sm font-medium text-fg-2">{label} (%)</span>
                         <input
                             type="number"
                             inputMode="decimal"
@@ -58,13 +58,13 @@ export default function HoldingAlertThresholds() {
                             step="any"
                             value={rules[k]}
                             onChange={e => update({ [k]: num(e.target.value) } as Partial<HoldingAlertRules>)}
-                            className="mt-1 w-full min-h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 px-3 text-base outline-none focus:ring-2 focus:ring-blue-500 dark:text-white"
+                            className="field num mt-1"
                         />
-                        <span className="block text-xs text-zinc-500 mt-1">{hint}</span>
+                        <span className="block text-xs text-fg-muted mt-1">{hint}</span>
                     </label>
                 ))}
             </div>
-            <p className="text-xs text-zinc-500">Set a limit to 0 to turn that rule off. Each alert pops up once a day. Works while SoloTrackr is open.</p>
+            <p className="text-xs text-fg-muted">Set a limit to 0 to turn that rule off. Each alert pops up once a day. Works while SoloTrackr is open.</p>
         </div>
     );
 }

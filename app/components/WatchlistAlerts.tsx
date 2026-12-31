@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Star, Target } from "lucide-react";
+import { Star, Target, Settings2 } from "lucide-react";
 import { computeSignals, toneClasses, type Signal } from "../lib/stockSignals";
 import { getTargets } from "../lib/stockPrefs";
+import { currencySymbol } from "../lib/currency";
+import ChangeBadge from "./ChangeBadge";
 
 interface Stock {
     symbol: string;
@@ -70,34 +72,35 @@ export default function WatchlistAlerts({ stocks, watchlists = [], onSelect }: W
         return { rows, alertCount: rows.filter(r => r.alerting).length, total: rows.length };
     }, [stocks, watchlists, targets]);
 
+    const chip = "inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md border shrink-0";
+
     return (
-        <div className="card backdrop-blur-sm overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-2.5 border-b border-zinc-100 dark:border-white/5">
-                <div className="flex items-center gap-2">
-                    <Star className="w-4 h-4 text-amber-500 shrink-0" strokeWidth={2.25} />
-                    <h3 className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-zinc-900 dark:text-white">Watchlist &amp; Alerts</h3>
+        <div className="card overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-2 border-b border-zinc-100 dark:border-white/5">
+                <div className="flex items-center gap-2 min-w-0">
+                    <Star className="w-4 h-4 text-accent shrink-0" strokeWidth={2.25} aria-hidden />
+                    <h3 className="text-sm font-semibold text-fg truncate">Watchlist and alerts</h3>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
                     {total > 0 && (
-                        <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${alertCount > 0 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'text-zinc-400'}`}>
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${alertCount > 0 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400' : 'text-fg-muted'}`}>
                             {alertCount > 0 ? `${alertCount} alert${alertCount > 1 ? 's' : ''}` : `${total} tracked`}
                         </span>
                     )}
-                    <Link href="/watchlist" className="min-h-10 inline-flex items-center text-[11px] font-black text-blue-500 hover:text-blue-400 uppercase tracking-widest transition-colors">Manage →</Link>
+                    <Link href="/watchlist" className="btn-icon -my-1.5 -mr-2" aria-label="Manage watchlists" title="Manage watchlists"><Settings2 aria-hidden /></Link>
                 </div>
             </div>
 
             <div className="p-1.5">
                 {total === 0 ? (
-                    <div className="py-16 px-4 text-center">
-                        <Target className="w-8 h-8 mx-auto mb-3 text-zinc-300 dark:text-zinc-600" strokeWidth={2} />
-                        <p className="text-zinc-500 font-black uppercase tracking-widest text-[11px] mb-1">No watchlist symbols</p>
-                        <p className="text-zinc-400 text-[11px] leading-relaxed mb-4">Add scrips to a watchlist and set price targets to get circuit &amp; target alerts here.</p>
-                        <a href="/stocks" className="inline-block text-[10px] font-black text-blue-500 hover:text-blue-400 uppercase tracking-widest border-b border-blue-500/40">Build a watchlist →</a>
+                    <div className="m-2 card-empty py-12 px-4 text-center">
+                        <Target className="w-8 h-8 mx-auto mb-3 text-fg-subtle" strokeWidth={1.75} aria-hidden />
+                        <p className="text-sm font-semibold text-fg-2 mb-1">No watchlist symbols</p>
+                        <p className="page-subtitle mb-4">Add stocks to a watchlist and set price targets to get circuit and target alerts here.</p>
+                        <Link href="/stocks" className="btn btn-primary btn-sm">Build a watchlist</Link>
                     </div>
                 ) : (
                     rows.slice(0, 4).map(({ stock, signals, alerting }) => {
-                        const isPos = (stock.changePercent || 0) >= 0;
                         const target = targets[stock.symbol.toUpperCase()];
                         const hasTarget = typeof target === "number" && target > 0;
                         const awayPct = hasTarget && stock.currentPrice
@@ -105,39 +108,38 @@ export default function WatchlistAlerts({ stocks, watchlists = [], onSelect }: W
                             : null;
                         return (
                             <button
+                                type="button"
                                 key={stock.symbol}
                                 onClick={() => onSelect(stock.symbol)}
-                                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all text-left ${alerting ? 'bg-amber-500/5 hover:bg-amber-500/10' : 'hover:bg-zinc-100 dark:hover:bg-white/5'}`}
+                                className={`w-full min-h-12 flex items-center gap-3 px-3 py-2 rounded-xl transition-all text-left ${alerting ? 'bg-amber-500/5 hover:bg-amber-500/10' : 'hover:bg-zinc-100 dark:hover:bg-white/5'}`}
                             >
                                 <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                        <p className="text-[11px] sm:text-xs font-black text-zinc-900 dark:text-white tracking-tight truncate">{stock.symbol}</p>
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <p className="text-sm font-semibold text-fg truncate">{stock.symbol}</p>
                                         {hasTarget && (
                                             <span
                                                 title={awayPct != null ? `Your target: ${target.toLocaleString()} (${awayPct >= 0 ? awayPct.toFixed(1) + '% to go' : Math.abs(awayPct).toFixed(1) + '% above target'})` : `Your target: ${target.toLocaleString()}`}
-                                                className="inline-flex items-center gap-0.5 text-[7px] font-black uppercase tracking-wide px-1 py-0.5 rounded border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 shrink-0"
+                                                className={`${chip} num bg-accent/10 text-accent border-accent/20`}
                                             >
-                                                <Target className="w-2 h-2 shrink-0" strokeWidth={2} /> {target.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                                <Target className="w-3 h-3 shrink-0" strokeWidth={2} aria-hidden /> {target.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                                             </span>
                                         )}
                                         {signals.filter(s => s.key !== 'target-hit' && s.key !== 'target-near').slice(0, 2).map(sig => (
-                                            <span key={sig.key} title={sig.title} className={`hidden sm:inline-flex items-center gap-0.5 text-[7px] font-black uppercase tracking-wide px-1 py-0.5 rounded border ${toneClasses(sig.tone)}`}>
-                                                <sig.icon className="w-2 h-2" strokeWidth={2.5} /> {sig.label}
+                                            <span key={sig.key} title={sig.title} className={`hidden sm:inline-flex ${chip.replace("inline-flex ", "")} ${toneClasses(sig.tone)}`}>
+                                                <sig.icon className="w-3 h-3" strokeWidth={2.5} aria-hidden /> {sig.label}
                                             </span>
                                         ))}
                                     </div>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wide truncate">{stock.name}</p>
+                                    <p className="text-xs text-fg-muted truncate">{stock.name}</p>
                                 </div>
                                 <div className="text-right shrink-0">
-                                    <p className="text-[11px] sm:text-xs font-mono font-black text-zinc-900 dark:text-zinc-100 tabular-nums leading-tight">
-                                        {stock.currentPrice?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <p className="num text-sm font-semibold text-fg leading-tight">
+                                        {stock.currentPrice != null ? `${currencySymbol("PKR")}${stock.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
                                     </p>
-                                    <p className={`text-[10px] sm:text-[11px] font-black tabular-nums leading-tight ${isPos ? 'text-green-500' : 'text-red-500'}`}>
-                                        {isPos ? '▲' : '▼'}{Math.abs(stock.changePercent || 0).toFixed(2)}%
-                                    </p>
+                                    <ChangeBadge value={stock.changePercent || 0} className="text-xs leading-tight" />
                                     {hasTarget && awayPct != null && (
-                                        <p className="inline-flex items-center gap-0.5 text-[10px] font-black text-blue-600 dark:text-blue-400 tabular-nums leading-tight mt-0.5">
-                                            <Target className="w-2 h-2 shrink-0" strokeWidth={2} /> {awayPct >= 0 ? `${awayPct.toFixed(1)}% to go` : 'hit'}
+                                        <p className="num flex items-center justify-end gap-1 text-[11px] font-semibold text-accent leading-tight mt-0.5">
+                                            <Target className="w-3 h-3 shrink-0" strokeWidth={2} aria-hidden /> {awayPct >= 0 ? `${awayPct.toFixed(1)}% to go` : 'hit'}
                                         </p>
                                     )}
                                 </div>
@@ -146,9 +148,9 @@ export default function WatchlistAlerts({ stocks, watchlists = [], onSelect }: W
                     })
                 )}
                 {total > 4 && (
-                    <a href="/watchlist" className="block text-center py-1.5 text-[10px] font-black text-blue-500 hover:text-blue-400 uppercase tracking-widest">
-                        + {total - 4} more · View all →
-                    </a>
+                    <Link href="/watchlist" className="link-action w-full justify-center">
+                        {total - 4} more · View all
+                    </Link>
                 )}
             </div>
         </div>

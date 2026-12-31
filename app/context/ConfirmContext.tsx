@@ -70,16 +70,16 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                         aria-modal="true"
                         aria-labelledby="confirm-title"
                         aria-describedby={pending.message ? "confirm-message" : undefined}
-                        className="card relative w-full sm:max-w-md rounded-t-3xl p-6 pb-[max(1.5rem,var(--sa-bottom))] space-y-4"
+                        className="card-float relative w-full sm:max-w-md rounded-b-none sm:rounded-3xl rounded-t-3xl p-6 pb-[max(1.5rem,var(--sa-bottom))] space-y-4"
                     >
-                        <h2 id="confirm-title" className="text-lg font-black text-zinc-900 dark:text-white">{pending.title}</h2>
+                        <h2 id="confirm-title" className="section-title text-fg">{pending.title}</h2>
                         {pending.message && (
-                            <p id="confirm-message" className="text-sm text-zinc-600 dark:text-zinc-400">{pending.message}</p>
+                            <p id="confirm-message" className="text-sm text-fg-muted">{pending.message}</p>
                         )}
                         {pending.requireText && (
                             <div className="space-y-1.5">
-                                <label htmlFor="confirm-input" className="text-xs font-bold text-zinc-500">
-                                    Type <span className="font-mono text-zinc-900 dark:text-white">{pending.requireText}</span> to confirm
+                                <label htmlFor="confirm-input" className="text-xs font-bold text-fg-muted">
+                                    Type <span className="font-mono text-fg">{pending.requireText}</span> to confirm
                                 </label>
                                 <input
                                     id="confirm-input"
@@ -98,7 +98,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                                 ref={cancelRef}
                                 type="button"
                                 onClick={() => close(false)}
-                                className="min-h-12 px-6 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white text-sm font-bold active:scale-95 transition-transform"
+                                className="min-h-12 px-6 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-fg text-sm font-bold active:scale-95 transition-transform"
                             >
                                 {pending.cancelLabel ?? "Cancel"}
                             </button>
@@ -106,7 +106,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                                 type="button"
                                 disabled={!canConfirm}
                                 onClick={() => close(true)}
-                                className={`min-h-12 px-6 rounded-xl text-white text-sm font-bold active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100 ${pending.destructive ? "bg-red-600 hover:bg-red-500" : "bg-blue-600 hover:bg-blue-500"}`}
+                                className={`min-h-12 px-6 rounded-xl text-white text-sm font-bold active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100 ${pending.destructive ? "bg-red-600 hover:bg-red-500" : "bg-accent hover:bg-accent-strong"}`}
                             >
                                 {pending.confirmLabel ?? (pending.destructive ? "Delete" : "Confirm")}
                             </button>

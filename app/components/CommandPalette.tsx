@@ -6,6 +6,7 @@ import { Search, Fuel, BarChart3, Gem, ArrowRightLeft } from "lucide-react";
 import { useBackHandler } from "../lib/backStack";
 import { getPsxStocks } from "../lib/psxStocksCache";
 import { cleanPsxName } from "../lib/psxName";
+import ChangeBadge from "./ChangeBadge";
 
 export default function CommandPalette() {
     const [isOpen, setIsOpen] = useState(false);
@@ -116,10 +117,10 @@ export default function CommandPalette() {
                 aria-modal="true"
                 aria-label="Search"
                 onKeyDown={trapTab}
-                className="card relative w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+                className="card-float relative w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
             >
-                <div className="flex items-center gap-3 sm:gap-4 px-4 sm:px-8 py-4 sm:py-6 border-b border-zinc-100 dark:border-white/5">
-                    <Search className="w-5 h-5 shrink-0 text-zinc-400" strokeWidth={2} />
+                <div className="flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-zinc-100 dark:border-white/5">
+                    <Search className="w-5 h-5 shrink-0 text-zinc-400" strokeWidth={2} aria-hidden />
                     <input
                         ref={inputRef}
                         type="text"
@@ -130,96 +131,97 @@ export default function CommandPalette() {
                         aria-autocomplete="list"
                         aria-activedescendant={filteredResults.length > 0 ? `palette-opt-${selectedIndex}` : undefined}
                         enterKeyHint="search"
-                        placeholder="Search Scrips, Sectors, or Commodities... (e.g. HUBC, Oil)"
-                        className="flex-1 min-w-0 bg-transparent border-none outline-none text-base sm:text-lg font-black uppercase italic tracking-tighter text-zinc-900 dark:text-white placeholder:text-zinc-400"
+                        placeholder="Search stocks, e.g. HUBC or Oil"
+                        className="flex-1 min-w-0 min-h-11 bg-transparent border-none outline-none text-base sm:text-lg font-medium text-fg placeholder:text-zinc-400"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={onKeyDown}
                     />
-                    <div className="px-2 py-1 bg-zinc-100 dark:bg-white/5 rounded-md text-[10px] font-black uppercase tracking-widest text-zinc-500">ESC</div>
+                    <kbd className="hidden sm:inline px-2 py-1 bg-zinc-100 dark:bg-white/5 rounded-md text-[11px] font-semibold text-fg-muted">Esc</kbd>
                 </div>
 
-                <div className="max-h-[60vh] overflow-y-auto p-4 scroller-thin">
+                <div className="max-h-[60vh] overflow-y-auto p-2 sm:p-3 scroller-thin">
                     {filteredResults.length > 0 ? (
-                        <div id="palette-list" role="listbox" aria-label="Search results" className="space-y-1">
-                            {filteredResults.map((stock, i) => (
-                                <button
-                                    key={stock.symbol}
-                                    id={`palette-opt-${i}`}
-                                    role="option"
-                                    aria-selected={i === selectedIndex}
-                                    tabIndex={-1}
-                                    onClick={() => handleSelect(stock.symbol)}
-                                    className={`w-full flex items-center justify-between gap-3 p-3 sm:p-6 rounded-2xl sm:rounded-3xl transition-all text-left ${
-                                        i === selectedIndex ? "bg-blue-600 text-white scale-[1.02] shadow-xl shadow-blue-600/20" : "hover:bg-zinc-50 dark:hover:bg-white/5"
-                                    }`}
-                                >
-                                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shrink-0 ${i === selectedIndex ? "bg-white/20" : "bg-zinc-100 dark:bg-white/5 text-blue-500"}`}>
-                                            {stock.symbol[0]}
+                        <div id="palette-list" role="listbox" aria-label="Search results" className="space-y-0.5">
+                            {filteredResults.map((stock, i) => {
+                                const sel = i === selectedIndex;
+                                return (
+                                    <button
+                                        key={stock.symbol}
+                                        id={`palette-opt-${i}`}
+                                        role="option"
+                                        aria-selected={sel}
+                                        tabIndex={-1}
+                                        onClick={() => handleSelect(stock.symbol)}
+                                        className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-14 rounded-xl transition-colors text-left ${
+                                            sel ? "bg-accent/10 ring-1 ring-accent/30" : "hover:bg-zinc-50 dark:hover:bg-white/5"
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 bg-zinc-100 dark:bg-white/5 text-accent" aria-hidden>
+                                                {stock.symbol[0]}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-semibold truncate text-fg">
+                                                    {stock.symbol}
+                                                </p>
+                                                <p className="text-xs truncate text-fg-muted">
+                                                    {cleanPsxName(stock.name)}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="min-w-0">
-                                            <p className={`font-black uppercase italic tracking-tighter truncate ${i === selectedIndex ? "text-white" : "text-zinc-900 dark:text-white"}`}>
-                                                {stock.symbol}
+                                        <div className="flex flex-col items-end shrink-0">
+                                            <p className="num text-sm font-semibold text-fg">
+                                                <span className="text-fg-muted font-normal">Rs </span>{(stock.currentPrice ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </p>
-                                            <p className={`text-[11px] font-bold uppercase tracking-widest truncate ${i === selectedIndex ? "text-blue-100" : "text-zinc-500"}`}>
-                                                {cleanPsxName(stock.name)}
-                                            </p>
+                                            <ChangeBadge value={Number(stock.changePercent) || 0} className="text-xs" />
                                         </div>
-                                    </div>
-                                    <div className="flex flex-col items-end shrink-0">
-                                        <p className={`font-mono font-black tabular-nums ${i === selectedIndex ? "text-white" : "text-zinc-900 dark:text-white"}`}>
-                                            Rs.{(stock.currentPrice ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        </p>
-                                        <p className={`text-[11px] font-black ${stock.change >= 0 ? (i === selectedIndex ? 'text-green-200' : 'text-green-500') : (i === selectedIndex ? 'text-red-200' : 'text-red-500')}`}>
-                                            {stock.change >= 0 ? '▲' : '▼'}{Math.abs(Number(stock.changePercent) || 0).toFixed(2)}%
-                                        </p>
-                                    </div>
-                                </button>
-                            ))}
+                                    </button>
+                                );
+                            })}
                         </div>
                     ) : query.trim() !== "" ? (
-                        <div className="p-12 text-center" role="status">
-                            <p className="text-zinc-500 font-bold text-sm">
+                        <div className="p-10 text-center" role="status">
+                            <p className="page-subtitle">
                                 {loadState === "loading" ? "Loading stocks…"
                                     : loadState === "failed" ? "Couldn't load the stock list. Check your connection and try again."
                                         : <>No stock matches &ldquo;{query}&rdquo;.</>}
                             </p>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 gap-4 p-4">
-                            {[
-                                { label: "Oil & Energy", path: "/oil", icon: Fuel },
-                                { label: "PSX Terminal", path: "/stocks/terminal", icon: BarChart3 },
-                                { label: "Precious Metals", path: "/metals", icon: Gem },
-                                { label: "Global Forex", path: "/forex", icon: ArrowRightLeft }
-                            ].map(quick => (
-                                <button
-                                    key={quick.path}
-                                    onClick={() => { setIsOpen(false); router.push(quick.path); }}
-                                    className="card-inset p-8 hover:border-blue-500/50 transition-all text-left group"
-                                >
-                                    <quick.icon className="w-7 h-7 mb-4 text-blue-500 group-hover:text-blue-400 transition-colors" strokeWidth={2} />
-                                    <p className="font-black uppercase italic tracking-tighter text-zinc-900 dark:text-white group-hover:text-blue-500 transition-colors">{quick.label}</p>
-                                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">Jump to sector</p>
-                                </button>
-                            ))}
+                        <div className="p-2">
+                            <p className="eyebrow px-1 mb-2">Jump to</p>
+                            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                                {[
+                                    { label: "Oil and energy", path: "/oil", icon: Fuel },
+                                    { label: "Trade analytics", path: "/stocks/terminal", icon: BarChart3 },
+                                    { label: "Gold and silver", path: "/metals", icon: Gem },
+                                    { label: "Forex", path: "/forex", icon: ArrowRightLeft }
+                                ].map(quick => (
+                                    <button
+                                        key={quick.path}
+                                        type="button"
+                                        onClick={() => { setIsOpen(false); router.push(quick.path); }}
+                                        className="card-inset p-4 sm:p-5 min-h-14 hover:border-accent/50 transition-colors text-left flex items-center gap-3"
+                                    >
+                                        <quick.icon className="w-5 h-5 shrink-0 text-accent" strokeWidth={2} aria-hidden />
+                                        <span className="text-sm font-semibold text-fg">{quick.label}</span>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     )}
                 </div>
 
-                <div className="px-8 py-4 bg-zinc-50 dark:bg-app-dark/40 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                    <div className="flex gap-4">
-                        <div className="flex items-center gap-2">
-                            <kbd className="px-2 py-1 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-black text-zinc-500">ENTER</kbd>
-                            <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Select</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <kbd className="px-2 py-1 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-black text-zinc-500">↑↓</kbd>
-                            <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Navigate</span>
-                        </div>
+                <div className="hidden sm:flex px-6 py-3 bg-app-light dark:bg-app-dark/40 border-t border-zinc-100 dark:border-white/5 items-center gap-4">
+                    <div className="flex items-center gap-2">
+                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-semibold text-fg-muted">Enter</kbd>
+                        <span className="eyebrow">Select</span>
                     </div>
-                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">SoloTrackr v1.0</p>
+                    <div className="flex items-center gap-2">
+                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-semibold text-fg-muted">↑↓</kbd>
+                        <span className="eyebrow">Navigate</span>
+                    </div>
                 </div>
             </div>
         </div>

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Scale } from "lucide-react";
 import { tradeTotal, type Txn } from "../lib/portfolio";
+import SectionHeader from "./SectionHeader";
+import ChangeBadge from "./ChangeBadge";
 
 interface Props {
     txns: Txn[];
@@ -12,9 +14,8 @@ interface Props {
 
 interface Close { date: string; close: number }
 
-const pkr = (n: number) =>
-    `${n < 0 ? "-" : ""}Rs ${Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-const pct = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
+/** Absolute rupee amount; ChangeBadge puts the sign in front. */
+const pkr = (n: number) => `Rs ${Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
 // "Me vs KSE100": replays your PSX cash flows into the index. Every BUY puts the
 // same rupees into KSE100 on that day, every SELL takes the same rupees out, and
@@ -85,28 +86,31 @@ export default function BenchmarkCard({ txns, psxValueNow }: Props) {
 
     return (
         <section aria-label="Portfolio versus KSE100" className="card p-4 sm:p-6">
-            <div className="flex items-center gap-2.5 mb-4">
-                <Scale className="w-5 h-5 text-blue-500" strokeWidth={2} aria-hidden />
-                <div>
-                    <h2 className="text-sm font-black text-zinc-900 dark:text-white">You vs KSE100</h2>
-                    <p className="text-xs text-zinc-500">Your PSX trades, replayed into the index on the same days</p>
-                </div>
-            </div>
+            <SectionHeader
+                title="You vs KSE100"
+                icon={<Scale />}
+                subtitle="Your PSX trades, replayed into the index on the same days"
+            />
 
-            {failed && <p role="status" className="text-sm text-amber-600 dark:text-amber-400">Couldn&apos;t load KSE100 history right now.</p>}
+            {failed && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">Couldn&apos;t load KSE100 history right now.</p>}
             {!failed && !result && psxValueNow == null && closes && (
-                <p className="text-sm text-zinc-500">Waiting for live prices on all your PSX holdings…</p>
+                <p className="text-sm text-fg-muted">Waiting for live prices on all your PSX holdings…</p>
             )}
-            {!failed && !closes && <p className="text-sm text-zinc-500">Loading KSE100 history…</p>}
+            {!failed && !closes && <p className="text-sm text-fg-muted">Loading KSE100 history…</p>}
 
             {result && (
                 <>
-                    <div className="grid grid-cols-3 gap-3 text-center">
-                        <Stat label="You" value={pct(result.minePct)} sub={pkr(result.mineGain)} good={result.mineGain >= 0} />
-                        <Stat label="KSE100" value={pct(result.benchPct)} sub={pkr(result.benchGain)} good={result.benchGain >= 0} />
-                        <Stat label={alpha >= 0 ? "Ahead by" : "Behind by"} value={`${Math.abs(alpha).toFixed(1)} pts`} sub={`on ${pkr(result.bought)} invested`} good={alpha >= 0} />
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+                        <Stat label="You" pct={result.minePct} amount={result.mineGain} />
+                        <Stat label="KSE100" pct={result.benchPct} amount={result.benchGain} />
+                        <div className="card-inset p-3 min-w-0 col-span-2 sm:col-span-1">
+                            <p className="eyebrow mb-1">{alpha >= 0 ? "Ahead by" : "Behind by"}</p>
+                            <p className={`num text-lg sm:text-xl font-bold ${Math.abs(alpha) < 0.05 ? "text-flat" : alpha > 0 ? "text-up" : "text-down"}`}>{Math.abs(alpha).toFixed(1)} pts</p>
+                            <p className="num text-xs text-fg-muted truncate mt-0.5">on {pkr(result.bought)} invested</p>
+                        </div>
                     </div>
-                    <p className="text-xs text-zinc-500 mt-4">
+                    <CompareBars mine={result.minePct} bench={result.benchPct} />
+                    <p className="text-xs text-fg-muted mt-4">
                         Includes brokerage and realised profits. Ignores dividends and tax on both sides.
                         {result.skipped > 0 && ` ${result.skipped} older trade${result.skipped === 1 ? "" : "s"} predate the available index history and are left out of the index side only.`}
                     </p>
@@ -116,12 +120,45 @@ export default function BenchmarkCard({ txns, psxValueNow }: Props) {
     );
 }
 
-function Stat({ label, value, sub, good }: { label: string; value: string; sub: string; good: boolean }) {
+function Stat({ label, pct, amount }: { label: string; pct: number; amount: number }) {
     return (
-        <div className="card-inset px-2 py-3 min-w-0">
-            <p className="text-xs font-bold text-zinc-500">{label}</p>
-            <p className={`text-lg sm:text-xl font-black tabular-nums ${good ? "text-emerald-500" : "text-red-500"}`}>{value}</p>
-            <p className="text-[11px] text-zinc-500 tabular-nums truncate">{sub}</p>
+        <div className="card-inset p-3 min-w-0">
+            <p className="eyebrow mb-1">{label}</p>
+            <ChangeBadge value={pct} decimals={1} className="text-lg sm:text-xl" />
+            <div className="mt-0.5 text-xs truncate">
+                <ChangeBadge value={amount} decimals={0} format={pkr} showArrow={false} />
+            </div>
+        </div>
+    );
+}
+
+/** Two return bars on one shared zero line, so "ahead / behind" reads at a glance. */
+function CompareBars({ mine, bench }: { mine: number; bench: number }) {
+    const max = Math.max(0.1, Math.abs(mine), Math.abs(bench));
+    const hasNeg = mine < 0 || bench < 0;
+    const hasPos = mine > 0 || bench > 0;
+    // Zero sits at the left when everything is a gain, at the right when everything is a loss.
+    const zero = hasNeg && hasPos ? 50 : hasNeg ? 100 : 0;
+    const span = hasNeg && hasPos ? 50 : 100;
+    const bar = (label: string, v: number, strong: boolean) => {
+        const w = (Math.abs(v) / max) * span;
+        return (
+            <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-3">
+                <span className={`text-xs ${strong ? "font-semibold text-fg" : "text-fg-muted"}`}>{label}</span>
+                <div className="relative h-2.5 rounded-full bg-zinc-100 dark:bg-white/5">
+                    {hasNeg && hasPos && <span className="absolute -inset-y-0.5 left-1/2 w-px bg-zinc-300 dark:bg-white/20" />}
+                    <span
+                        className={`absolute inset-y-0 rounded-full ${v >= 0 ? "bg-up" : "bg-down"} ${strong ? "" : "opacity-45"}`}
+                        style={v >= 0 ? { left: `${zero}%`, width: `${w}%` } : { right: `${100 - zero}%`, width: `${w}%` }}
+                    />
+                </div>
+            </div>
+        );
+    };
+    return (
+        <div className="mt-4 space-y-2" aria-hidden>
+            {bar("You", mine, true)}
+            {bar("KSE100", bench, false)}
         </div>
     );
 }

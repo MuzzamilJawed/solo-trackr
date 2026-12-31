@@ -10,7 +10,11 @@ import {
     YAxis,
     Tooltip,
     ResponsiveContainer,
+    CartesianGrid,
 } from "recharts";
+import { useChartTheme } from "../lib/chartTheme";
+import SectionHeader from "./SectionHeader";
+import ChangeBadge from "./ChangeBadge";
 import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import { fetchOilPrices } from "../lib/api";
@@ -59,6 +63,7 @@ export default function OilGraphAnalysis() {
     const { sym, conv } = useCurrency();
     const { currency: tableCurrency } = useCurrency();
     const router = useRouter();
+    const ct = useChartTheme();
 
     const [allEnergy, setAllEnergy] = useState<any[]>([]);
     const [selected, setSelected] = useState("crudeOil");
@@ -134,7 +139,7 @@ export default function OilGraphAnalysis() {
     const trendData = useMemo(() => {
         if (!scale) return [];
         const coarse = (selectedItem?.price ?? 0) * scale >= 1000;
-        return trendHistory.data.slice(-trendSrc.points).map((c) => {
+        return trendHistory.data.slice(-trendSrc.points).filter((c) => Number.isFinite(c.close) && c.close > 0).map((c) => {
             const label = typeof c.time === "number"
                 ? new Date(c.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                 : new Date(c.time + "T00:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
@@ -142,6 +147,28 @@ export default function OilGraphAnalysis() {
             return { name: label, price: coarse ? Math.round(price) : parseFloat(price.toFixed(2)) };
         });
     }, [trendHistory.data, trendSrc.points, scale, selectedItem]);
+
+    // Y axis: tight padded domain + 4 evenly spaced ticks whose labels carry
+    // enough decimals to stay distinct (a narrow 21.8k–22.4k range used to
+    // print "Rs.22k" three times).
+    const trendAxis = useMemo(() => {
+        const prices = trendData.map((d) => d.price);
+        if (prices.length < 2) return null;
+        const lo = Math.min(...prices);
+        const hi = Math.max(...prices);
+        const pad = hi > lo ? (hi - lo) * 0.1 : Math.max(Math.abs(hi) * 0.01, 0.01);
+        const min = lo - pad;
+        const max = hi + pad;
+        const count = 4;
+        const step = (max - min) / (count - 1);
+        const ticks = Array.from({ length: count }, (_, i) => min + step * i);
+        const big = Math.max(Math.abs(min), Math.abs(max));
+        const unit = big >= 1e6 ? 1e6 : big >= 1e4 ? 1e3 : 1;
+        const suffix = unit === 1e6 ? "M" : unit === 1e3 ? "k" : "";
+        const decimals = Math.min(3, Math.max(0, Math.ceil(-Math.log10(step / unit))));
+        const format = (v: number) => `${sym}${(v / unit).toFixed(decimals)}${suffix}`;
+        return { domain: [min, max] as [number, number], ticks, format };
+    }, [trendData, sym]);
 
     // ── Cross-market comparison ranked by the selected timeframe ─────────────────
     const comparison = useMemo(() => {
@@ -152,48 +179,69 @@ export default function OilGraphAnalysis() {
         return { rows, maxAbs };
     }, [allEnergy, compareMetric]);
 
+    const compactMoney = (v: number) => {
+        const a = Math.abs(v);
+        if (a >= 1e6) return `${sym}${(v / 1e6).toFixed(1)}M`;
+        if (a >= 1e3) return `${sym}${(v / 1e3).toFixed(a >= 1e4 ? 0 : 1)}k`;
+        return `${sym}${v.toFixed(a < 10 ? 2 : 0)}`;
+    };
+
     if (loading && allEnergy.length === 0) {
         return (
-            <div className="flex items-center justify-center py-32">
+            <div className="flex items-center justify-center py-32" aria-busy="true">
                 <div className="flex flex-col items-center gap-4">
-                    <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                    <p className="text-zinc-500 font-black uppercase text-[11px] tracking-widest">{LOADING_CAPTION}</p>
+                    <div className="w-10 h-10 border-4 border-accent border-t-transparent rounded-full animate-spin"></div>
+                    <p className="page-subtitle">{LOADING_CAPTION}</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="space-y-6 sm:space-y-12">
+        <div className="space-y-6 sm:space-y-8">
             {loadError && <LoadErrorBanner hasData={allEnergy.length > 0} what="energy prices" onRetry={() => loadPrices(true)} />}
-            {/* Contract selector */}
-            <div className="flex flex-wrap items-center gap-3">
-                <span className="text-[11px] font-black text-zinc-400 uppercase tracking-[0.2em]">Contract</span>
-                <select
-                    value={selected}
-                    onChange={(e) => setSelected(e.target.value)}
-                    className="bg-zinc-100 dark:bg-zinc-800/50 rounded-xl px-4 py-2.5 text-[11px] sm:text-xs font-black uppercase tracking-widest border-none outline-none focus:ring-2 focus:ring-blue-500 transition-all dark:text-zinc-200 cursor-pointer"
-                >
-                    {allEnergy.map((item) => (
-                        <option key={item.key} value={item.key}>{item.name}</option>
-                    ))}
-                </select>
+            {/* Contract picker: one tap per contract (there are only a handful),
+                with its live price and day move so the row doubles as a summary. */}
+            <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
+                <div className="flex gap-2 sm:gap-3 min-w-max sm:min-w-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(160px,1fr))]" role="group" aria-label="Contract">
+                    {allEnergy.map((item) => {
+                        const active = item.key === (selectedItem?.key ?? selected);
+                        const price = conv(item.price, item.pkrPrice);
+                        return (
+                            <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => setSelected(item.key)}
+                                aria-pressed={active}
+                                className={`card min-h-11 px-3.5 py-3 sm:px-4 text-left min-w-[150px] transition-colors ${active ? 'border-accent ring-1 ring-accent' : 'hover:border-accent/40'}`}
+                            >
+                                <p className={`text-sm font-semibold truncate ${active ? 'text-accent' : 'text-fg'}`}>{item.name}</p>
+                                <div className="mt-1 flex items-baseline justify-between gap-2">
+                                    <span className="num text-sm text-fg-2 whitespace-nowrap">{price != null ? `${sym}${price.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : '—'}</span>
+                                    <ChangeBadge value={typeof item.changePercent === 'number' ? item.changePercent : null} className="text-xs" />
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
             {/* ── Interactive candlestick ── */}
-            <div className="bg-white dark:bg-app-dark rounded-2xl sm:rounded-[3rem] shadow-sm p-4 sm:p-8 border border-zinc-200 dark:border-white/5">
-                <div className="mb-4 sm:mb-6">
-                    <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Candlestick Analysis</h2>
-                    <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-1">Interactive OHLC · SMA · Volume — <span className="text-blue-500">{activeName}</span></p>
-                </div>
-                <div className="h-[380px] sm:h-[600px] w-full">
+            <section className="card p-3 sm:p-6" aria-label="Price chart">
+                <div className="h-[420px] sm:h-[600px] w-full">
                     {candleHistory.status === "unavailable" ? (
-                        <div className="h-full flex items-center justify-center text-center">
-                            <p className="text-zinc-500 text-xs font-black uppercase tracking-widest">Price history unavailable for {activeName}</p>
+                        <div className="card-empty h-full flex flex-col items-center justify-center gap-2 text-center p-4">
+                            <h2 className="section-title text-fg">Price chart</h2>
+                            <p className="page-subtitle">Price history unavailable for {activeName}.</p>
+                        </div>
+                    ) : candles.length === 0 ? (
+                        <div className="card-empty h-full flex flex-col items-center justify-center gap-3 text-center p-4" aria-busy="true">
+                            <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
+                            <p className="page-subtitle">Loading {activeName} history…</p>
                         </div>
                     ) : (
                         <TradingChart
-                            title={`${activeName} Market Analysis`}
+                            title={`${activeName} (${tableCurrency})`}
                             data={candles}
                             currentTimeframe={candleTimeframe}
                             onTimeframeChange={setCandleTimeframe}
@@ -202,130 +250,105 @@ export default function OilGraphAnalysis() {
                         />
                     )}
                 </div>
-            </div>
+            </section>
 
-            {/* Momentum + matrix sit side by side from xl up, stacked below it */}
+            {/* Trend + comparison sit side by side from xl up, stacked below it */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 sm:gap-8">
-                {/* ── Market Momentum (area trend) ── */}
-                <div className="card p-5 sm:p-8 relative overflow-hidden flex flex-col">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 blur-[100px] -translate-y-1/2 translate-x-1/2"></div>
-
-                    {/* The card is half-width, so the header always stacks — a side-by-side
-                    header would wrap the title however wide the viewport is. */}
-                    <div className="relative z-10 flex flex-col items-start mb-6 sm:mb-8 gap-4">
-                        <div className="min-w-0 w-full">
-                            <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Market Momentum</h2>
-                            <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-1 truncate">Velocity Trace: <span className="text-blue-500">{activeName}</span></p>
-                        </div>
-
-                        <div className="flex bg-zinc-100 dark:bg-zinc-800/50 rounded-xl p-1 w-full shrink-0">
-                            {['Daily', 'Weekly', 'Monthly', 'Yearly'].map((tf) => (
-                                <button
-                                    key={tf}
-                                    onClick={() => setTrendTimeframe(tf)}
-                                    className={`flex-1 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black rounded-lg transition-all uppercase tracking-widest ${trendTimeframe === tf ? 'bg-white dark:bg-zinc-700 shadow text-blue-600 dark:text-blue-400' : 'text-zinc-500 hover:text-zinc-900'}`}
-                                >
-                                    {tf}
-                                </button>
-                            ))}
-                        </div>
+                {/* ── Price trend (area) ── */}
+                <section className="card p-4 sm:p-6 flex flex-col min-w-0">
+                    <SectionHeader title="Price trend" subtitle={`${activeName}, closing price in ${tableCurrency}`} />
+                    <div className="segmented w-full mb-4" role="group" aria-label="Trend period">
+                        {['Daily', 'Weekly', 'Monthly', 'Yearly'].map((tf) => (
+                            <button key={tf} onClick={() => setTrendTimeframe(tf)} aria-pressed={trendTimeframe === tf} className="flex-1">
+                                {tf}
+                            </button>
+                        ))}
                     </div>
 
-                    <div className="h-[320px] sm:h-[380px] w-full relative z-10 mt-auto">
-                        {trendHistory.status === "unavailable" ? (
-                            <div className="h-full flex items-center justify-center text-center">
-                                <p className="text-zinc-500 text-xs font-black uppercase tracking-widest">Trend unavailable for {activeName}</p>
+                    <div className="h-[300px] sm:h-[360px] w-full min-w-0 overflow-hidden">
+                        {trendHistory.status === "loading" ? (
+                            <div className="h-full rounded-xl bg-zinc-100 dark:bg-white/5 animate-pulse" aria-busy="true" aria-label="Loading trend" />
+                        ) : trendHistory.status === "unavailable" || trendData.length < 2 ? (
+                            <div className="card-empty h-full flex items-center justify-center text-center p-4">
+                                <p className="page-subtitle">Trend unavailable for {activeName}.</p>
                             </div>
                         ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={trendData}>
-                                <defs>
-                                    <linearGradient id="colorOilAnalysis" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                {/* minTickGap keeps the labels readable at half width */}
-                                <XAxis dataKey="name" stroke="#52525b" fontSize={10} tickLine={false} axisLine={false} tick={{ fontWeight: 800 }} minTickGap={24} />
-                                <YAxis
-                                    stroke="#52525b"
-                                    fontSize={10}
-                                    tickLine={false}
-                                    axisLine={false}
-                                    domain={['auto', 'auto']}
-                                    tickFormatter={(v) => v >= 1000 ? `${sym}${(v / 1000).toFixed(1)}k` : `${sym}${v}`}
-                                    tick={{ fontWeight: 800 }}
-                                />
-                                <Tooltip
-                                    contentStyle={{ backgroundColor: '#18181b', border: 'none', borderRadius: '24px', color: '#fff', padding: '16px' }}
-                                    itemStyle={{ fontWeight: 900, textTransform: 'uppercase', fontSize: '10px' }}
-                                    labelStyle={{ fontWeight: 900, marginBottom: '8px', color: '#71717a' }}
-                                    formatter={(v: any) => [`${sym}${Number(v).toLocaleString()}`, 'Execution Price']}
-                                />
-                                <Area type="monotone" dataKey="price" stroke="#3b82f6" fillOpacity={1} fill="url(#colorOilAnalysis)" strokeWidth={4} animationDuration={1500} />
-                            </AreaChart>
-                        </ResponsiveContainer>
+                            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                                <AreaChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="colorOilAnalysis" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor={ct.accent} stopOpacity={0.25} />
+                                            <stop offset="95%" stopColor={ct.accent} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid stroke={ct.grid} vertical={false} />
+                                    {/* minTickGap keeps the labels readable at half width */}
+                                    <XAxis dataKey="name" tick={ct.tick} tickLine={false} axisLine={false} minTickGap={24} />
+                                    <YAxis
+                                        tick={ct.tick}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        width={76}
+                                        domain={trendAxis?.domain ?? ['dataMin', 'dataMax']}
+                                        ticks={trendAxis?.ticks}
+                                        tickCount={4}
+                                        allowDataOverflow
+                                        tickFormatter={(v) => (trendAxis ? trendAxis.format(Number(v)) : compactMoney(Number(v)))}
+                                    />
+                                    <Tooltip
+                                        contentStyle={ct.tooltip}
+                                        labelStyle={{ color: ct.axis, marginBottom: 4 }}
+                                        formatter={(v: any) => [`${sym}${Number(v).toLocaleString()}`, 'Close']}
+                                    />
+                                    <Area type="monotone" dataKey="price" stroke={ct.accent} fillOpacity={1} fill="url(#colorOilAnalysis)" strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         )}
                     </div>
-                </div>
+                </section>
 
-                {/* ── Cross-Market Performance Matrix ── */}
-                <div className="card p-5 sm:p-8 flex flex-col">
-                    <div className="flex flex-col items-start gap-4 mb-6 sm:mb-8">
-                        <div className="min-w-0 w-full">
-                            <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Performance Matrix</h2>
-                            <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-1">Every energy contract, ranked head-to-head</p>
-                        </div>
-                        <div className="flex bg-zinc-100 dark:bg-zinc-800/50 rounded-xl p-1 w-full shrink-0">
-                            {COMPARE_METRICS.map((m) => (
-                                <button
-                                    key={m.key}
-                                    onClick={() => setCompareMetric(m.key)}
-                                    className={`flex-1 px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-black rounded-lg transition-all uppercase tracking-widest ${compareMetric === m.key ? 'bg-white dark:bg-zinc-700 shadow text-blue-600 dark:text-blue-400' : 'text-zinc-500 hover:text-zinc-900'}`}
-                                >
-                                    {m.label}
-                                </button>
-                            ))}
-                        </div>
+                {/* ── Performance comparison ── */}
+                <section className="card p-4 sm:p-6 flex flex-col min-w-0">
+                    <SectionHeader title="Performance comparison" subtitle="Every energy contract, ranked by % change" />
+                    <div className="segmented w-full mb-4" role="group" aria-label="Comparison period">
+                        {COMPARE_METRICS.map((m) => (
+                            <button key={m.key} onClick={() => setCompareMetric(m.key)} aria-pressed={compareMetric === m.key} className="flex-1">
+                                {m.label}
+                            </button>
+                        ))}
                     </div>
 
-                    <div className="space-y-2.5 my-auto">
+                    <div className="space-y-1">
                         {comparison.rows.map((row) => {
                             const pos = row.value >= 0;
-                            const widthPct = (Math.abs(row.value) / comparison.maxAbs) * 50;
+                            const widthPct = (Math.abs(row.value) / comparison.maxAbs) * 100;
                             return (
                                 <button
                                     key={row.key}
                                     onClick={() => router.push(`/oil/${row.key}`)}
-                                    className="w-full group flex items-center gap-2 sm:gap-4 text-left"
+                                    className="w-full min-h-11 group flex items-center gap-2 sm:gap-4 text-left rounded-lg px-1 hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
                                 >
-                                    <span className="w-24 sm:w-32 shrink-0 text-[11px] sm:text-xs font-black uppercase italic tracking-tight text-zinc-700 dark:text-zinc-300 group-hover:text-blue-500 transition-colors truncate" title={row.name}>
+                                    <span className="w-24 sm:w-32 shrink-0 text-sm text-fg-2 group-hover:text-accent transition-colors truncate" title={row.name}>
                                         {row.name}
                                     </span>
-                                    <div className="flex-1 flex items-center h-6 relative">
-                                        <div className="absolute left-1/2 top-0 bottom-0 w-px bg-zinc-200 dark:bg-zinc-700" />
+                                    <div className="flex-1 flex items-center h-6 relative" aria-hidden>
+                                        <div className="absolute left-1/2 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
                                         <div className="w-1/2 flex justify-end">
-                                            {!pos && (
-                                                <div className="h-3 sm:h-3.5 rounded-l-md bg-gradient-to-l from-red-500 to-red-500/60" style={{ width: `${widthPct * 2}%` }} />
-                                            )}
+                                            {!pos && <div className="h-3 rounded-l bg-down" style={{ width: `${widthPct}%` }} />}
                                         </div>
                                         <div className="w-1/2 flex justify-start">
-                                            {pos && (
-                                                <div className="h-3 sm:h-3.5 rounded-r-md bg-gradient-to-r from-green-500 to-green-500/60" style={{ width: `${widthPct * 2}%` }} />
-                                            )}
+                                            {pos && <div className="h-3 rounded-r bg-up" style={{ width: `${widthPct}%` }} />}
                                         </div>
                                     </div>
-                                    <span className={`w-14 sm:w-[70px] shrink-0 text-right text-[11px] sm:text-xs font-black font-mono tabular-nums ${pos ? 'text-green-500' : 'text-red-500'}`}>
-                                        {pos ? '+' : ''}{row.value.toFixed(2)}%
-                                    </span>
+                                    <ChangeBadge value={row.value} className="w-[72px] shrink-0 justify-end text-sm" />
                                 </button>
                             );
                         })}
                         {comparison.rows.length === 0 && (
-                            <p className="py-10 text-center text-zinc-400 font-black uppercase tracking-widest text-[11px]">No comparison data available</p>
+                            <p className="card-empty py-10 text-center page-subtitle">No comparison data available.</p>
                         )}
                     </div>
-                </div>
+                </section>
             </div>
         </div>
     );

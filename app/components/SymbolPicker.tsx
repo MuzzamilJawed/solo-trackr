@@ -30,7 +30,7 @@ function rank(o: SymbolOption, q: string): number {
 // Type a symbol OR part of the company name ("pak petro") and pick from the
 // matches. Searches EVERY option — unlike a native <datalist> over a truncated
 // list — and still lets you enter a symbol that isn't listed.
-export default function SymbolPicker({ value, onChange, options, placeholder, className = "", ariaLabel = "Symbol" }: Props) {
+export default function SymbolPicker({ value, onChange, options, placeholder, className = "field", ariaLabel = "Symbol" }: Props) {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const listId = useId();
@@ -85,9 +85,9 @@ export default function SymbolPicker({ value, onChange, options, placeholder, cl
                 className={className}
             />
             {open && (
-                <ul id={listId} role="listbox" className="absolute left-0 right-0 z-40 mt-1.5 max-h-72 overflow-auto rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shadow-xl">
+                <ul id={listId} role="listbox" className="card-float absolute left-0 right-0 z-40 mt-1.5 max-h-72 overflow-auto p-1">
                     {matches.length === 0 ? (
-                        <li className="px-4 py-3 text-xs text-zinc-500">No listed match. You can still use &ldquo;{value.trim()}&rdquo; as the symbol.</li>
+                        <li className="px-3 py-3 text-xs text-fg-muted">No listed match. You can still use &ldquo;{value.trim()}&rdquo; as the symbol.</li>
                     ) : matches.map((o, i) => (
                         <li key={o.symbol} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
                             <button
@@ -96,10 +96,10 @@ export default function SymbolPicker({ value, onChange, options, placeholder, cl
                                 onMouseDown={e => { e.preventDefault(); pick(o.symbol); }}
                                 onClick={() => pick(o.symbol)}
                                 onMouseEnter={() => setActive(i)}
-                                className={`w-full min-h-11 px-4 py-2 flex items-baseline gap-3 text-left ${i === active ? "bg-blue-500/10" : ""}`}
+                                className={`w-full min-h-11 px-3 py-2 rounded-lg flex items-baseline gap-3 text-left ${i === active ? "bg-accent/10" : ""}`}
                             >
-                                <span className="font-black text-sm text-zinc-900 dark:text-white shrink-0">{o.symbol}</span>
-                                {o.name && <span className="text-xs text-zinc-500 truncate">{o.name}</span>}
+                                <span className="font-semibold text-sm text-fg shrink-0">{o.symbol}</span>
+                                {o.name && <span className="text-xs text-fg-muted truncate">{o.name}</span>}
                             </button>
                         </li>
                     ))}

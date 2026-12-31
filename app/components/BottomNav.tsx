@@ -32,12 +32,12 @@ export default function BottomNav() {
     const tabs = TABS.filter(t => !t.module || isModuleEnabled(settings.modules, t.module));
     const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"));
 
-    const base = "flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-14 text-[11px] font-bold active:scale-95 transition-transform";
+    const base = "flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-14 text-[11px] font-semibold active:scale-95 transition-transform";
 
     return (
         <nav
             aria-label="Primary"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-[85] bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 pb-[var(--sa-bottom)]"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-[85] glass-chrome border-t border-[var(--glass-card-border)] pb-[var(--sa-bottom)]"
         >
             <div className="flex items-stretch">
                 {tabs.map(({ name, href, icon: Icon }) => {
@@ -47,7 +47,7 @@ export default function BottomNav() {
                             key={href}
                             href={href}
                             aria-current={active ? "page" : undefined}
-                            className={`${base} ${active ? "text-blue-600 dark:text-blue-400" : "text-zinc-500 dark:text-zinc-400"}`}
+                            className={`${base} ${active ? "text-accent" : "text-fg-muted"}`}
                         >
                             <Icon className="w-5 h-5" strokeWidth={active ? 2.5 : 2} aria-hidden />
                             <span className="truncate max-w-full px-1">{name}</span>
@@ -59,7 +59,7 @@ export default function BottomNav() {
                     onClick={() => setMobileOpen(true)}
                     aria-haspopup="dialog"
                     aria-expanded={mobileOpen}
-                    className={`${base} ${mobileOpen ? "text-blue-600 dark:text-blue-400" : "text-zinc-500 dark:text-zinc-400"}`}
+                    className={`${base} ${mobileOpen ? "text-accent" : "text-fg-muted"}`}
                 >
                     <Menu className="w-5 h-5" strokeWidth={2} aria-hidden />
                     <span>More</span>

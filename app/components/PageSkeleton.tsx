@@ -17,14 +17,20 @@ const Box = ({ className = "" }: { className?: string }) => (
     <div className={`animate-pulse rounded-xl bg-zinc-200/70 dark:bg-white/[0.06] ${className}`} />
 );
 
+// A large placeholder block: the same .card surface the real content uses.
+const Panel = ({ className = "" }: { className?: string }) => (
+    <div className={`card animate-pulse ${className}`} />
+);
+
+// Mirrors PageHeader's padding so the page doesn't jump when content arrives.
 const Header = () => (
-    <div className="safe-top sticky top-0 z-40 bg-white/70 dark:bg-black/40 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-        <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 flex justify-between items-center gap-4">
+    <div className="safe-top page-header">
+        <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-3.5 sm:py-5 flex justify-between items-center gap-4">
             <div className="space-y-2">
-                <Box className="h-6 sm:h-8 w-48 sm:w-64" />
-                <Box className="h-2.5 w-24" />
+                <Box className="h-6 sm:h-7 w-44 sm:w-60" />
+                <Box className="h-3 w-28" />
             </div>
-            <Box className="h-10 w-28 rounded-2xl" />
+            <Box className="h-10 w-24" />
         </div>
     </div>
 );
@@ -91,7 +97,7 @@ const Chart = ({ h = "h-[400px] sm:h-[560px]" }: { h?: string }) => (
             <Box className="h-5 w-40" />
             <Box className="h-8 w-40 rounded-xl" />
         </div>
-        <Box className="h-[calc(100%-4rem)] w-full rounded-2xl" />
+        <Box className="h-[calc(100%-4rem)] w-full rounded-xl" />
     </div>
 );
 
@@ -99,10 +105,10 @@ const Filters = () => (
     <div className="card p-4 sm:p-8 space-y-6">
         <div className="flex justify-between items-center">
             <Box className="h-6 w-48" />
-            <Box className="h-9 w-40 rounded-2xl" />
+            <Box className="h-9 w-40 rounded-xl" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 4 }).map((_, i) => <Box key={i} className="h-12 rounded-2xl" />)}
+            {Array.from({ length: 4 }).map((_, i) => <Box key={i} className="h-12 rounded-xl" />)}
         </div>
     </div>
 );
@@ -111,23 +117,27 @@ function Body({ variant }: { variant: Variant }) {
     switch (variant) {
         case "dashboard":
             return (
-                <div className="space-y-8 sm:space-y-12">
-                    <StatRow n={5} cols="grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" />
-                    <Box className="h-16 rounded-[1.5rem] sm:rounded-[2rem]" />
-                    <div className="space-y-4">
-                        <Box className="h-8 w-56" />
-                        <CardGrid n={4} cols="lg:grid-cols-4" />
+                // Mirrors the dashboard: ticker strip, PSX card + side column, market lists.
+                <div className="space-y-4 sm:space-y-5">
+                    <Panel className="h-[188px] sm:h-[94px]" />
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+                        <Panel className="h-[520px] lg:col-span-8" />
+                        <div className="hidden lg:flex lg:col-span-4 flex-col gap-5">
+                            <Panel className="h-60" />
+                            <Panel className="flex-1" />
+                        </div>
                     </div>
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                        <Box className="h-64 rounded-[2rem]" />
-                        <Box className="h-64 rounded-[2rem]" />
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                        <Panel className="h-72" />
+                        <Panel className="h-72" />
+                        <Panel className="h-72 hidden xl:block" />
                     </div>
                 </div>
             );
         case "explorer":
             return (
                 <div className="space-y-8">
-                    <Box className="h-14 rounded-[1.5rem] sm:rounded-[2rem]" />
+                    <Panel className="h-14" />
                     <Filters />
                     <CardGrid n={10} />
                 </div>
@@ -144,7 +154,7 @@ function Body({ variant }: { variant: Variant }) {
                 <div className="space-y-8">
                     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                         <div className="lg:col-span-3"><TableBlock rows={8} colsHead={5} /></div>
-                        <Box className="h-72 rounded-[2rem]" />
+                        <Panel className="h-72" />
                     </div>
                 </div>
             );
@@ -153,8 +163,8 @@ function Body({ variant }: { variant: Variant }) {
                 <div className="space-y-6">
                     <StatRow n={4} />
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-                        <Box className="h-52 rounded-[2rem]" />
-                        <Box className="h-52 rounded-[2rem]" />
+                        <Panel className="h-52" />
+                        <Panel className="h-52" />
                     </div>
                     <TableBlock rows={6} colsHead={6} />
                     <Chart />
@@ -167,7 +177,7 @@ function Body({ variant }: { variant: Variant }) {
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div className="lg:col-span-2"><Chart /></div>
                         <div className="space-y-4">
-                            {Array.from({ length: 5 }).map((_, i) => <Box key={i} className="h-16 rounded-2xl" />)}
+                            {Array.from({ length: 5 }).map((_, i) => <Panel key={i} className="h-16" />)}
                         </div>
                     </div>
                 </div>
@@ -176,7 +186,7 @@ function Body({ variant }: { variant: Variant }) {
             return (
                 <div className="space-y-6">
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        {Array.from({ length: 4 }).map((_, i) => <Box key={i} className="h-20 rounded-2xl" />)}
+                        {Array.from({ length: 4 }).map((_, i) => <Panel key={i} className="h-20" />)}
                     </div>
                     <Chart h="h-[520px] sm:h-[640px]" />
                 </div>
@@ -213,7 +223,7 @@ function Body({ variant }: { variant: Variant }) {
                             <Box className="h-5 w-40" />
                             <Box className="h-8 w-56 rounded-xl" />
                         </div>
-                        <Box className="h-[280px] w-full rounded-2xl" />
+                        <Box className="h-[280px] w-full rounded-xl" />
                     </div>
                     {/* Holdings table */}
                     <TableBlock rows={5} colsHead={6} />
@@ -235,7 +245,7 @@ function Body({ variant }: { variant: Variant }) {
 
 export default function PageSkeleton({ variant = "cards" }: { variant?: Variant }) {
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark">
+        <div className="min-h-screen">
             <Header />
             <div className="page-shell mx-auto p-4 sm:p-8">
                 <Body variant={variant} />

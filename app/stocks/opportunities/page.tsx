@@ -1,9 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, CalendarDays, Check, ChevronDown, Clock3, Filter, ListFilter, Loader2, Plus, RefreshCw, TrendingUp } from "lucide-react";
+import { Activity, Building2, CalendarDays, Check, Filter, Info, Layers, ListOrdered, Loader2, Plus, RefreshCw, SlidersHorizontal, Sparkles, Star, TrendingUp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useToast } from "../../context/ToastContext";
+import PageHeader from "../../components/PageHeader";
+import SectionHeader from "../../components/SectionHeader";
+import ChangeBadge from "../../components/ChangeBadge";
+import FreshnessBadge from "../../components/FreshnessBadge";
+
+function FilterChip({ icon, label, onClear }: { icon: React.ReactNode; label: string; onClear: () => void }) {
+    return (
+        <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 h-8 rounded-full border border-accent/25 bg-accent/5 text-accent text-xs font-semibold max-w-full">
+            {icon}<span className="truncate">{label}</span>
+            <button type="button" onClick={onClear} className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-accent/15 before:absolute relative before:-inset-2 before:content-['']" aria-label={`Clear ${label}`}><X className="w-3.5 h-3.5" aria-hidden /></button>
+        </span>
+    );
+}
 
 interface Stock {
     symbol: string;
@@ -95,7 +108,7 @@ function scoreDaily(stocks: Stock[]): Opportunity[] {
             score,
             reasons,
             metrics: [
-                { label: "Move", value: `${stock.changePercent >= 0 ? "+" : ""}${stock.changePercent.toFixed(2)}%` },
+                { label: "Move", value: Math.abs(stock.changePercent) < 0.005 ? "0.00%" : `${stock.changePercent > 0 ? "+" : ""}${stock.changePercent.toFixed(2)}%` },
                 { label: "Volume", value: compactNumber(volume) },
                 { label: "Range", value: `${Math.round(rangePosition * 100)}%` },
             ],
@@ -118,7 +131,8 @@ export default function OpportunitiesPage() {
     const [monthlyData, setMonthlyData] = useState<Record<string, MonthlyResult>>({});
     const [loading, setLoading] = useState(true);
     const [monthlyLoading, setMonthlyLoading] = useState(false);
-    const [lastUpdated, setLastUpdated] = useState("");
+    const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const loadStocks = useCallback(async () => {
         setLoading(true);
@@ -135,8 +149,10 @@ export default function OpportunitiesPage() {
                 setWatchlists(psxLists);
                 setWatchlistId(current => current || psxLists[0]?._id || "");
             }
-            setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+            setFetchedAt(Date.now());
+            setLoadFailed(false);
         } catch {
+            setLoadFailed(true);
             error("Unable to load PSX opportunity data");
         } finally {
             setLoading(false);
@@ -199,12 +215,16 @@ export default function OpportunitiesPage() {
         }).sort((a, b) => b.score - a.score);
     }, [filteredUniverse, horizon, monthlyData]);
 
+    const [showFilters, setShowFilters] = useState(false);
+    const activeFilters = (index !== "all" ? 1 : 0) + (sector !== "all" ? 1 : 0);
+
     const visibleOpportunities = importantOnly ? opportunities.filter(item => item.score >= (horizon === "daily" ? 30 : 35)) : opportunities;
 
     const addToWatchlist = async (symbol: string) => {
         const list = watchlists.find(item => item._id === watchlistId);
         if (!list) {
-            error("Create or select a PSX watchlist first");
+            setShowFilters(true);
+            error("Pick a watchlist in the filters first");
             return;
         }
         const symbols = Array.from(new Set([...(list.symbols || []), symbol.toUpperCase()]));
@@ -224,56 +244,133 @@ export default function OpportunitiesPage() {
     };
 
     return (
-        <main className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white px-3 sm:px-6 lg:px-10 py-6 sm:py-10">
-            <div className="max-w-7xl mx-auto space-y-5">
-                <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-                    <div>
-                        <button onClick={() => router.push("/stocks")} className="text-[11px] font-black uppercase tracking-[0.2em] text-blue-600 hover:text-blue-500 mb-3">PSX Stocks / Market Opportunities</button>
-                        <h1 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter leading-none">Opportunity Desk</h1>
-                        <p className="mt-3 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-2xl">A focused shortlist from the full PSX universe. Daily mode uses the live session; monthly mode checks roughly 22 trading sessions and ranks sustained strength.</p>
-                    </div>
-                    <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-zinc-400">
-                        <Clock3 className="w-4 h-4" strokeWidth={2} /> Updated {lastUpdated || "—"}
-                        <button onClick={loadStocks} className="ml-2 w-10 h-10 inline-flex items-center justify-center rounded-xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 hover:text-blue-600" title="Refresh PSX data" aria-label="Refresh PSX data"><RefreshCw className="w-4 h-4" strokeWidth={2.5} /></button>
-                    </div>
-                </header>
+        <div className="min-h-screen text-fg">
+            <PageHeader
+                title="Opportunities"
+                icon={<Filter />}
+                subtitle={<>
+                    <span className="hidden sm:inline">A ranked shortlist from the full PSX universe. Daily uses today&apos;s session; monthly checks about 22 sessions.</span>
+                    <span className="sm:hidden"><FreshnessBadge fetchedAt={fetchedAt} failed={loadFailed} loading={loading} onRetry={loadStocks} /></span>
+                </>}
+                actions={<>
+                    <span className="hidden sm:inline text-xs text-fg-muted"><FreshnessBadge fetchedAt={fetchedAt} failed={loadFailed} loading={loading} onRetry={loadStocks} /></span>
+                    <button type="button" onClick={loadStocks} className="btn btn-secondary w-11 min-h-[44px] px-0" title="Refresh PSX data" aria-label="Refresh PSX data">
+                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    </button>
+                </>}
+            />
 
-                <section className="card p-3 sm:p-5 space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-white/5 w-fit">
-                            <button onClick={() => setHorizon("daily")} className={`min-h-11 px-4 rounded-xl inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-widest ${horizon === "daily" ? "bg-blue-600 text-white shadow" : "text-zinc-500"}`}><Activity className="w-4 h-4" /> Daily</button>
-                            <button onClick={() => setHorizon("monthly")} className={`min-h-11 px-4 rounded-xl inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-widest ${horizon === "monthly" ? "bg-blue-600 text-white shadow" : "text-zinc-500"}`}><CalendarDays className="w-4 h-4" /> Monthly</button>
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6">
+                <section className="card p-3 sm:p-4" aria-label="Filters">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <div className="segmented" role="group" aria-label="Ranking horizon">
+                            <button type="button" aria-pressed={horizon === "daily"} onClick={() => setHorizon("daily")} className="inline-flex items-center gap-1.5" title="Today's session"><Activity className="w-4 h-4" aria-hidden /> Daily</button>
+                            <button type="button" aria-pressed={horizon === "monthly"} onClick={() => setHorizon("monthly")} className="inline-flex items-center gap-1.5" title="About 22 sessions"><CalendarDays className="w-4 h-4" aria-hidden /> Monthly</button>
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-zinc-500"><ListFilter className="w-4 h-4" /> Showing {visibleOpportunities.length} of {opportunities.length} matches</div>
+                        <div className="segmented" role="group" aria-label="Which stocks to show">
+                            <button type="button" aria-pressed={importantOnly} onClick={() => setImportantOnly(true)} className="inline-flex items-center gap-1.5" title="Only strong scores"><Sparkles className="w-4 h-4" aria-hidden /> <span className="hidden sm:inline">Top scores</span><span className="sm:hidden">Top</span></button>
+                            <button type="button" aria-pressed={!importantOnly} onClick={() => setImportantOnly(false)} className="inline-flex items-center gap-1.5" title="Every ranked stock"><ListOrdered className="w-4 h-4" aria-hidden /> <span className="hidden sm:inline">All ranked</span><span className="sm:hidden">All</span></button>
+                        </div>
+                        {!showFilters && (index !== "all" || sector !== "all" || watchlistId) && (
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            {index !== "all" && <FilterChip icon={<Layers className="w-3.5 h-3.5" aria-hidden />} label={index} onClear={() => setIndex("all")} />}
+                            {sector !== "all" && <FilterChip icon={<Building2 className="w-3.5 h-3.5" aria-hidden />} label={sector} onClear={() => setSector("all")} />}
+                            {watchlistId && (
+                                <button type="button" onClick={() => setShowFilters(true)} className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full border border-zinc-200 dark:border-white/10 text-fg-2 text-xs font-semibold hover:border-accent/40 hover:text-accent" title="Change the watchlist that + adds to">
+                                    <Star className="w-3.5 h-3.5" aria-hidden />{watchlists.find(w => w._id === watchlistId)?.name ?? "Watchlist"}
+                                </button>
+                            )}
+                        </div>
+                        )}
+                        <div className="ml-auto flex items-center gap-1">
+                            <span className="text-xs text-fg-muted whitespace-nowrap mr-1" aria-live="polite"><span className="num font-semibold text-fg">{visibleOpportunities.length}</span> of <span className="num">{opportunities.length}</span></span>
+                            {horizon === "monthly" && (
+                                <span className="btn-icon cursor-help" tabIndex={0} title="Monthly ranking uses price history, how many sessions closed up, and current volume against the recent average. KSE30 / KSE100 use liquidity rank where the PSX feed doesn't list constituents." aria-label="How monthly ranking works">
+                                    <Info aria-hidden />
+                                </span>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setShowFilters(v => !v)}
+                                aria-expanded={showFilters}
+                                aria-controls="opp-filters"
+                                className={`btn-icon relative ${showFilters || activeFilters > 0 ? "!text-accent" : ""} ${showFilters ? "bg-accent/10" : ""}`}
+                                aria-label={`${showFilters ? "Hide" : "Show"} filters${activeFilters ? ` (${activeFilters} active)` : ""}`}
+                                title={showFilters ? "Hide filters" : "Show filters"}
+                            >
+                                <SlidersHorizontal aria-hidden />
+                                {activeFilters > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-[11px] font-bold leading-4 text-center num">{activeFilters}</span>}
+                            </button>
+                        </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <label className="relative"><span className="sr-only">Index filter</span><select value={index} onChange={event => setIndex(event.target.value)} className="w-full appearance-none rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 px-4 py-3 pr-9 text-xs font-black uppercase tracking-widest"><option value="all">Index: All Market</option>{indices.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select><ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-zinc-400" /></label>
-                        <label className="relative"><span className="sr-only">Sector filter</span><select value={sector} onChange={event => setSector(event.target.value)} className="w-full appearance-none rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 px-4 py-3 pr-9 text-xs font-black uppercase tracking-widest"><option value="all">Sector: All</option>{sectors.map(item => <option key={item} value={item}>{item}</option>)}</select><ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-zinc-400" /></label>
-                        <label className="relative"><span className="sr-only">Watchlist</span><select value={watchlistId} onChange={event => setWatchlistId(event.target.value)} className="w-full appearance-none rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 px-4 py-3 pr-9 text-xs font-black uppercase tracking-widest"><option value="">Select watchlist</option>{watchlists.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select><ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-zinc-400" /></label>
-                        <button onClick={() => setImportantOnly(value => !value)} className={`min-h-11 rounded-xl border px-4 py-3 inline-flex items-center justify-center gap-2 text-[11px] font-black uppercase tracking-widest ${importantOnly ? "border-blue-500 bg-blue-500/10 text-blue-600" : "border-zinc-200 dark:border-white/10 text-zinc-500"}`}><Filter className="w-4 h-4" /> {importantOnly ? "Important only" : "All ranked stocks"}</button>
-                    </div>
-                    {horizon === "monthly" && <p className="text-[11px] font-bold text-zinc-400">Monthly ranking uses price history, positive-session consistency, and current volume against the recent average. Index membership uses the available PSX feed; KSE30/KSE100 use liquidity ranking where constituents are not supplied.</p>}
+                    {showFilters && (
+                        <div id="opp-filters" className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-zinc-100 dark:border-white/5">
+                            <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Layers className="w-3.5 h-3.5" aria-hidden /> Index</span><select value={index} onChange={event => setIndex(event.target.value)} className="field mt-1"><option value="all">All market</option>{indices.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
+                            <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" aria-hidden /> Sector</span><select value={sector} onChange={event => setSector(event.target.value)} className="field mt-1"><option value="all">All sectors</option>{sectors.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+                            <label className="block"><span className="eyebrow inline-flex items-center gap-1.5"><Star className="w-3.5 h-3.5" aria-hidden /> Add to watchlist</span><select value={watchlistId} onChange={event => setWatchlistId(event.target.value)} className="field mt-1"><option value="">Select watchlist</option>{watchlists.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label>
+                        </div>
+                    )}
                 </section>
 
-                {monthlyLoading && <div className="rounded-2xl border border-blue-500/20 bg-blue-500/5 px-4 py-3 flex items-center gap-3 text-xs font-bold text-blue-600"><Loader2 className="w-4 h-4 animate-spin" /> Loading monthly history for the PSX universe. This can take a moment.</div>}
+                {monthlyLoading && <div role="status" className="card-inset px-4 py-3 flex items-center gap-3 text-sm text-fg-2"><Loader2 className="w-4 h-4 animate-spin text-accent" /> Loading monthly history for the PSX universe. This can take a moment.</div>}
 
                 <section className="card overflow-hidden">
-                    <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/10 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-blue-600" /><h2 className="text-sm font-black uppercase tracking-widest">Priority list</h2></div><span className="text-[11px] font-black uppercase tracking-widest text-zinc-400">Score / 100</span></div>
-                    {loading ? <div className="p-12 flex justify-center"><Loader2 className="w-7 h-7 text-blue-600 animate-spin" /></div> : visibleOpportunities.length === 0 ? <div className="p-12 text-center text-xs font-bold text-zinc-400">No important matches for these filters yet.</div> : <div className="divide-y divide-zinc-100 dark:divide-white/5">
-                        {visibleOpportunities.slice(0, 100).map(item => {
-                            const saved = watchlists.some(list => list._id === watchlistId && (list.symbols || []).includes(item.stock.symbol.toUpperCase()));
-                            return <article key={item.stock.symbol} className="grid grid-cols-1 lg:grid-cols-[minmax(180px,1.4fr)_100px_minmax(190px,1.6fr)_repeat(3,minmax(75px,0.5fr))_auto] gap-3 lg:gap-5 items-center px-4 sm:px-6 py-4 hover:bg-blue-500/[0.03]">
-                                <button onClick={() => router.push(`/stocks/${item.stock.symbol.toLowerCase()}`)} className="text-left min-w-0"><div className="flex items-center gap-2"><span className="font-black tracking-tight">{item.stock.symbol}</span><span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 truncate">{item.stock.sector || "Other"}</span></div><span className="block text-[11px] font-bold text-zinc-500 truncate mt-1">{item.stock.name}</span></button>
-                                <div className="flex lg:block items-center justify-between"><span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Score</span><span className="block text-xl font-black font-mono text-blue-600 tabular-nums">{item.score.toFixed(1)}</span></div>
-                                <div className="min-w-0"><p className="text-[11px] font-black text-zinc-700 dark:text-zinc-200 leading-tight">{item.reasons[0]}</p><p className="text-[10px] text-zinc-400 mt-1 truncate">{item.reasons.slice(1).join(" · ")}</p></div>
-                                {item.metrics.map(metric => <div key={metric.label} className="flex lg:block items-center justify-between"><span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">{metric.label}</span><span className="block text-xs font-black font-mono tabular-nums">{metric.value}</span></div>)}
-                                <div className="flex justify-end"><button onClick={() => addToWatchlist(item.stock.symbol)} disabled={saved || !watchlistId} className={`min-h-10 px-3 rounded-xl inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest ${saved ? "text-green-600 bg-green-500/10" : "text-blue-600 bg-blue-500/10 hover:bg-blue-500/20 disabled:opacity-40"}`} title={saved ? "Already in selected watchlist" : "Add to selected watchlist"}>{saved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}{saved ? "Saved" : "Watch"}</button></div>
-                            </article>;
-                        })}
-                    </div>}
+                    <div className="px-4 sm:px-6 pt-4 sm:pt-5">
+                        <SectionHeader title="Ranked list" icon={<TrendingUp />} right={<span className="eyebrow shrink-0">Score out of 100</span>} />
+                    </div>
+                    {loading ? (
+                        <div className="h-48 flex items-center justify-center"><Loader2 className="w-7 h-7 text-accent animate-spin" aria-label="Loading" /></div>
+                    ) : visibleOpportunities.length === 0 ? (
+                        <div className="card-empty m-4 sm:m-6 p-8 text-center text-sm text-fg-muted">No high-scoring matches for these filters yet. Switch to &ldquo;All ranked&rdquo; or clear a filter.</div>
+                    ) : (
+                        <ul className="divide-y divide-zinc-100 dark:divide-white/5 border-t border-zinc-100 dark:border-white/5">
+                            {visibleOpportunities.slice(0, 100).map(item => {
+                                const saved = watchlists.some(list => list._id === watchlistId && (list.symbols || []).includes(item.stock.symbol.toUpperCase()));
+                                const movePct = horizon === "daily" ? item.stock.changePercent : monthlyData[item.stock.symbol]?.monthlyChangePercent ?? null;
+                                const detail = item.metrics.filter(m => m.label !== "Move" && m.label !== "Month").map(m => `${m.label} ${m.value}`).join(" · ");
+                                const pct = Math.max(0, Math.min(100, item.score));
+                                return (
+                                    <li key={item.stock.symbol} className="px-4 sm:px-6 py-3 sm:py-4 hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
+                                        <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(150px,1.2fr)_minmax(110px,0.8fr)_minmax(160px,1.6fr)_5.5rem_auto] lg:grid-cols-[minmax(180px,1.3fr)_minmax(140px,0.8fr)_minmax(200px,1.6fr)_6rem_auto] gap-x-4 gap-y-2 items-center">
+                                            <button type="button" onClick={() => router.push(`/stocks/${item.stock.symbol.toLowerCase()}`)} className="text-left min-w-0 min-h-[44px]" aria-label={`Open ${item.stock.symbol}`}>
+                                                <span className="flex items-center gap-2 min-w-0"><span className="font-bold">{item.stock.symbol}</span><span className="eyebrow truncate">{item.stock.sector || "Other"}</span></span>
+                                                <span className="block text-xs text-fg-muted line-clamp-1 mt-0.5">{item.stock.name}</span>
+                                            </button>
+                                            <div className="flex items-center gap-2 justify-end md:hidden">
+                                                <ChangeBadge value={movePct} variant="pill" />
+                                            </div>
+                                            <div className="col-span-2 md:col-span-1 flex items-center gap-2.5" title={`Score ${item.score.toFixed(1)} of 100`}>
+                                                <div className="flex-1 h-1.5 rounded-full bg-zinc-100 dark:bg-white/10 overflow-hidden" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.score)} aria-label={`${item.stock.symbol} score`}>
+                                                    <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+                                                </div>
+                                                <span className="num text-sm font-semibold text-accent w-10 text-right">{item.score.toFixed(0)}</span>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-sm text-fg-2 leading-snug line-clamp-1 first-letter:uppercase">{item.reasons[0]}</p>
+                                                {detail && <p className="eyebrow mt-1 truncate normal-case tracking-normal">{detail}</p>}
+                                            </div>
+                                            <div className="hidden md:flex justify-end"><ChangeBadge value={movePct} variant="pill" /></div>
+                                            <div className="flex justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addToWatchlist(item.stock.symbol)}
+                                                    disabled={saved}
+                                                    className={`btn-icon ${saved ? "!text-accent" : ""}`}
+                                                    aria-label={saved ? `${item.stock.symbol} is in the selected watchlist` : `Add ${item.stock.symbol} to watchlist`}
+                                                    title={saved ? "Already in selected watchlist" : watchlistId ? "Add to selected watchlist" : "Pick a watchlist in the filters first"}
+                                                >
+                                                    {saved ? <Check aria-hidden /> : <Plus aria-hidden />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
                 </section>
-            </div>
-        </main>
+            </main>
+        </div>
     );
 }

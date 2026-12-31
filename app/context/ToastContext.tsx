@@ -39,7 +39,7 @@ const ICONS: Record<ToastType, React.ReactNode> = {
 const TONE: Record<ToastType, string> = {
     success: "text-green-500 bg-green-500/10 ring-green-500/20",
     error: "text-red-500 bg-red-500/10 ring-red-500/20",
-    info: "text-blue-500 bg-blue-500/10 ring-blue-500/20",
+    info: "text-accent bg-accent/10 ring-accent/20",
     loading: "text-zinc-400 bg-zinc-500/10 ring-zinc-500/20",
 };
 
@@ -134,14 +134,14 @@ function ToastViewport({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
                             ICONS[t.type]
                         )}
                     </span>
-                    <p className="flex-1 text-xs font-bold text-zinc-800 dark:text-zinc-100 leading-snug">
+                    <p className="flex-1 text-xs font-bold text-fg leading-snug">
                         {t.message}
                     </p>
                     <button
                         type="button"
                         aria-label="Dismiss notification"
                         onClick={(e) => { e.stopPropagation(); onDismiss(t.id); }}
-                        className="shrink-0 -mr-2 w-10 h-10 flex items-center justify-center rounded-xl text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+                        className="shrink-0 -mr-2 w-10 h-10 flex items-center justify-center rounded-xl text-fg-subtle hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
                     >
                         <X className="w-4 h-4" strokeWidth={2.5} />
                     </button>

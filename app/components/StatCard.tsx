@@ -1,6 +1,6 @@
 import FitText from "./FitText";
 import Link from "next/link";
-import { ARROW, PILL, direction } from "../lib/change";
+import ChangeBadge from "./ChangeBadge";
 
 interface StatCardProps {
   label: string;
@@ -21,41 +21,27 @@ export default function StatCard({
   href,
   compact = false,
 }: StatCardProps) {
-  const dir = direction(change);
-
   const card = (
-    <div className={`card group h-full backdrop-blur-xl ${compact ? "p-3 sm:p-6" : "p-4 sm:p-6"} hover:shadow-2xl hover:scale-[1.02] transition-all duration-300`}>
-      <div className={`flex items-center justify-between gap-2 ${compact ? "mb-2 sm:mb-4" : "mb-4"}`}>
-        <div className={`${compact ? "w-8 h-8 rounded-xl sm:w-12 sm:h-12 sm:rounded-2xl" : "w-10 h-10 sm:w-12 sm:h-12 rounded-2xl"} bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 group-hover:scale-110 transition-transform duration-300`}>
+    <div className={`card group h-full ${compact ? "p-3.5 sm:p-5" : "p-4 sm:p-5"} ${href ? "hover:border-accent/40 transition-colors" : ""}`}>
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <span className="text-accent shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]" aria-hidden>
           {icon}
-        </div>
-        {change !== undefined && (
-          <div
-            className={`${compact ? "px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs" : "px-3 py-1 text-xs"} rounded-full font-black tracking-tighter ${PILL[dir]}`}
-          >
-            {ARROW[dir]} {Math.abs(change).toFixed(2)}%
-          </div>
-        )}
+        </span>
+        {change !== undefined && <ChangeBadge value={change} variant="pill" className="shrink-0" />}
       </div>
-      <div>
-        <p className={`${compact ? "text-[10px] sm:text-[11px] tracking-[0.12em]" : "text-[11px] tracking-[0.2em]"} text-zinc-500 dark:text-zinc-400 font-black uppercase mb-1 truncate`}>
-          {label}
-        </p>
-        <FitText
-          className={`${compact ? "text-lg sm:text-3xl" : "text-2xl sm:text-3xl"} font-black text-zinc-900 dark:text-zinc-50 tracking-tighter font-mono italic`}
-          title={String(value)}
-        >
-          {value}
-        </FitText>
-        {changeLabel && (
-          <p className={`${compact ? "text-[10px] sm:text-[11px] mt-1 sm:mt-2" : "text-[11px] mt-2"} font-bold text-zinc-400 flex items-center gap-1.5 truncate`}>
-            <span className="w-1 h-1 rounded-full bg-blue-500"></span>
-            {changeLabel}
-          </p>
-        )}
-      </div>
+      {/* Label on its own row so it never truncates to "US…" on a 390px phone. */}
+      <p className="eyebrow mb-1 line-clamp-2">{label}</p>
+      <FitText
+        className={`num ${compact ? "text-xl sm:text-[1.75rem]" : "kpi-value"} font-bold text-fg leading-tight`}
+        title={String(value)}
+      >
+        {value}
+      </FitText>
+      {changeLabel && (
+        <p className="mt-1.5 text-xs text-fg-muted truncate">{changeLabel}</p>
+      )}
     </div>
   );
 
-  return href ? <Link href={href} className="block h-full min-w-0" aria-label={`Open ${label}`}>{card}</Link> : card;
+  return href ? <Link href={href} className="block h-full min-w-0">{card}</Link> : card;
 }

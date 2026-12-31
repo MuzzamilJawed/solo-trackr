@@ -1,6 +1,11 @@
 "use client";
 
-import { Gem, AlertTriangle, Award, Circle, X } from "lucide-react";
+import { Gem, Award, Circle, X, Calculator, LineChart } from "lucide-react";
+import Link from "next/link";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import ChangeBadge from "../components/ChangeBadge";
+import LoadErrorBanner from "../components/LoadErrorBanner";
 
 import MetalStatCard from "../components/MetalStatCard";
 import PageSkeleton from "../components/PageSkeleton";
@@ -9,7 +14,6 @@ import { useState, useEffect, useCallback } from "react";
 import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
-import FitText from "../components/FitText";
 import FreshnessBadge from "../components/FreshnessBadge";
 import { rateOf } from "../lib/currency";
 // Use internal API routes to avoid CORS and run scraping/server code server-side
@@ -439,53 +443,58 @@ export default function MetalsPage() {
   // The headline can run to millions (PKR, high quantities) — step the type down
   // as it grows so it never overflows the card and gets clipped.
   const headlineSize = (text: string) =>
-    text.length <= 7 ? 'text-3xl sm:text-5xl'
-      : text.length <= 10 ? 'text-2xl sm:text-4xl'
-        : text.length <= 13 ? 'text-xl sm:text-3xl'
-          : 'text-lg sm:text-2xl';
+    text.length <= 10 ? 'text-3xl sm:text-4xl'
+      : text.length <= 13 ? 'text-2xl sm:text-3xl'
+        : 'text-xl sm:text-2xl';
 
   const CALC_METALS = [
-    { key: 'gold', label: 'Gold (24K)', icon: Award, active: 'bg-amber-500/10 border-amber-500 text-amber-600' },
-    { key: 'silver', label: 'Silver (999)', icon: Circle, active: 'bg-zinc-500/10 border-zinc-500 text-zinc-600' },
-    { key: 'platinum', label: 'Platinum', icon: Gem, active: 'bg-sky-500/10 border-sky-500 text-sky-600' },
-    { key: 'palladium', label: 'Palladium', icon: Circle, active: 'bg-emerald-500/10 border-emerald-500 text-emerald-600' },
+    { key: 'gold', label: 'Gold (24K)', icon: Award },
+    { key: 'silver', label: 'Silver (999)', icon: Circle },
+    { key: 'platinum', label: 'Platinum', icon: Gem },
+    { key: 'palladium', label: 'Palladium', icon: Circle },
   ];
+
+  // Only rows the feeds actually priced — Steel, Lithium etc. are often empty.
+  const pricedRates = detailedRates.filter((r) => typeof r.priceOunce === 'number' && r.priceOunce > 0);
+  const pctCell = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
+    ? <ChangeBadge value={v} />
+    : <span className="text-flat">—</span>);
+  const money = (v: number, digits = 2) => v.toLocaleString(undefined, { maximumFractionDigits: digits });
+  // Overview prices: whole units from 1,000 up, otherwise 2 decimals.
+  const price = (v: number) => v.toLocaleString(undefined, v >= 1000
+    ? { maximumFractionDigits: 0 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Each feed quotes in its own exchange unit: precious metals per troy ounce,
+  // COMEX copper per pound, LME aluminium (and most base metals) per tonne.
+  const UNIT_OF: Record<string, string> = { Copper: 'lb', Uranium: 'lb' };
+  const unitOf = (item: any) => item.type === 'Industrial' ? (UNIT_OF[item.name] ?? 't') : 'oz';
 
   if (loading && !rawMarketData) return <PageSkeleton variant="metals" />;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-app-dark selection:bg-blue-500/30 overflow-x-clip">
-      <div className="safe-top sticky top-0 z-40 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 shadow-sm w-full">
-        <div className="pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 page-shell mx-auto">
-          <div className="flex flex-row justify-between items-center gap-3 sm:gap-6">
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 flex items-center gap-2 uppercase italic tracking-tighter min-w-0">
-                <Gem className="w-5 h-5 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400 shrink-0" strokeWidth={2} />
-                <FitText className="min-w-0 flex-1">Precious Metals</FitText>
-                <span className="hidden sm:inline-block bg-blue-500 text-white text-[11px] font-black px-2 py-0.5 rounded uppercase tracking-widest animate-pulse shrink-0">
-                  Live
-                </span>
-              </h1>
-              <p className="hidden sm:flex text-zinc-500 dark:text-zinc-400 text-[11px] mt-1 items-center gap-2 uppercase font-black tracking-widest">
-                <span className={`w-2 h-2 rounded-full ${loading ? 'bg-amber-500' : 'bg-green-500'} animate-pulse`}></span>
-                <FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} prefix="Last updated" />
-              </p>
-            </div>
+    <div className="min-h-screen overflow-x-clip">
+      <PageHeader
+        title="Gold & silver"
+        icon={<Gem />}
+        subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} />}
+        actions={
+          <>
+            <Link href="/metals/analysis" className="btn btn-secondary w-11 h-11 p-0 sm:w-auto sm:px-4" aria-label="Open gold & silver chart" title="Gold & silver chart">
+              <LineChart className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden />
+              <span className="hidden sm:inline">Chart</span>
+            </Link>
+            <CurrencyToggle />
+          </>
+        }
+      />
 
-            <div className="shrink-0"><CurrencyToggle /></div>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4 sm:p-8 page-shell mx-auto w-full">
+      <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
         {error && (
-          <div className="mb-6 bg-amber-50 dark:bg-amber-900 border border-amber-200 dark:border-amber-700 rounded-lg p-4">
-            <p className="text-amber-800 dark:text-amber-200 text-sm flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={2} /> {error}</p>
-          </div>
+          <LoadErrorBanner hasData={!!rawMarketData} what="metal prices" onRetry={() => loadPrices(true)} />
         )}
 
-        {/* 52-week range + price-target alerts (sourced in PKR, shown in the active currency) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6">
+        {/* Spot price + 52-week range + price-target alerts (sourced in PKR, shown in the active currency) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
           <MetalStatCard
             metal="GOLD"
             label="Gold 24K"
@@ -496,7 +505,7 @@ export default function MetalsPage() {
             changePercent={rawMarketData?.gold?.tola24k?.changePercent}
             low52={gold52w.low}
             high52={gold52w.high}
-            accent="from-amber-500 to-yellow-600"
+            accent="bg-amber-500"
             pkrPerUsd={rawMarketData?.gold?.ounce24k?.usdPrice ? rawMarketData.gold.ounce24k.pkrPrice / rawMarketData.gold.ounce24k.usdPrice : undefined}
           />
           <MetalStatCard
@@ -509,188 +518,141 @@ export default function MetalsPage() {
             changePercent={rawMarketData?.silver?.ounce?.changePercent}
             low52={silver52w.low}
             high52={silver52w.high}
-            accent="from-zinc-500 to-zinc-700"
+            accent="bg-zinc-400"
             pkrPerUsd={rawMarketData?.gold?.ounce24k?.usdPrice ? rawMarketData.gold.ounce24k.pkrPrice / rawMarketData.gold.ounce24k.usdPrice : undefined}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 mb-6 sm:mb-12 w-full max-w-lg mx-auto">
-          <button
-            onClick={() => setShowMore(true)}
-            className="group w-full flex items-center justify-center gap-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-full px-4 sm:px-6 py-3 shadow-sm hover:shadow-xl transition-all duration-300 hover:border-blue-500/50"
-          >
-            <div className="w-8 h-8 bg-blue-50 dark:bg-blue-900/20 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
-              <svg className="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-              </svg>
-            </div>
-            <span className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Analyze Weight</span>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3">
+          <button onClick={() => setShowMore(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
+            <Calculator className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+            Weight calculator
           </button>
-          <button
-            onClick={() => setShowPurity(true)}
-            className="group w-full flex items-center justify-center gap-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-full px-4 sm:px-6 py-3 shadow-sm hover:shadow-xl transition-all duration-300 hover:border-amber-500/50"
-          >
-            <div className="w-8 h-8 bg-amber-50 dark:bg-amber-900/20 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
-              <Gem className="w-4 h-4 text-amber-600 dark:text-amber-400" strokeWidth={2.5} />
-            </div>
-            <span className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Gold Purity</span>
+          <button onClick={() => setShowPurity(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
+            <Gem className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+            Purity table
           </button>
         </div>
 
         {showMore && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-xl animate-in fade-in duration-300" onClick={() => setShowMore(false)}></div>
-            <div className="relative bg-white dark:bg-app-dark rounded-2xl sm:rounded-[3rem] p-5 sm:p-8 md:p-12 shadow-2xl border border-zinc-200 dark:border-white/5 w-full max-w-4xl max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95 duration-300">
-              <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-transparent via-blue-500 to-transparent"></div>
-              <button onClick={() => setShowMore(false)} aria-label="Close weight calculator" className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 flex items-center justify-center rounded-full bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors text-zinc-500 dark:text-zinc-400 z-20"><X className="w-4 h-4" strokeWidth={2.5} /></button>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="calc-title">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowMore(false)}></div>
+            <div className="card-float relative p-4 sm:p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 mb-5">
+                <div>
+                  <h2 id="calc-title" className="section-title text-fg">Weight calculator</h2>
+                  <p className="page-subtitle mt-0.5">Value of a quantity of metal at the live spot price.</p>
+                </div>
+                <button onClick={() => setShowMore(false)} aria-label="Close weight calculator" className="btn btn-ghost w-11 h-11 p-0 shrink-0"><X className="w-5 h-5" strokeWidth={2} aria-hidden /></button>
+              </div>
 
-              <div className="relative z-10">
-                <h2 className="text-xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter mb-6 sm:mb-12 flex items-center gap-3">
-                  <span className="w-12 h-1.5 bg-blue-600 rounded-full"></span>
-                  Metal Price Calculator
-                </h2>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
-                  <div className="space-y-6 sm:space-y-10">
-                    <div className="space-y-4">
-                      <label className="text-[11px] font-black text-zinc-400 uppercase tracking-widest pl-2">Selection Logic</label>
-                      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                        {CALC_METALS.map((m) => {
-                          const Icon = m.icon;
-                          const selected = calcMetal === m.key;
-                          return (
-                            <button
-                              key={m.key}
-                              onClick={() => setCalcMetal(m.key)}
-                              className={`flex items-center justify-center gap-2.5 p-4 sm:p-5 rounded-3xl border-2 transition-all duration-300 font-bold text-sm ${selected ? m.active : 'bg-zinc-50 dark:bg-zinc-800 border-transparent text-zinc-500'}`}
-                            >
-                              <Icon className="w-5 h-5 shrink-0" strokeWidth={2} /> {m.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                      {calcMetal === 'gold' && (
-                        <div className="space-y-4">
-                          <label className="text-[11px] font-black text-zinc-400 uppercase tracking-widest pl-2">Purity Grade</label>
-                          <select
-                            value={calcPurity}
-                            onChange={(e) => setCalcPurity(e.target.value)}
-                            className="w-full bg-zinc-50 dark:bg-zinc-800 border-none rounded-3xl p-5 font-bold transition-all focus:ring-2 focus:ring-blue-500 text-zinc-900 dark:text-zinc-50"
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="space-y-5">
+                  <div>
+                    <p className="eyebrow mb-2">Metal</p>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Metal">
+                      {CALC_METALS.map((m) => {
+                        const Icon = m.icon;
+                        const selected = calcMetal === m.key;
+                        return (
+                          <button
+                            key={m.key}
+                            onClick={() => setCalcMetal(m.key)}
+                            aria-pressed={selected}
+                            className={`btn btn-lg w-full border ${selected ? 'border-accent bg-accent/10 text-accent' : 'btn-secondary'}`}
                           >
-                            {KARAT_PRESETS.map(k => (
-                              <option key={k} value={`${k}K`}>{k}K ({purityPct(k)}%)</option>
-                            ))}
-                            <option value={CUSTOM_KARAT}>Custom karat…</option>
-                          </select>
-
-                          {/* Any karat the presets don't cover — 20K, 16K, 12K, or a
-                              half-karat assay figure. */}
-                          {calcPurity === CUSTOM_KARAT && (
-                            <div className="flex items-center gap-3">
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={1}
-                                max={24}
-                                step={0.1}
-                                value={customKarat}
-                                onChange={(e) => setCustomKarat(e.target.value)}
-                                placeholder="20"
-                                aria-label="Custom karat"
-                                className="w-32 bg-zinc-50 dark:bg-zinc-800 border-none rounded-3xl p-5 font-bold text-center tabular-nums transition-all focus:ring-2 focus:ring-blue-500 text-zinc-900 dark:text-zinc-50"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-lg font-black tabular-nums leading-none text-zinc-900 dark:text-zinc-50">
-                                  {activeKarat}K
-                                </p>
-                                <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest mt-1">
-                                  {purityPct(activeKarat)}% pure
-                                </p>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      <div className="space-y-4 flex-1">
-                        <label className="text-[11px] font-black text-zinc-400 uppercase tracking-widest pl-2">Weight Metric</label>
-                        <select
-                          value={calcUnit}
-                          onChange={(e) => setCalcUnit(e.target.value)}
-                          className="w-full bg-zinc-50 dark:bg-zinc-800 border-none rounded-3xl p-5 font-bold transition-all focus:ring-2 focus:ring-blue-500 text-zinc-900 dark:text-zinc-50"
-                        >
-                          <option value="Tola">Tola</option>
-                          <option value="Gram">Gram</option>
-                          <option value="Ounce">Ounce (oz)</option>
-                          <option value="Kg">Kilogram (kg)</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <label className="text-[11px] font-black text-zinc-400 uppercase tracking-widest pl-2">Execution Quantity</label>
-                      <div className="relative">
-                        <input
-                          type="number"
-                          value={calcQuantity}
-                          onChange={(e) => setCalcQuantity(parseFloat(e.target.value) || 0)}
-                          className="w-full bg-zinc-50 dark:bg-zinc-800 border-none rounded-3xl p-4 sm:p-6 text-xl sm:text-2xl font-black transition-all focus:ring-2 focus:ring-blue-500 text-zinc-900 dark:text-zinc-50 font-mono"
-                          placeholder="0.00"
-                        />
-                        <div className="absolute right-6 top-1/2 -translate-y-1/2 text-zinc-400 font-black uppercase tracking-widest text-xs pointer-events-none">
-                          {calcUnit}
-                        </div>
-                      </div>
+                            <Icon className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden /> {m.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div className="flex flex-col justify-center items-center bg-blue-600 rounded-[2.5rem] p-6 sm:p-8 text-white shadow-2xl shadow-blue-500/20 relative group overflow-hidden">
-                    {/* Animated background pulse */}
-                    <div className="absolute inset-0 bg-white/5 group-hover:bg-white/10 transition-colors pointer-events-none" />
-                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {calcMetal === 'gold' && (
+                      <div className="space-y-2">
+                        <label htmlFor="calc-purity" className="eyebrow block">Purity</label>
+                        <select id="calc-purity" value={calcPurity} onChange={(e) => setCalcPurity(e.target.value)} className="field">
+                          {KARAT_PRESETS.map(k => (
+                            <option key={k} value={`${k}K`}>{k}K ({purityPct(k)}%)</option>
+                          ))}
+                          <option value={CUSTOM_KARAT}>Custom karat…</option>
+                        </select>
 
-                    <div className="relative z-10 text-center space-y-8 w-full min-w-0">
-                      <p className="text-[12px] font-black uppercase tracking-[0.4em] text-blue-100/60">Estimated Market Value</p>
-
-                      <div className="space-y-2 min-w-0">
-                        {(() => {
-                          const text = calcTotal().toLocaleString(undefined, { maximumFractionDigits: 0 });
-                          return (
-                            <div className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 min-w-0 w-full">
-                              <span className="text-xl sm:text-3xl font-medium text-blue-200 lowercase shrink-0">{sym}</span>
-                              <span
-                                title={`${sym}${text}`}
-                                className={`${headlineSize(text)} font-black tracking-tighter font-mono tabular-nums leading-none min-w-0`}
-                              >
-                                {text}
-                              </span>
+                        {/* Any karat the presets don't cover — 20K, 16K, 12K, or a
+                            half-karat assay figure. */}
+                        {calcPurity === CUSTOM_KARAT && (
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={1}
+                              max={24}
+                              step={0.1}
+                              value={customKarat}
+                              onChange={(e) => setCustomKarat(e.target.value)}
+                              placeholder="20"
+                              aria-label="Custom karat"
+                              className="field num !w-28 text-center"
+                            />
+                            <div className="min-w-0">
+                              <p className="num text-base font-semibold text-fg">{activeKarat}K</p>
+                              <p className="text-xs text-fg-muted">{purityPct(activeKarat)}% pure</p>
                             </div>
-                          );
-                        })()}
-                        {/* Name the purity the figure was struck at — with a free
-                            karat field, the number alone is ambiguous. */}
-                        <p className="text-blue-100/40 text-[11px] font-black uppercase tracking-widest">
-                          {calcMetal === 'gold' && `${activeKarat}K · ${purityPct(activeKarat)}% pure · `}
-                          {calcQuantity} {calcUnit}
-                        </p>
+                          </div>
+                        )}
                       </div>
-
-                      <div className="grid grid-cols-2 gap-4 pt-8 border-t border-white/10 min-w-0">
-                        <div className="space-y-1 min-w-0">
-                          <p className="text-[11px] font-black text-blue-200/50 uppercase">Current Bid / Tola</p>
-                          <p className="font-bold text-sm sm:text-base font-mono tabular-nums break-all">
-                            {sym}
-                            {getMetalBasePrice(calcMetal, 'Tola').toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </p>
-                        </div>
-                        <div className="space-y-1 min-w-0">
-                          <p className="text-[11px] font-black text-blue-200/50 uppercase">Base Spread</p>
-                          <p className="font-bold text-sm sm:text-base">0.05% Fixed</p>
-                        </div>
-                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <label htmlFor="calc-unit" className="eyebrow block">Unit</label>
+                      <select id="calc-unit" value={calcUnit} onChange={(e) => setCalcUnit(e.target.value)} className="field">
+                        <option value="Tola">Tola</option>
+                        <option value="Gram">Gram</option>
+                        <option value="Ounce">Ounce (oz)</option>
+                        <option value="Kg">Kilogram (kg)</option>
+                      </select>
                     </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="calc-qty" className="eyebrow block">Quantity</label>
+                    <div className="relative">
+                      <input
+                        id="calc-qty"
+                        type="number"
+                        inputMode="decimal"
+                        value={calcQuantity}
+                        onChange={(e) => setCalcQuantity(parseFloat(e.target.value) || 0)}
+                        className="field num pr-20"
+                        placeholder="0.00"
+                      />
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-fg-muted pointer-events-none">{calcUnit}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="card-inset p-4 sm:p-6 flex flex-col justify-center text-center gap-4 min-w-0">
+                  <p className="eyebrow">Estimated value</p>
+                  {(() => {
+                    const text = calcTotal().toLocaleString(undefined, { maximumFractionDigits: 0 });
+                    return (
+                      <div className="flex flex-wrap items-baseline justify-center gap-x-1.5 min-w-0 w-full" title={`${sym}${text}`}>
+                        <span className="text-lg sm:text-xl text-fg-muted shrink-0">{sym}</span>
+                        <span className={`${headlineSize(text)} num font-bold text-fg leading-none min-w-0`}>{text}</span>
+                      </div>
+                    );
+                  })()}
+                  {/* Name the purity the figure was struck at — with a free
+                      karat field, the number alone is ambiguous. */}
+                  <p className="text-sm text-fg-muted">
+                    {calcMetal === 'gold' && `${activeKarat}K · ${purityPct(activeKarat)}% pure · `}
+                    <span className="num">{calcQuantity}</span> {calcUnit}
+                  </p>
+                  <div className="pt-4 border-t border-zinc-200 dark:border-white/10">
+                    <p className="eyebrow mb-1">Spot per tola (24K / pure)</p>
+                    <p className="num text-sm sm:text-base font-semibold text-fg break-all">
+                      {sym}{money(getMetalBasePrice(calcMetal, 'Tola'))}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -698,144 +660,136 @@ export default function MetalsPage() {
           </div>
         )}
 
-        <div className="card mt-8 overflow-hidden">
-          <div className="p-4 sm:p-8 border-b border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 flex items-center gap-2 uppercase italic tracking-tighter">
-                Spot Market Rates
-                <span className="text-[11px] font-black text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-3 py-1 rounded-full">{tableCurrency}</span>
-              </h2>
-              <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-1">Live spot benchmarks · scroll for more</p>
-            </div>
+        <section className="card overflow-hidden">
+          <div className="p-4 sm:p-6 pb-0 sm:pb-0">
+            <SectionHeader title="Spot prices" subtitle={`Live benchmarks in ${tableCurrency} · per troy ounce (oz), pound (lb) or tonne (t)`} />
           </div>
-          <div className="overflow-auto max-h-[360px] custom-scrollbar">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead className="bg-white dark:bg-zinc-900 sticky top-0 z-10">
-                <tr className="border-b border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400">
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase whitespace-nowrap hidden md:table-cell">Last Updated</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase whitespace-nowrap">Metal</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-right whitespace-nowrap hidden sm:table-cell">Price (Ounce)</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-right whitespace-nowrap">Price (Tola)</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-center">Daily</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-center hidden sm:table-cell">Weekly</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-center hidden lg:table-cell">Monthly</th>
-                  <th className="p-2 sm:p-4 font-normal text-xs uppercase text-center hidden lg:table-cell">Yearly</th>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Metal</th>
+                  <th className="num">Price</th>
+                  <th className="num hidden sm:table-cell">Per tola</th>
+                  <th className="num">1 day</th>
+                  <th className="num hidden sm:table-cell">7 days</th>
+                  <th className="num hidden lg:table-cell">30 days</th>
+                  <th className="num hidden lg:table-cell">1 year</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-                {detailedRates.map((item) => (
-                  <tr key={item.name} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                    <td className="p-2 sm:p-4 text-[11px] text-zinc-500 whitespace-nowrap hidden md:table-cell">{fetchedAt ? new Date(fetchedAt).toLocaleString() : "—"}</td>
-                    <td className="p-2 sm:p-4 font-bold text-zinc-900 dark:text-zinc-50 whitespace-nowrap">{item.name}</td>
-                    <td className="p-2 sm:p-4 text-right font-mono font-medium whitespace-nowrap hidden sm:table-cell">{item.priceOunce ? sym + item.priceOunce.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '-'}</td>
-                    <td className="p-2 sm:p-4 text-right font-mono font-medium whitespace-nowrap">{item.priceTola ? sym + item.priceTola.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '-'}</td>
-                    <td className="p-2 sm:p-4 text-center">
-                      <span className={`text-xs font-bold ${(item.changePercent || 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>{item.changePercent ? (item.changePercent > 0 ? '+' : '') + item.changePercent + '%' : '-'}</span>
+              <tbody>
+                {pricedRates.map((item) => (
+                  <tr key={item.name}>
+                    <td className="whitespace-nowrap">
+                      <p className="font-medium text-fg">{item.name}</p>
+                      <p className="text-xs text-fg-muted">{item.type === 'Industrial' ? 'Industrial' : 'Precious'}</p>
                     </td>
-                    <td className="p-2 sm:p-4 text-center hidden sm:table-cell">{item.weeklyPercent ? item.weeklyPercent + '%' : '-'}</td>
-                    <td className="p-2 sm:p-4 text-center hidden lg:table-cell">{item.monthPercent ? item.monthPercent + '%' : '-'}</td>
-                    <td className="p-2 sm:p-4 text-center hidden lg:table-cell">{item.yearPercent ? item.yearPercent + '%' : '-'}</td>
+                    {/* Phones get one price column: per tola where it applies
+                        (how gold and silver are bought in Pakistan), else the
+                        exchange unit. */}
+                    <td className="num whitespace-nowrap">
+                      {item.priceTola ? (
+                        <>
+                          <span className="sm:hidden"><span className="text-fg-muted">{sym}</span>{price(item.priceTola)}<span className="text-fg-muted text-xs"> /tola</span></span>
+                          <span className="hidden sm:inline"><span className="text-fg-muted">{sym}</span>{price(item.priceOunce)}<span className="text-fg-muted text-xs"> /{unitOf(item)}</span></span>
+                        </>
+                      ) : (
+                        <><span className="text-fg-muted">{sym}</span>{price(item.priceOunce)}<span className="text-fg-muted text-xs"> /{unitOf(item)}</span></>
+                      )}
+                    </td>
+                    <td className="num whitespace-nowrap hidden sm:table-cell">{item.priceTola ? <><span className="text-fg-muted">{sym}</span>{price(item.priceTola)}</> : <span className="text-flat">—</span>}</td>
+                    <td className="num">{pctCell(item.changePercent)}</td>
+                    <td className="num hidden sm:table-cell">{pctCell(item.weeklyPercent)}</td>
+                    <td className="num hidden lg:table-cell">{pctCell(item.monthPercent)}</td>
+                    <td className="num hidden lg:table-cell">{pctCell(item.yearPercent)}</td>
                   </tr>
                 ))}
+                {pricedRates.length === 0 && (
+                  <tr><td colSpan={7} className="py-10 text-center page-subtitle">No spot prices available right now.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        {/* showPurity Toggle moved to Table Header below for better UX */}
+        {/* Purity table modal */}
+        {showPurity && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="purity-title">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowPurity(false)}></div>
 
-        <div className="mt-8 sm:mt-12 space-y-6 sm:space-y-12">
-          {/* Purity Breakdown Modal */}
-          {showPurity && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-              <div
-                className="absolute inset-0 bg-black/60 backdrop-blur-xl animate-in fade-in duration-300"
-                onClick={() => setShowPurity(false)}
-              ></div>
-
-              <div className="relative bg-white dark:bg-app-dark rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 shadow-2xl border border-zinc-200 dark:border-white/5 w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
-                <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-transparent via-amber-500 to-transparent"></div>
-
-                <div className="flex justify-between items-center mb-5 sm:mb-6 shrink-0">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Gold Purity Breakdown</h2>
-                    <p className="text-[10px] sm:text-[11px] font-black text-zinc-400 uppercase tracking-widest mt-1">Institutional Valuation Reference Guide</p>
-                  </div>
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <select
-                      value={purityUnit}
-                      onChange={(e) => setPurityUnit(e.target.value)}
-                      className="bg-zinc-100 dark:bg-white/5 border-none rounded-xl px-4 py-2.5 text-xs font-black uppercase tracking-widest focus:ring-2 focus:ring-amber-500 transition-all cursor-pointer outline-none"
-                    >
-                      <option value="Tola">Per Tola</option>
-                      <option value="Gram">Per Gram</option>
-                      <option value="Ounce">Per Ounce</option>
-                      <option value="Kg">Per Kg</option>
-                    </select>
-                    <button
-                      onClick={() => setShowPurity(false)}
-                      className="w-10 h-10 flex items-center justify-center rounded-full bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors text-zinc-500 dark:text-zinc-400"
-                    >
-                      <X className="w-4 h-4" strokeWidth={2.5} />
-                    </button>
-                  </div>
+            <div className="card-float relative p-4 sm:p-6 w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="flex justify-between items-start gap-3 mb-4 shrink-0">
+                <div className="min-w-0">
+                  <h2 id="purity-title" className="section-title text-fg">Gold purity table</h2>
+                  <p className="page-subtitle mt-0.5">Price of each karat from the live 24K rate.</p>
                 </div>
-
-                <div className="overflow-y-auto pr-4 custom-scrollbar">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm border-separate border-spacing-y-2">
-                      <thead>
-                        <tr className="text-zinc-400">
-                          <th className="pb-4 px-4 font-black uppercase tracking-widest text-[11px] hidden sm:table-cell">Reference</th>
-                          <th className="pb-4 px-4 font-black uppercase tracking-widest text-[11px]">Grade</th>
-                          <th className="pb-4 px-4 font-black uppercase tracking-widest text-[11px] hidden sm:table-cell">Purity</th>
-                          <th className="pb-4 px-4 font-black uppercase tracking-widest text-[11px] text-right">{tableCurrency} Market Rate</th>
-                          <th className="pb-4 px-4 font-black uppercase tracking-widest text-[11px] text-right">Movement</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {caratPrices.map((item) => {
-                          let factor = 1;
-                          if (purityUnit === "Gram") factor = 1 / 11.6638;
-                          if (purityUnit === "Ounce") factor = 1 / 0.375;
-                          if (purityUnit === "Kg") factor = 1000 / 11.6638;
-                          const displayPrice = (conv(item.usd, item.pkr) ?? 0) * factor;
-                          // The gold feed quotes `change` in PKR.
-                          const displayChange = (convertFrom(item.change, 'PKR') ?? 0) * factor;
-                          return (
-                            <tr key={item.carat} className="bg-zinc-50 dark:bg-white/[0.02] hover:bg-zinc-100 dark:hover:bg-white/5 transition-all group">
-                              <td className="py-3 px-3 sm:px-4 first:rounded-l-2xl text-[11px] font-mono text-zinc-500 border-y border-l border-transparent dark:border-white/5 hidden sm:table-cell">{fetchedAt ? new Date(fetchedAt).toLocaleTimeString() : "—"}</td>
-                              <td className="py-3 px-3 sm:px-4 rounded-l-2xl sm:rounded-l-none font-black text-amber-600 italic text-base border-y border-l sm:border-l-0 border-transparent dark:border-white/5">
-                                {item.carat}
-                                <span className="sm:hidden block text-[11px] font-bold text-zinc-400 not-italic mt-0.5">{item.purity}% Pure</span>
-                              </td>
-                              <td className="py-3 px-3 sm:px-4 font-bold text-zinc-400 border-y border-transparent dark:border-white/5 hidden sm:table-cell">{item.purity}% Pure</td>
-                              <td className="py-3 px-3 sm:px-4 font-mono font-black text-zinc-900 dark:text-zinc-50 text-right text-base border-y border-transparent dark:border-white/5">
-                                {sym} {displayPrice.toLocaleString(undefined, { maximumFractionDigits: purityUnit === 'Tola' || purityUnit === 'Kg' ? 0 : 2 })}
-                              </td>
-                              <td className={`py-3 px-3 sm:px-4 last:rounded-r-2xl font-black text-right border-y border-r border-transparent dark:border-white/5 ${displayChange >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                {displayChange >= 0 ? '+' : ''}{displayChange.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="mt-10 p-6 bg-amber-500/5 rounded-[2rem] border border-amber-500/10">
-                    <p className="text-[11px] text-amber-500/70 font-black uppercase tracking-widest text-center">Calculations based on 24K Gold Reference of {sym}{conv(caratPrices[0]?.usd, caratPrices[0]?.pkr)?.toLocaleString(undefined, { maximumFractionDigits: 2 })} per Tola</p>
-                  </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={purityUnit}
+                    onChange={(e) => setPurityUnit(e.target.value)}
+                    aria-label="Price unit"
+                    className="field !w-auto !min-h-11 !text-sm"
+                  >
+                    <option value="Tola">Per tola</option>
+                    <option value="Gram">Per gram</option>
+                    <option value="Ounce">Per ounce</option>
+                    <option value="Kg">Per kg</option>
+                  </select>
+                  <button onClick={() => setShowPurity(false)} aria-label="Close purity table" className="btn btn-ghost w-11 h-11 p-0">
+                    <X className="w-5 h-5" strokeWidth={2} aria-hidden />
+                  </button>
                 </div>
               </div>
+
+              <div className="overflow-y-auto -mx-4 sm:-mx-6">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Karat</th>
+                      <th className="hidden sm:table-cell">Purity</th>
+                      <th className="num">Price ({tableCurrency})</th>
+                      <th className="num">Day change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {caratPrices.map((item) => {
+                      let factor = 1;
+                      if (purityUnit === "Gram") factor = 1 / 11.6638;
+                      if (purityUnit === "Ounce") factor = 1 / 0.375;
+                      if (purityUnit === "Kg") factor = 1000 / 11.6638;
+                      const displayPrice = (conv(item.usd, item.pkr) ?? 0) * factor;
+                      // The gold feed quotes `change` in PKR.
+                      const displayChange = (convertFrom(item.change, 'PKR') ?? 0) * factor;
+                      const digits = purityUnit === 'Tola' || purityUnit === 'Kg' ? 0 : 2;
+                      return (
+                        <tr key={item.carat}>
+                          <td className="font-semibold text-fg">
+                            {item.carat}
+                            <span className="sm:hidden block text-xs font-normal text-fg-muted mt-0.5">{item.purity}% pure</span>
+                          </td>
+                          <td className="hidden sm:table-cell text-fg-muted">{item.purity}% pure</td>
+                          <td className="num font-semibold text-fg whitespace-nowrap">
+                            <span className="text-fg-muted font-normal">{sym}</span>{money(displayPrice, digits)}
+                          </td>
+                          <td className="num">
+                            <ChangeBadge value={displayChange} decimals={digits} showArrow={false} format={(a) => money(a, digits)} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="card-inset mt-4 p-3 shrink-0">
+                <p className="text-xs text-fg-muted text-center">
+                  Based on 24K gold at <span className="num text-fg-2">{sym}{conv(caratPrices[0]?.usd, caratPrices[0]?.pkr)?.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> per tola
+                </p>
+              </div>
             </div>
-          )}
-
-          {/* Velocity Terminal graph moved to its own route: Gold & Silver → Graph Analysis (/metals/analysis) */}
-        </div>
-
-        {/* Bottom charts removed in favor of integrated velocity terminal above */}
-      </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

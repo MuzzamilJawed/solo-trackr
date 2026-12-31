@@ -1,43 +1,103 @@
 "use client";
 
 import HoldingAlertThresholds from "../components/HoldingAlertThresholds";
-import { Check, Settings } from "lucide-react";
+import {
+  Check, Settings, SlidersHorizontal, Coins, Bell, LayoutGrid, ShieldCheck,
+  Sun, Moon, Monitor, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel, Star, Briefcase, Wallet, RotateCcw, Volume2,
+  type LucideIcon,
+} from "lucide-react";
+import PageHeader from "../components/PageHeader";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useTheme } from "next-themes";
 import { useSettings } from "../context/SettingsContext";
 import { useToast } from "../context/ToastContext";
+import { useConfirm } from "../context/ConfirmContext";
 import { MODULES, DEFAULT_MODULES, isModuleEnabled } from "../lib/modules";
 import { CURRENCIES, DEFAULT_CURRENCIES, DEFAULT_CURRENCY, normalizeCurrencies } from "../lib/currency";
+
+type TabId = "general" | "currency" | "alerts" | "modules" | "data";
+const TABS: { id: TabId; label: string; desc: string; icon: LucideIcon }[] = [
+  { id: "general", label: "General", desc: "Theme and refresh", icon: SlidersHorizontal },
+  { id: "currency", label: "Currency", desc: "Display currencies", icon: Coins },
+  { id: "alerts", label: "Alerts", desc: "Notifications and thresholds", icon: Bell },
+  { id: "modules", label: "Modules", desc: "Markets and tools you use", icon: LayoutGrid },
+  { id: "data", label: "Data & reset", desc: "Privacy and defaults", icon: ShieldCheck },
+];
+const isTab = (v: string): v is TabId => TABS.some(t => t.id === v);
+
+const MODULE_ICONS: Record<string, LucideIcon> = {
+  stocks: TrendingUp, nasdaq: Globe, forex: ArrowRightLeft, crypto: Bitcoin, metals: Gem,
+  oil: Fuel, watchlist: Star, portfolio: Briefcase, expenses: Wallet,
+};
+
+/** Accessible on/off switch used by every toggle row. */
+function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 before:absolute before:-inset-2.5 before:content-[''] ${on ? "bg-accent" : "bg-zinc-300 dark:bg-zinc-700"}`}
+    >
+      <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${on ? "translate-x-5" : ""}`} />
+    </button>
+  );
+}
+
+/** One setting: label + help text on the left, control on the right. */
+function Row({ label, help, htmlFor, icon: Icon, children }: { label: string; help?: string; htmlFor?: string; icon?: LucideIcon; children: React.ReactNode }) {
+  const Label = htmlFor ? "label" : "p";
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 py-4 first:pt-0 last:pb-0 border-b last:border-b-0 border-zinc-100 dark:border-white/5">
+      <div className="flex items-start gap-3 min-w-0">
+        {Icon && <Icon className="w-[18px] h-[18px] mt-0.5 text-fg-muted shrink-0" aria-hidden />}
+        <div className="min-w-0">
+          <Label {...(htmlFor ? { htmlFor } : {})} className="block text-sm font-semibold text-fg">{label}</Label>
+          {help && <p className="page-subtitle mt-0.5 max-w-prose">{help}</p>}
+        </div>
+      </div>
+      {/* Phones: the control sits under the text column, not under the icon. */}
+      <div className={`sm:shrink-0 ${Icon ? "pl-[30px] sm:pl-0" : ""}`}>{children}</div>
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { settings, updateSettings } = useSettings();
-  const { success, info } = useToast();
+  const { info } = useToast();
+  const confirm = useConfirm();
   const [mounted, setMounted] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [tab, setTabState] = useState<TabId>("general");
 
+  // The open tab lives in the URL hash (#alerts) so it survives reloads and
+  // can be linked to; Back returns to the previous tab.
   useEffect(() => {
     setMounted(true);
+    const read = () => {
+      const h = window.location.hash.slice(1);
+      setTabState(isTab(h) ? h : "general");
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const setTab = useCallback((id: TabId) => {
+    setTabState(id);
+    if (window.location.hash.slice(1) !== id) window.history.pushState(null, "", `#${id}`);
   }, []);
 
-  const handleChange = (key: string, value: string | boolean) => {
-    if (key === 'theme') {
-      setTheme(value as string);
-    } else if (key === 'refreshInterval') {
-      updateSettings({ [key]: parseInt(value as string) });
-    } else {
-      updateSettings({ [key]: value });
-    }
-  };
-
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-    success("Settings saved");
-  };
-
-  const handleReset = () => {
+  const handleReset = async () => {
+    const ok = await confirm({
+      title: "Reset all settings?",
+      message: "Currencies, theme, refresh rate, alerts and modules go back to their defaults. Your portfolio and watchlists are not affected.",
+      confirmLabel: "Reset",
+      destructive: true,
+    });
+    if (!ok) return;
     updateSettings({
       currency: DEFAULT_CURRENCY,
       currencies: [...DEFAULT_CURRENCIES],
@@ -47,9 +107,7 @@ export default function SettingsPage() {
       priceAlerts: true,
       modules: { ...DEFAULT_MODULES },
     });
-    setTheme('system');
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setTheme("system");
     info("Settings restored to defaults");
   };
 
@@ -62,11 +120,7 @@ export default function SettingsPage() {
       info("Keep at least one display currency");
       return;
     }
-    const next = normalizeCurrencies(
-      on ? enabledCurrencies.filter(c => c !== code) : [...enabledCurrencies, code],
-      "",
-    );
-    // The default must stay part of the selection.
+    const next = normalizeCurrencies(on ? enabledCurrencies.filter(c => c !== code) : [...enabledCurrencies, code], "");
     updateSettings({ currencies: next, currency: next.includes(settings.currency) ? settings.currency : next[0] });
   };
 
@@ -75,224 +129,217 @@ export default function SettingsPage() {
     updateSettings({ modules: { ...current, [key]: !isModuleEnabled(current, key) } });
   };
   const enabledCount = MODULES.filter(m => isModuleEnabled(settings.modules, m.key)).length;
-
-  const selectClass = "w-full sm:w-auto px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 border border-zinc-200 dark:border-zinc-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all";
+  const current = TABS.find(t => t.id === tab)!;
+  const themeValue = mounted ? (theme ?? "system") : "system";
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white selection:bg-blue-500/30">
-      {/* Dynamic Background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/5 dark:bg-blue-600/10 blur-[120px] rounded-full"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-indigo-600/5 dark:bg-indigo-600/10 blur-[120px] rounded-full"></div>
-      </div>
-
-      {/* Header */}
-      <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-        <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6">
-          <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase text-zinc-900 dark:text-white leading-none flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <Settings className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400 shrink-0" strokeWidth={2} /> Configuration <span className="text-blue-500 text-xl sm:text-2xl">Hub</span>
-          </h1>
-          <p className="text-zinc-500 text-[11px] sm:text-xs font-black uppercase tracking-[0.2em] mt-1">
-            Dashboard Preferences & Controls
-          </p>
+    <div className="min-h-screen text-fg">
+      <PageHeader title="Settings" icon={<Settings />} subtitle="Changes save automatically" childrenClassName="lg:hidden">
+        {/* Phone / tablet: icon tabs in the sticky header. */}
+        <div className="segmented w-full overflow-x-auto no-scrollbar" role="tablist" aria-label="Settings sections">
+          {TABS.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`tab-${t.id}-m`}
+              aria-selected={tab === t.id}
+              aria-controls="settings-panel"
+              aria-label={t.label}
+              title={t.label}
+              onClick={() => setTab(t.id)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5"
+            >
+              <t.icon className="w-4 h-4 shrink-0" aria-hidden />
+              {/* Phones: label on the selected tab only, icons for the rest. */}
+              <span className={tab === t.id ? "inline" : "hidden sm:inline"}>{t.label.replace(" & reset", "")}</span>
+            </button>
+          ))}
         </div>
-      </header>
+      </PageHeader>
 
-      {/* Content */}
-      <main className="page-shell mx-auto p-4 sm:p-8 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+      <main className="page-shell mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 xl:max-w-5xl">
+          {/* Desktop: vertical tab list. */}
+          <nav className="hidden lg:block" aria-label="Settings sections">
+            <div className="card p-2 sticky top-28" role="tablist" aria-orientation="vertical">
+              {TABS.map(t => {
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    id={`tab-${t.id}`}
+                    aria-selected={active}
+                    aria-controls="settings-panel"
+                    onClick={() => setTab(t.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors ${active ? "bg-accent/10 dark:bg-accent/15 text-accent" : "text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-fg"}`}
+                  >
+                    <t.icon className="w-[18px] h-[18px] shrink-0" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{t.label}</span>
+                      <span className={`block text-xs truncate ${active ? "text-accent/80" : "text-fg-muted"}`}>{t.desc}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
 
-          {/* Display Settings */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="card backdrop-blur-sm overflow-hidden">
-              <div className="px-6 sm:px-8 py-5 border-b border-zinc-100 dark:border-white/5">
-                <h2 className="text-base sm:text-lg font-black uppercase tracking-tighter italic text-zinc-900 dark:text-white">Display Settings</h2>
-                <p className="text-zinc-500 text-xs font-bold mt-0.5">Visual preferences for the dashboard</p>
+          <section id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="card p-4 sm:p-6 min-w-0">
+            <div className="flex items-center gap-3 pb-4 mb-4 sm:pb-5 sm:mb-5 border-b border-zinc-100 dark:border-white/5">
+              <span className="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0" aria-hidden>
+                <current.icon className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="section-title text-fg">{current.label}</h2>
+                <p className="page-subtitle">{current.desc}</p>
               </div>
-              <div className="p-5 sm:p-8 space-y-6">
-                <div>
-                  <p id="set-currencies" className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">Display Currencies</p>
-                  <p className="text-xs text-zinc-500 mt-0.5 mb-4">
-                    Pick every currency you want available. Select more than one and screens get a currency toggle; with just one, that currency always displays.
-                  </p>
-                  <div role="group" aria-labelledby="set-currencies" className="flex flex-wrap gap-2">
+            </div>
+
+            {tab === "general" && (
+              <div>
+                <Row label="Theme" help="Light, dark, or follow your device" icon={Sun}>
+                  <div className="segmented w-full sm:w-auto" role="radiogroup" aria-label="Theme">
+                    {([["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "System", Monitor]] as const).map(([v, l, Icon]) => (
+                      <button key={v} type="button" role="radio" aria-checked={themeValue === v} aria-pressed={themeValue === v} onClick={() => setTheme(v)} title={l} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5">
+                        <Icon className="w-4 h-4" aria-hidden /> {l}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+                <Row label="Auto-refresh" help="How often live prices update. 30 seconds or more keeps long sessions light." htmlFor="set-refresh" icon={RotateCcw}>
+                  <select id="set-refresh" value={settings.refreshInterval} onChange={(e) => updateSettings({ refreshInterval: parseInt(e.target.value) })} className="field sm:!w-auto sm:min-w-[12rem]">
+                    <option value="1">Every second</option>
+                    <option value="5">Every 5 seconds</option>
+                    <option value="10">Every 10 seconds</option>
+                    <option value="30">Every 30 seconds</option>
+                    <option value="60">Every minute</option>
+                    <option value="120">Every 2 minutes</option>
+                    <option value="300">Every 5 minutes</option>
+                  </select>
+                </Row>
+              </div>
+            )}
+
+            {tab === "currency" && (
+              <div>
+                <div className="pb-4 border-b border-zinc-100 dark:border-white/5">
+                  <p id="set-currencies" className="text-sm font-semibold text-fg">Display currencies</p>
+                  <p className="page-subtitle mt-0.5 mb-3">With more than one, screens get a currency switch. With one, that currency always shows.</p>
+                  {/* A grid of check chips: a wrapping segmented bar read as one
+                      ragged control and hid which currencies were on. */}
+                  <div role="group" aria-labelledby="set-currencies" className="grid grid-cols-2 min-[420px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
                     {CURRENCIES.map(({ code, name, symbol }) => {
                       const on = enabledCurrencies.includes(code);
                       return (
                         <button
                           key={code}
+                          type="button"
                           onClick={() => toggleCurrency(code)}
                           aria-pressed={on}
                           title={name}
-                          className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest border transition-all ${on
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-600/20'
-                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-200'}`}
+                          className={`flex items-center gap-2.5 min-h-12 px-3 py-2 rounded-xl border text-left transition-colors ${on
+                            ? "border-accent/40 bg-accent/[0.06] dark:bg-accent/10"
+                            : "border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20"}`}
                         >
-                          {code} <span className="opacity-60 font-bold normal-case">{symbol.trim()}</span>
+                          <span className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${on ? "bg-accent border-accent text-white" : "border-zinc-300 dark:border-white/20"}`} aria-hidden>
+                            {on && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="flex items-baseline gap-1.5 text-sm font-semibold text-fg">
+                              {code}
+                              {symbol.trim() !== code && <span className="num text-xs font-medium text-fg-muted">{symbol.trim()}</span>}
+                            </span>
+                            <span className="block text-xs text-fg-muted truncate">{name}</span>
+                          </span>
                         </button>
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-zinc-400 font-bold mt-3 leading-relaxed">
-                    PSX stocks always display in PKR and NASDAQ stocks always in USD — those markets are never converted.
-                    Forex, oil, metals, crypto, portfolio, watchlist and the dashboard follow your selection.
-                  </p>
                 </div>
-
-                <div className="border-t border-zinc-100 dark:border-white/5 pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <label htmlFor="set-default-currency" className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">Default Currency</label>
-                    <p className="text-xs text-zinc-500 mt-0.5">Screens open in this currency</p>
-                  </div>
-                  <select id="set-default-currency" value={settings.currency} onChange={(e) => handleChange("currency", e.target.value)} className={selectClass}>
+                <Row label="Default currency" help="Screens open in this currency" htmlFor="set-default-currency" icon={Coins}>
+                  <select id="set-default-currency" value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value })} className="field sm:!w-auto sm:min-w-[12rem]">
                     {enabledCurrencies.map(code => (
-                      <option key={code} value={code}>
-                        {code} — {CURRENCIES.find(c => c.code === code)?.name ?? code}
-                      </option>
+                      <option key={code} value={code}>{code} — {CURRENCIES.find(c => c.code === code)?.name ?? code}</option>
                     ))}
                   </select>
-                </div>
-
-                <div className="border-t border-zinc-100 dark:border-white/5 pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <label htmlFor="set-theme" className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">Color Theme</label>
-                    <p className="text-xs text-zinc-500 mt-0.5">Light, dark or follow system</p>
-                  </div>
-                  <select id="set-theme" value={mounted ? (theme ?? 'system') : 'system'} onChange={(e) => handleChange("theme", e.target.value)} className={selectClass}>
-                    <option value="light">Light Mode</option>
-                    <option value="dark">Dark Mode</option>
-                    <option value="system">System Default</option>
-                  </select>
-                </div>
-
-                <div className="border-t border-zinc-100 dark:border-white/5 pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <label htmlFor="set-refresh" className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">Auto-Refresh Interval</label>
-                    <p className="text-xs text-zinc-500 mt-0.5">How often live data updates</p>
-                  </div>
-                  <select id="set-refresh" value={settings.refreshInterval} onChange={(e) => handleChange("refreshInterval", e.target.value)} className={selectClass}>
-                    <option value="1">Every 1 second</option>
-                    <option value="5">Every 5 seconds</option>
-                    <option value="10">Every 10 seconds</option>
-                    <option value="30">Every 30 seconds</option>
-                    <option value="60">Every 1 minute</option>
-                    <option value="120">Every 2 minutes</option>
-                    <option value="300">Every 5 minutes</option>
-                  </select>
-                </div>
+                </Row>
+                <p className="page-subtitle mt-4">PSX stocks always show in PKR and NASDAQ stocks in USD. Everything else follows your selection.</p>
               </div>
-            </div>
+            )}
 
-            {/* Notifications */}
-            <div className="card backdrop-blur-sm overflow-hidden">
-              <div className="px-6 sm:px-8 py-5 border-b border-zinc-100 dark:border-white/5">
-                <h2 className="text-base sm:text-lg font-black uppercase tracking-tighter italic text-zinc-900 dark:text-white">Alert Settings</h2>
-                <p className="text-zinc-500 text-xs font-bold mt-0.5">Notifications and market alerts</p>
-              </div>
-              <div className="p-5 sm:p-8 space-y-5">
-                {[
-                  { key: 'notifications', label: 'Enable Notifications', desc: 'In-app alerts while SoloTrackr is open' },
-                  { key: 'soundAlerts', label: 'Sound Alerts', desc: 'Audio cues on price events' },
-                  { key: 'priceAlerts', label: 'Price Alerts', desc: 'Notify on threshold breaches' },
-                ].map(({ key, label, desc }) => (
-                  <div key={key} className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight">{label}</p>
-                      <p className="text-xs text-zinc-500 mt-0.5">{desc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!!(settings as any)[key]}
-                      aria-label={label}
-                      onClick={() => handleChange(key, !(settings as any)[key])}
-                      className={`relative w-12 h-6 rounded-full transition-all duration-300 shrink-0 before:absolute before:-inset-2.5 before:content-[''] ${(settings as any)[key] ? 'bg-blue-600' : 'bg-zinc-200 dark:bg-zinc-700'}`}
-                    >
-                      <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-300 ${(settings as any)[key] ? 'translate-x-6' : ''}`}></span>
-                    </button>
-                  </div>
-                ))}
-                <HoldingAlertThresholds />
-              </div>
-            </div>
-
-            {/* Modules */}
-            <div className="card backdrop-blur-sm overflow-hidden">
-              <div className="px-6 sm:px-8 py-5 border-b border-zinc-100 dark:border-white/5 flex items-center justify-between gap-3">
+            {tab === "alerts" && (
+              <div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tighter italic text-zinc-900 dark:text-white">Modules</h2>
-                  <p className="text-zinc-500 text-xs font-bold mt-0.5">Show or hide sections across the sidebar &amp; dashboard</p>
-                </div>
-                <span className="text-[11px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 bg-blue-600/10 px-2.5 py-1 rounded-full shrink-0">{enabledCount}/{MODULES.length} on</span>
-              </div>
-              <div className="p-5 sm:p-8 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-                {MODULES.map(({ key, label, desc }) => {
-                  const on = isModuleEnabled(settings.modules, key);
+                {([
+                  { key: "notifications", label: "Notifications", desc: "In-app alerts while SoloTrackr is open", icon: Bell },
+                  { key: "soundAlerts", label: "Sound", desc: "Play a sound on price events", icon: Volume2 },
+                  { key: "priceAlerts", label: "Price alerts", desc: "Notify when a threshold is crossed", icon: TrendingUp },
+                ] as const).map(({ key, label, desc, icon }) => {
+                  const on = !!(settings as any)[key];
                   return (
-                    <div key={key} className="flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 uppercase tracking-tight truncate">{label}</p>
-                        <p className="text-xs text-zinc-500 mt-0.5 truncate">{desc}</p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={on}
-                        onClick={() => toggleModule(key)}
-                        aria-label={label}
-                        className={`relative w-12 h-6 rounded-full transition-all duration-300 shrink-0 before:absolute before:-inset-2.5 before:content-[''] ${on ? 'bg-blue-600' : 'bg-zinc-200 dark:bg-zinc-700'}`}
-                      >
-                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-300 ${on ? 'translate-x-6' : ''}`}></span>
-                      </button>
-                    </div>
+                    <Row key={key} label={label} help={desc} icon={icon}>
+                      <Switch on={on} label={label} onToggle={() => updateSettings({ [key]: !on })} />
+                    </Row>
                   );
                 })}
+                </div>
+                <div className="pt-5 mt-4 border-t border-zinc-100 dark:border-white/5">
+                  <HoldingAlertThresholds />
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Actions */}
-            <div className="flex gap-3">
-              <button
-                onClick={handleSave}
-                className={`flex-1 py-3 px-6 rounded-2xl font-black uppercase text-xs tracking-widest transition-all shadow-lg ${saved ? 'bg-green-500 text-white shadow-green-500/20' : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20 hover:scale-[1.02] active:scale-95'}`}
-              >
-                {saved ? <><Check className="inline-block w-4 h-4 mr-1" strokeWidth={3} /> Saved</> : 'Save Settings'}
-              </button>
-              <button
-                onClick={handleReset}
-                className="flex-1 py-3 px-6 rounded-2xl font-black uppercase text-xs tracking-widest bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-all"
-              >
-                Reset to Default
-              </button>
-            </div>
-          </div>
+            {tab === "modules" && (
+              <div>
+                <p className="page-subtitle mb-4"><span className="num font-semibold text-fg">{enabledCount}</span> of {MODULES.length} on · hidden modules leave the menu and the dashboard</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {MODULES.map(({ key, label, desc }) => {
+                    const on = isModuleEnabled(settings.modules, key);
+                    const Icon = MODULE_ICONS[key] ?? LayoutGrid;
+                    return (
+                      <div key={key} className={`card-inset flex items-center gap-3 px-3.5 py-3 transition-opacity ${on ? "" : "opacity-60"}`}>
+                        <Icon className={`w-5 h-5 shrink-0 ${on ? "text-accent" : "text-fg-subtle"}`} aria-hidden />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-fg truncate">{label}</p>
+                          <p className="text-xs text-fg-muted line-clamp-2">{desc}</p>
+                        </div>
+                        <Switch on={on} label={label} onToggle={() => toggleModule(key)} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-          {/* Sidebar Info */}
-          <div className="space-y-6">
-            <div className="card backdrop-blur-sm p-6 sm:p-8">
-              <h3 className="text-sm font-black uppercase tracking-tighter italic text-zinc-900 dark:text-white mb-4">Data & Privacy</h3>
-              <ul className="space-y-3">
-                {[
-                  'Data stored locally in your browser',
-                  'No personal info sent to servers',
-                  'Market data from public APIs',
-                  'Settings auto-saved on change',
-                ].map((item, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1 shrink-0"></span>
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-[2rem] p-6 sm:p-8 text-white">
-              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-blue-200 mb-2">Pro Tip</p>
-              <p className="text-sm font-bold leading-relaxed text-blue-50">
-                Set refresh interval to 30s or higher to reduce API calls and improve performance during long sessions.
-              </p>
-            </div>
-          </div>
+            {tab === "data" && (
+              <div>
+                <ul className="space-y-3 pb-5 border-b border-zinc-100 dark:border-white/5">
+                  {[
+                    "Settings are saved to your account and cached on this device.",
+                    "Your profile, watchlists and portfolio are stored with your SoloTrackr account.",
+                    "Market data comes from public sources and may be delayed.",
+                  ].map((item, i) => (
+                    <li key={i} className="flex items-start gap-2.5 text-sm text-fg-2">
+                      <ShieldCheck className="w-4 h-4 mt-0.5 text-fg-muted shrink-0" aria-hidden />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-fg">Reset to defaults</p>
+                    <p className="page-subtitle mt-0.5">Currencies, theme, refresh, alerts and modules. Portfolio and watchlists stay.</p>
+                  </div>
+                  <button type="button" onClick={handleReset} className="btn btn-secondary shrink-0">
+                    <RotateCcw className="w-4 h-4" aria-hidden /> Reset
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
       </main>
     </div>

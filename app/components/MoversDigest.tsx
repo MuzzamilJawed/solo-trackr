@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { TrendingUp, TrendingDown, Flame, Star, X, ArrowUpRight, Activity, type LucideIcon } from "lucide-react";
+import ChangeBadge from "./ChangeBadge";
 
 interface Stock {
     symbol: string;
@@ -21,6 +22,10 @@ interface MoversDigestProps {
     watchlists?: { symbols?: string[] }[];
     loading?: boolean;
     onSelect: (symbol: string) => void;
+    /** "grid" = one card per list (default); "tabs" = one compact list with a switcher, for a card that already has a frame. */
+    variant?: "grid" | "tabs";
+    /** Tabs variant: element shown at the right end of the tab row (e.g. a "View all" link). */
+    action?: React.ReactNode;
 }
 
 const parseVol = (v: string | number | undefined): number => {
@@ -37,42 +42,39 @@ const fmtVol = (n: number): string => {
 };
 
 function MoverRow({ stock, rank, meta, onPreview }: { stock: Stock; rank: number; meta?: string; onPreview: (stock: Stock) => void }) {
-    const isPos = (stock.changePercent || 0) >= 0;
     return (
         <button
+            type="button"
             onClick={() => onPreview(stock)}
             aria-label={`Preview ${stock.symbol}`}
-            className="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 active:scale-[0.99] transition-all group text-left"
+            className="w-full min-h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 active:scale-[0.99] transition-all group text-left"
         >
-            <span className="w-5 shrink-0 text-[11px] font-black text-zinc-300 dark:text-zinc-600 tabular-nums">{rank}</span>
+            <span className="num w-4 shrink-0 text-xs font-semibold text-fg-subtle" aria-hidden>{rank}</span>
             <div className="min-w-0 flex-1">
-                <p className="text-[11px] sm:text-xs font-black text-zinc-900 dark:text-white tracking-tight group-hover:text-blue-600 transition-colors truncate">{stock.symbol}</p>
-                <p className="text-[10px] sm:text-[10px] font-bold text-zinc-400 uppercase tracking-wide truncate">{meta || stock.name}</p>
+                <p className="text-sm font-semibold text-fg group-hover:text-accent transition-colors truncate">{stock.symbol}</p>
+                <p className="text-xs text-fg-muted truncate">{meta || stock.name}</p>
             </div>
             <div className="text-right shrink-0">
-                <p className="text-[11px] sm:text-xs font-mono font-black text-zinc-900 dark:text-zinc-100 tabular-nums leading-tight">
+                <p className="num text-xs sm:text-sm font-semibold text-fg leading-tight">
                     {stock.currentPrice?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
-                <p className={`text-[10px] sm:text-[11px] font-black tabular-nums leading-tight ${isPos ? "text-green-500" : "text-red-500"}`}>
-                    {isPos ? "▲" : "▼"}{Math.abs(stock.changePercent || 0).toFixed(2)}%
-                </p>
+                <ChangeBadge value={stock.changePercent || 0} className="text-xs leading-tight" />
             </div>
         </button>
     );
 }
 
-function DigestColumn({ title, icon: Icon, tone, accent, children, empty, className = "" }: { title: string; icon: LucideIcon; tone: string; accent: string; children: React.ReactNode; empty?: boolean; className?: string }) {
+function DigestColumn({ title, icon: Icon, tone, children, empty, className = "" }: { title: string; icon: LucideIcon; tone: string; children: React.ReactNode; empty?: boolean; className?: string }) {
     return (
-        <div className={`card backdrop-blur-sm overflow-hidden flex flex-col ${className}`}>
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-100 dark:border-white/5">
-                <Icon className={`w-4 h-4 shrink-0 ${tone}`} strokeWidth={2.25} />
-                <h3 className="text-[11px] sm:text-[11px] font-black uppercase tracking-widest text-zinc-900 dark:text-white">{title}</h3>
-                <span className={`ml-auto w-1.5 h-1.5 rounded-full ${accent}`}></span>
+        <div className={`card overflow-hidden flex flex-col ${className}`}>
+            <div className="flex items-center gap-2 px-3 sm:px-4 py-3 border-b border-zinc-100 dark:border-white/5">
+                <Icon className={`w-4 h-4 shrink-0 ${tone}`} strokeWidth={2.25} aria-hidden />
+                <h3 className="text-sm font-semibold text-fg truncate">{title}</h3>
             </div>
-            <div className="p-1.5 flex-1">
+            <div className="p-1 sm:p-1.5 flex-1">
                 {empty ? (
                     <div className="py-10 text-center">
-                        <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">No data</p>
+                        <p className="page-subtitle">No data</p>
                     </div>
                 ) : children}
             </div>
@@ -80,8 +82,10 @@ function DigestColumn({ title, icon: Icon, tone, accent, children, empty, classN
     );
 }
 
-export default function MoversDigest({ stocks, watchlists = [], loading = false, onSelect }: MoversDigestProps) {
+export default function MoversDigest({ stocks, watchlists = [], loading = false, onSelect, variant = "grid", action }: MoversDigestProps) {
     const [selectedStock, setSelectedStock] = useState<Stock | null>(null);
+    const [tab, setTab] = useState<"movers" | "active" | "watch">("movers");
+    const take = variant === "tabs" ? 12 : 3;
 
     useEffect(() => {
         if (!selectedStock) return;
@@ -95,19 +99,19 @@ export default function MoversDigest({ stocks, watchlists = [], loading = false,
     const { gainers, losers, active, watchMovers } = useMemo(() => {
         const valid = (stocks || []).filter(s => s && s.symbol && typeof s.changePercent === "number");
 
-        const gainers = [...valid].sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0)).slice(0, 3);
-        const losers = [...valid].sort((a, b) => (a.changePercent || 0) - (b.changePercent || 0)).slice(0, 3);
-        const active = [...valid].sort((a, b) => parseVol(b.volume) - parseVol(a.volume)).slice(0, 3);
+        const gainers = [...valid].sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0)).slice(0, take);
+        const losers = [...valid].sort((a, b) => (a.changePercent || 0) - (b.changePercent || 0)).slice(0, take);
+        const active = [...valid].sort((a, b) => parseVol(b.volume) - parseVol(a.volume)).slice(0, take);
 
         const watchSymbols = new Set<string>();
         (watchlists || []).forEach(wl => (wl?.symbols || []).forEach((s: string) => watchSymbols.add(s.toUpperCase())));
         const watchMovers = valid
             .filter(s => watchSymbols.has(s.symbol.toUpperCase()))
             .sort((a, b) => Math.abs(b.changePercent || 0) - Math.abs(a.changePercent || 0))
-            .slice(0, 3);
+            .slice(0, take);
 
         return { gainers, losers, active, watchMovers };
-    }, [stocks, watchlists]);
+    }, [stocks, watchlists, take]);
 
     const hasWatch = watchMovers.length > 0;
 
@@ -120,6 +124,138 @@ export default function MoversDigest({ stocks, watchlists = [], loading = false,
         setSelectedStock(null);
         onSelect(selectedStock.symbol);
     };
+
+    const preview = selectedStock && (
+            <div
+                className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mover-preview-title"
+            >
+                <button
+                    type="button"
+                    aria-label="Close stock preview"
+                    onClick={() => setSelectedStock(null)}
+                    className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm"
+                />
+                <div
+                    className="card-float relative w-full sm:max-w-md !rounded-b-none sm:!rounded-b-2xl p-5 sm:p-6 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] sm:pb-6"
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <Activity className="w-4 h-4 text-accent shrink-0" strokeWidth={2.5} aria-hidden />
+                                <h3 id="mover-preview-title" className="section-title text-fg truncate">{selectedStock.symbol}</h3>
+                            </div>
+                            <p className="page-subtitle truncate mt-0.5">{selectedStock.name}</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedStock(null)}
+                            aria-label="Close stock preview"
+                            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-fg-muted hover:text-fg hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                        >
+                            <X className="w-5 h-5" strokeWidth={2.5} />
+                        </button>
+                    </div>
+
+                    <div className="mt-6 flex items-end justify-between gap-4">
+                        <div>
+                            <p className="num kpi-value text-fg"><span className="text-base font-normal text-fg-muted">Rs </span>{selectedStock.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                            <p className="mt-1 text-sm flex items-center gap-1.5">
+                                <ChangeBadge value={selectedStock.changePercent} /> <span className="text-fg-muted">today</span>
+                            </p>
+                        </div>
+                        <div className="text-right">
+                            <p className="eyebrow">Volume</p>
+                            <p className="num mt-1 text-sm font-semibold text-fg">{fmtVol(parseVol(selectedStock.volume))}</p>
+                        </div>
+                    </div>
+
+                    <div className="mt-6 grid grid-cols-3 gap-2">
+                        {[
+                            ["Open", selectedStock.open],
+                            ["Low", selectedStock.low],
+                            ["High", selectedStock.high],
+                        ].map(([label, value]) => (
+                            <div key={label as string} className="card-inset p-3">
+                                <p className="eyebrow">{label as string}</p>
+                                <p className="num mt-1 text-sm font-semibold text-fg">{typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "N/A"}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    {previewRange != null && (
+                        <div className="mt-5">
+                            <div className="flex justify-between eyebrow">
+                                <span>Day low</span><span>Day high</span>
+                            </div>
+                            <div className="relative mt-2 h-1.5 rounded-full bg-gradient-to-r from-down/50 via-zinc-300 dark:via-zinc-700 to-up/50">
+                                <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white dark:border-zinc-900 bg-accent" style={{ left: `${previewRange}%` }} />
+                            </div>
+                        </div>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={openDetail}
+                        className="btn btn-primary btn-lg mt-6 w-full"
+                    >
+                        Open full chart <ArrowUpRight className="w-4 h-4" strokeWidth={2.5} aria-hidden />
+                    </button>
+                </div>
+            </div>
+        );
+
+    if (variant === "tabs") {
+        const tabs = [
+            { id: "movers" as const, label: "Gainers & losers" },
+            { id: "active" as const, label: "Most active" },
+            ...(hasWatch ? [{ id: "watch" as const, label: "Watchlist" }] : []),
+        ];
+        const cur = tabs.find(t => t.id === tab) ?? tabs[0];
+        const skeleton = (n: number) => Array.from({ length: n }).map((_, i) => <div key={i} className="h-11 my-0.5 rounded-xl bg-zinc-100 dark:bg-white/5 animate-pulse" />);
+        const column = (title: string, Icon: LucideIcon, tone: string, items: Stock[], start = 0, meta = false) => (
+            <div className="min-w-0">
+                <p className={`flex items-center gap-1.5 px-2.5 pb-1 text-xs font-semibold ${tone}`}>
+                    <Icon className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden /> {title}
+                </p>
+                {loading ? skeleton(6) : items.length === 0
+                    ? <p className="page-subtitle px-2.5 py-6">{start ? "—" : "No data yet"}</p>
+                    : items.slice(0, 6).map((s, i) => <MoverRow key={s.symbol} stock={s} rank={start + i + 1} meta={meta ? `Vol ${fmtVol(parseVol(s.volume))}` : undefined} onPreview={setSelectedStock} />)}
+            </div>
+        );
+        const list = cur.id === "active" ? active : watchMovers;
+        return (
+            <div>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="segmented max-w-full overflow-x-auto no-scrollbar" role="tablist" aria-label="PSX movers">
+                        {tabs.map(t => (
+                            <button key={t.id} type="button" role="tab" aria-selected={cur.id === t.id} onClick={() => setTab(t.id)}>
+                                {t.label}
+                            </button>
+                        ))}
+                    </div>
+                    {action}
+                </div>
+                <div role="tabpanel" aria-label={cur.label} className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-3 sm:divide-x divide-zinc-100 dark:divide-white/5 [&>*:nth-child(2)]:sm:pl-6">
+                    {cur.id === "movers" ? (
+                        <>
+                            {column("Top gainers", TrendingUp, "text-up", gainers)}
+                            {column("Top losers", TrendingDown, "text-down", losers)}
+                        </>
+                    ) : (
+                        <>
+                            {column(cur.id === "active" ? "By volume" : "Biggest moves", cur.id === "active" ? Flame : Star, "text-accent", list.slice(0, 6), 0, cur.id === "active")}
+                            {column(cur.id === "active" ? "7–12" : "More", cur.id === "active" ? Flame : Star, "text-accent", list.slice(6, 12), 6, cur.id === "active")}
+                        </>
+                    )}
+                </div>
+                {preview}
+            </div>
+        );
+    }
 
     if (loading) {
         return (
@@ -141,108 +277,26 @@ export default function MoversDigest({ stocks, watchlists = [], loading = false,
 
     return (
         <div className={`grid grid-cols-2 ${hasWatch ? "xl:grid-cols-4" : "xl:grid-cols-3"} gap-3 sm:gap-6`}>
-            <DigestColumn title="Top Gainers" icon={TrendingUp} tone="text-green-500" accent="bg-green-500" empty={gainers.length === 0}>
+            <DigestColumn title="Top gainers" icon={TrendingUp} tone="text-up" empty={gainers.length === 0}>
                 {gainers.map((s, i) => <MoverRow key={s.symbol} stock={s} rank={i + 1} onPreview={setSelectedStock} />)}
             </DigestColumn>
 
-            <DigestColumn title="Top Losers" icon={TrendingDown} tone="text-red-500" accent="bg-red-500" empty={losers.length === 0}>
+            <DigestColumn title="Top losers" icon={TrendingDown} tone="text-down" empty={losers.length === 0}>
                 {losers.map((s, i) => <MoverRow key={s.symbol} stock={s} rank={i + 1} onPreview={setSelectedStock} />)}
             </DigestColumn>
 
-            <DigestColumn title="Most Active" icon={Flame} tone="text-orange-500" accent="bg-blue-500" empty={active.length === 0} className={hasWatch ? "" : "col-span-2 xl:col-span-1"}>
+            <DigestColumn title="Most active" icon={Flame} tone="text-accent" empty={active.length === 0} className={hasWatch ? "" : "col-span-2 xl:col-span-1"}>
                 {active.map((s, i) => <MoverRow key={s.symbol} stock={s} rank={i + 1} meta={`Vol ${fmtVol(parseVol(s.volume))}`} onPreview={setSelectedStock} />)}
             </DigestColumn>
 
             {hasWatch && (
-                <DigestColumn title="Your Watchlist" icon={Star} tone="text-amber-500" accent="bg-amber-500">
+                <DigestColumn title="Your watchlist" icon={Star} tone="text-accent">
                     {watchMovers.map((s, i) => <MoverRow key={s.symbol} stock={s} rank={i + 1} onPreview={setSelectedStock} />)}
                 </DigestColumn>
             )}
 
-            {selectedStock && (
-                <div
-                    className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="mover-preview-title"
-                >
-                    <button
-                        type="button"
-                        aria-label="Close stock preview"
-                        onClick={() => setSelectedStock(null)}
-                        className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm"
-                    />
-                    <div
-                        className="card relative w-full sm:max-w-md rounded-t-[1.75rem] p-5 sm:p-6 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] sm:pb-6"
-                        onClick={(event) => event.stopPropagation()}
-                    >
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                    <Activity className="w-4 h-4 text-blue-500 shrink-0" strokeWidth={2.5} />
-                                    <h3 id="mover-preview-title" className="text-lg font-black uppercase italic tracking-tight text-zinc-900 dark:text-white truncate">{selectedStock.symbol}</h3>
-                                </div>
-                                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest truncate mt-1">{selectedStock.name}</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedStock(null)}
-                                aria-label="Close stock preview"
-                                className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                            >
-                                <X className="w-5 h-5" strokeWidth={2.5} />
-                            </button>
-                        </div>
-
-                        <div className="mt-6 flex items-end justify-between gap-4">
-                            <div>
-                                <p className="text-3xl font-black font-mono tabular-nums tracking-tighter text-zinc-900 dark:text-white">{selectedStock.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                                <p className={`mt-1 text-xs font-black tabular-nums ${isPositive(selectedStock.changePercent) ? "text-green-500" : "text-red-500"}`}>
-                                    {isPositive(selectedStock.changePercent) ? "UP" : "DOWN"} {Math.abs(selectedStock.changePercent).toFixed(2)}% <span className="text-zinc-400 font-bold">today</span>
-                                </p>
-                            </div>
-                            <div className="text-right text-[11px] font-black uppercase tracking-widest text-zinc-400">
-                                <p>Volume</p>
-                                <p className="mt-1 text-sm font-mono text-zinc-900 dark:text-white">{fmtVol(parseVol(selectedStock.volume))}</p>
-                            </div>
-                        </div>
-
-                        <div className="mt-6 grid grid-cols-3 gap-2 text-[11px] font-black uppercase tracking-widest">
-                            {[
-                                ["Open", selectedStock.open],
-                                ["Low", selectedStock.low],
-                                ["High", selectedStock.high],
-                            ].map(([label, value]) => (
-                                <div key={label as string} className="rounded-xl bg-zinc-100 dark:bg-white/5 p-3">
-                                    <p className="text-zinc-400">{label as string}</p>
-                                    <p className="mt-1 font-mono text-zinc-900 dark:text-white">{typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "N/A"}</p>
-                                </div>
-                            ))}
-                        </div>
-
-                        {previewRange != null && (
-                            <div className="mt-5">
-                                <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                                    <span>Day low</span><span>Day high</span>
-                                </div>
-                                <div className="relative mt-2 h-1.5 rounded-full bg-gradient-to-r from-red-500/50 via-zinc-300 dark:via-zinc-700 to-green-500/50">
-                                    <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white dark:border-zinc-900 bg-blue-500" style={{ left: `${previewRange}%` }} />
-                                </div>
-                            </div>
-                        )}
-
-                        <button
-                            type="button"
-                            onClick={openDetail}
-                            className="mt-6 w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-[11px] font-black uppercase tracking-widest text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.99] transition-all"
-                        >
-                            Open full chart <ArrowUpRight className="w-4 h-4" strokeWidth={2.5} />
-                        </button>
-                    </div>
-                </div>
-            )}
+            {preview}
         </div>
     );
 }
 
-const isPositive = (value: number) => value >= 0;

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PiggyBank, Pencil, Check } from "lucide-react";
+import SectionHeader from "./SectionHeader";
+import { currencySymbol } from "../lib/currency";
 
 interface Spend { category: string; amount: number; date: string }
 
@@ -16,7 +18,7 @@ const load = (): Record<string, number> => {
 };
 
 // Monthly per-category budgets for the CURRENT calendar month, with a bar that
-// turns amber at 80% and red when the limit is passed.
+// in the accent colour, amber from 80% and red when the limit is passed.
 export default function BudgetPanel({ expenses, categories, currency = "PKR" }: { expenses: Spend[]; categories: string[]; currency?: string }) {
     const [budgets, setBudgets] = useState<Record<string, number>>({});
     const [loaded, setLoaded] = useState(false);
@@ -39,36 +41,34 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
         return m;
     }, [expenses, month]);
 
-    const fmt = (n: number) => `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+    const fmt = (n: number) => `${currencySymbol(currency)}${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
     const withBudget = categories.filter(c => (budgets[c] ?? 0) > 0);
     const over = withBudget.filter(c => (spent[c] || 0) > budgets[c]);
 
     return (
-        <section aria-label="Monthly budgets" className="card p-5 sm:p-6 mb-8">
-            <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-2.5 min-w-0">
-                    <PiggyBank className="w-5 h-5 text-blue-500 shrink-0" strokeWidth={2} aria-hidden />
-                    <div className="min-w-0">
-                        <h2 className="text-sm font-black text-zinc-900 dark:text-white">Monthly budgets</h2>
-                        <p className="text-xs text-zinc-500">
-                            {withBudget.length === 0 ? "Set a limit per category to track this month" : over.length ? `${over.length} over budget this month` : "All within budget this month"}
-                        </p>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setEditing(e => !e)}
-                    className="shrink-0 min-h-10 px-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-xs font-bold text-zinc-700 dark:text-zinc-300"
-                >
-                    {editing ? <><Check className="w-4 h-4" aria-hidden /> Done</> : <><Pencil className="w-4 h-4" aria-hidden /> Set budgets</>}
-                </button>
-            </div>
+        <section aria-label="Monthly budgets" className="card p-4 sm:p-6">
+            <SectionHeader
+                title="Monthly budgets"
+                icon={<PiggyBank />}
+                subtitle={withBudget.length === 0 ? "Set a limit per category to track this month" : over.length ? `${over.length} over budget this month` : "All within budget this month"}
+                right={
+                    <button
+                        type="button"
+                        onClick={() => setEditing(e => !e)}
+                        aria-expanded={editing}
+                        className="btn btn-secondary btn-lg sm:min-h-10 shrink-0"
+                    >
+                        {editing ? <><Check className="w-4 h-4" aria-hidden /> Done</> : <><Pencil className="w-4 h-4" aria-hidden /> Set budgets</>}
+                    </button>
+                }
+            />
 
             {editing ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                // Fill the width it gets (half a row next to a chart, or the full row).
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
                     {categories.map(c => (
                         <label key={c} className="block">
-                            <span className="text-xs font-bold text-zinc-500">{c}</span>
+                            <span className="text-sm font-medium text-fg-2">{c}</span>
                             <input
                                 type="number"
                                 inputMode="decimal"
@@ -84,7 +84,7 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
                                         return next;
                                     });
                                 }}
-                                className="mt-1 w-full min-h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 px-3 text-base outline-none focus:ring-2 focus:ring-blue-500 dark:text-white"
+                                className="field mt-1"
                             />
                         </label>
                     ))}
@@ -98,8 +98,8 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
                         return (
                             <li key={c}>
                                 <div className="flex items-baseline justify-between gap-3 text-sm">
-                                    <span className="font-bold text-zinc-800 dark:text-zinc-200">{c}</span>
-                                    <span className={`tabular-nums text-xs font-bold ${state === "over" ? "text-red-500" : state === "near" ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}`}>
+                                    <span className="font-semibold text-fg">{c}</span>
+                                    <span className={`num text-xs font-semibold text-right ${state === "over" ? "text-red-600 dark:text-red-400" : state === "near" ? "text-amber-600 dark:text-amber-400" : "text-fg-muted"}`}>
                                         {fmt(s)} of {fmt(budgets[c])}{state === "over" ? ` · ${fmt(s - budgets[c])} over` : state === "near" ? " · nearly there" : ""}
                                     </span>
                                 </div>
@@ -111,7 +111,7 @@ export default function BudgetPanel({ expenses, categories, currency = "PKR" }: 
                                     aria-valuenow={Math.min(100, Math.round(ratio * 100))}
                                     className="mt-1.5 h-2 rounded-full bg-zinc-100 dark:bg-white/10 overflow-hidden"
                                 >
-                                    <div className={`h-full rounded-full ${state === "over" ? "bg-red-500" : state === "near" ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+                                    <div className={`h-full rounded-full ${state === "over" ? "bg-red-500" : state === "near" ? "bg-amber-500" : "bg-accent"}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
                                 </div>
                             </li>
                         );

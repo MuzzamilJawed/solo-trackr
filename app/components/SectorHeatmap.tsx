@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Map as MapIcon, Maximize2, Minimize2 } from "lucide-react";
 import { useBackHandler } from "../lib/backStack";
 import { parseVolume, formatVolume, heatSolid } from "../lib/stockSignals";
+import { useChartTheme } from "../lib/chartTheme";
 
 interface Stock {
     symbol: string;
@@ -85,6 +86,7 @@ function squarify<T>(items: { v: number; d: T }[], rect: R): (R & { d: T })[] {
 const TM_W = 1000, TM_H = 700, TM_GAP = 2;
 
 export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }: SectorHeatmapProps) {
+    const ct = useChartTheme();
     const [fullscreen, setFullscreen] = useState(false);
     const [fsSize, setFsSize] = useState({ w: TM_W, h: TM_H });
     const fsBox = useRef<HTMLDivElement>(null);
@@ -175,8 +177,8 @@ export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }
     if (sectors.length === 0) {
         return (
             <div className="card-empty py-32 text-center">
-                <MapIcon className="w-10 h-10 mx-auto mb-4 text-zinc-400" strokeWidth={2} />
-                <p className="text-zinc-500 font-black uppercase tracking-widest text-[11px]">No sector data</p>
+                <MapIcon className="w-10 h-10 mx-auto mb-4 text-fg-subtle" strokeWidth={1.5} aria-hidden />
+                <p className="text-sm text-fg-muted">No sector data for these filters</p>
             </div>
         );
     }
@@ -184,32 +186,35 @@ export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }
     return (
         <div
             className={fullscreen
-                ? "fixed inset-0 z-[300] bg-zinc-50 dark:bg-app-dark flex flex-col gap-3 p-3 pt-[calc(0.75rem+var(--sa-top))] pb-[calc(0.75rem+var(--sa-bottom))]"
+                ? "fixed inset-0 z-[300] bg-app-light dark:bg-app-dark flex flex-col gap-3 p-3 pt-[calc(0.75rem+var(--sa-top))] pb-[calc(0.75rem+var(--sa-bottom))]"
                 : "space-y-4"}
             {...(fullscreen ? { role: "dialog", "aria-modal": true, "aria-label": "Market map, full screen" } : {})}
         >
             {/* Legend */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Market Map · {totalCount} scrips · sized by volume</span>
+                <div className="min-w-0">
+                    <h2 className="section-title text-fg">Market map</h2>
+                    <p className="page-subtitle mt-0.5"><span className="num">{totalCount}</span> stocks · tile size = volume · tap a sector name to filter</p>
+                </div>
                 <div className="flex items-center gap-3">
-                <div className="hidden sm:flex items-center gap-1.5">
-                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">−7.5%</span>
-                    <span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(239,68,68,0.6), rgba(239,68,68,0.15), rgba(120,120,120,0.2), rgba(34,197,94,0.15), rgba(34,197,94,0.6))" }}></span>
-                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">+7.5%</span>
+                <div className="hidden sm:flex items-center gap-1.5" aria-label="Colour scale: −7.5% to +7.5%">
+                    <span className="num text-xs text-down">−7.5%</span>
+                    <span aria-hidden className="h-2.5 w-20 rounded-full" style={{ background: `linear-gradient(90deg, ${ct.down}, ${ct.down}33, ${ct.axis}33, ${ct.up}33, ${ct.up})` }}></span>
+                    <span className="num text-xs text-up">+7.5%</span>
                 </div>
                 <button
                     type="button"
                     onClick={() => setFullscreen(f => !f)}
                     aria-label={fullscreen ? "Exit full screen" : "View market map full screen"}
                     title={fullscreen ? "Exit full screen (Esc)" : "Full screen"}
-                    className="min-h-10 px-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-bold active:scale-95 transition-transform"
+                    className="btn btn-secondary btn-sm max-sm:min-h-11"
                 >
                     {fullscreen ? <><Minimize2 className="w-4 h-4" aria-hidden /> Exit</> : <><Maximize2 className="w-4 h-4" aria-hidden /> Full screen</>}
                 </button>
                 </div>
             </div>
             {fullscreen && fsSize.w < fsSize.h && fsSize.w < 560 && (
-                <p className="text-[11px] text-zinc-500 sm:hidden">Tip: rotate your phone for a wider map.</p>
+                <p className="text-xs text-fg-muted sm:hidden">Tip: rotate your phone for a wider map.</p>
             )}
 
             {/* Squarified treemap: tile area ∝ volume, grouped by sector */}
@@ -264,8 +269,9 @@ export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }
                             const { x, y, w, h } = f.r;
                             const hh = f.headerH;
                             const hfs = Math.min(hh * 0.62, 11);
+                            const isFlat = Math.abs(f.sec.avgChange) < 0.05;
                             const isPos = f.sec.avgChange >= 0;
-                            const pctStr = `${isPos ? '+' : ''}${f.sec.avgChange.toFixed(1)}%`;
+                            const pctStr = isFlat ? '0.0%' : `${isPos ? '+' : '−'}${Math.abs(f.sec.avgChange).toFixed(1)}%`;
                             const showPctHdr = w > 70;
                             // Reserve room on the right for the % so the name never collides with it.
                             const pctW = showPctHdr ? pctStr.length * hfs * 0.62 + 8 : 0;
@@ -275,14 +281,14 @@ export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }
                             const hdrClip = `hdr-${i}`;
                             return (
                                 <g key={`f-${i}`}>
-                                    <rect x={x} y={y} width={w} height={h} fill="none" stroke="rgba(0,0,0,0.35)" strokeWidth={1} />
+                                    <rect x={x} y={y} width={w} height={h} fill="none" stroke={ct.dark ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.9)"} strokeWidth={1} />
                                     {hh > 0 && (
                                         <g className="cursor-pointer" onClick={() => onSelectSector?.(f.sec.sector)}>
                                             <clipPath id={hdrClip}><rect x={x} y={y} width={w} height={hh} /></clipPath>
-                                            <rect x={x} y={y} width={w} height={hh} fill="#18181b" />
-                                            <text x={x + 4} y={y + hh / 2} dominantBaseline="central" clipPath={`url(#${hdrClip})`} fill="#ffffff" style={{ fontSize: hfs, fontWeight: 800, letterSpacing: 0.2 }}>{name}</text>
+                                            <rect x={x} y={y} width={w} height={hh} fill={ct.tooltip.backgroundColor} />
+                                            <text x={x + 4} y={y + hh / 2} dominantBaseline="central" clipPath={`url(#${hdrClip})`} fill={ct.text} style={{ fontSize: hfs, fontWeight: 700 }}>{name}</text>
                                             {showPctHdr && (
-                                                <text x={x + w - 4} y={y + hh / 2} textAnchor="end" dominantBaseline="central" fill={isPos ? "#4ade80" : "#f87171"} style={{ fontSize: hfs * 0.95, fontWeight: 800 }}>{pctStr}</text>
+                                                <text x={x + w - 4} y={y + hh / 2} textAnchor="end" dominantBaseline="central" fill={isFlat ? ct.axis : isPos ? ct.up : ct.down} style={{ fontSize: hfs * 0.95, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{pctStr}</text>
                                             )}
                                         </g>
                                     )}

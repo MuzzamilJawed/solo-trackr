@@ -73,7 +73,7 @@ export default function OtpInput({
                     autoComplete={i === 0 ? "one-time-code" : "off"}
                     aria-label={`Digit ${i + 1} of ${length}`}
                     maxLength={1}
-                    className="w-full min-w-0 aspect-square max-h-14 text-center rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-lg sm:text-xl font-black font-mono tabular-nums text-zinc-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 transition-all"
+                    className="num w-full min-w-0 h-12 sm:h-14 text-center rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-xl font-bold text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60 transition-colors"
                 />
             ))}
         </div>

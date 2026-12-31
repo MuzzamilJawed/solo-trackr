@@ -61,7 +61,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-zinc-50 dark:bg-app-dark`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-app-light dark:bg-app-dark`}
       >
         <AuthProvider>
           <SettingsProvider>

@@ -277,8 +277,9 @@ export async function scrapePSXDataFromWebsite() {
               symbol: symbols[i],
               name: symbols[i],
               price,
-              change: (Math.random() - 0.5) * 50,
-              changePercent: (Math.random() - 0.5) * 5,
+              // The page text gives no change here — unknown, never invented.
+              change: null,
+              changePercent: null,
               sector: "Stocks",
             });
           }
@@ -436,11 +437,11 @@ export async function fetchGoldPrice() {
       }
     }
 
-    // Fallback 3: Use mock data if everything else fails
-    if (!goldUsdPerOz || goldUsdPerOz === 0) {
-      console.warn("All live sources failed, using mock data");
-      goldUsdPerOz = mockGoldPrice.tola24k.usdPrice * 0.375; // Convert mock back to ounce
-      dataSource = "Mock Data (Fallback)";
+    // Every source failed: report "no price" rather than mock numbers that
+    // would show as live on the dashboard.
+    if (!goldUsdPerOz) {
+      console.warn("All live gold sources failed");
+      return null;
     }
 
     console.log(`Gold data source: ${dataSource}`);
@@ -562,11 +563,11 @@ export async function fetchSilverPrice() {
       }
     }
 
-    // Fallback 3: Use mock data if everything else fails
-    if (!silverUsdPerOz || silverUsdPerOz === 0) {
-      console.warn("All live sources failed, using mock data");
-      silverUsdPerOz = mockSilverPrice.ounce.usdPrice;
-      dataSource = "Mock Data (Fallback)";
+    // Every source failed: report "no price" rather than mock numbers that
+    // would show as live on the dashboard.
+    if (!silverUsdPerOz) {
+      console.warn("All live silver sources failed");
+      return null;
     }
 
     console.log(`Silver data source: ${dataSource}`);

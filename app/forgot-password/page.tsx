@@ -103,9 +103,9 @@ export default function ForgotPasswordPage() {
         verify(value);
     };
 
-    const inputCls = "w-full pl-10 pr-3 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500 transition-all";
-    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none";
-    const buttonCls = "w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-[0.98]";
+    const inputCls = "field pl-10 placeholder:text-fg-subtle";
+    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none";
+    const buttonCls = "btn btn-primary btn-lg w-full";
 
     if (step === "identify") {
         return (
@@ -117,13 +117,16 @@ export default function ForgotPasswordPage() {
                     onSubmit={e => { e.preventDefault(); sendCode(); }}
                     className="space-y-3"
                 >
+                    <label htmlFor="forgot-email" className="block text-sm font-medium text-fg-2">
+                        Email address
+                    </label>
                     <div className="relative">
                         <Mail className={iconCls} strokeWidth={2.5} />
                         <input
+                            id="forgot-email"
                             type="email"
                             value={identifier}
                             onChange={e => setIdentifier(e.target.value)}
-                            aria-label="Email address"
                             name="email"
                             placeholder="you@example.com"
                             autoComplete="email"
@@ -134,13 +137,13 @@ export default function ForgotPasswordPage() {
                     </div>
 
                     {error && (
-                        <p role="alert" className="text-[11px] font-bold text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                        <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                             {error}
                         </p>
                     )}
 
                     <button type="submit" disabled={busy} className={buttonCls}>
-                        {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={3} />}
+                        {busy && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2.5} />}
                         Send code
                     </button>
                 </form>
@@ -153,9 +156,9 @@ export default function ForgotPasswordPage() {
             title="Enter your code"
             subtitle={`We sent a ${pending?.expiresInMinutes ?? 10}-minute code to ${pending?.sentTo ?? "you"}`}
         >
-            <div className="flex items-center gap-2 mb-5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
-                <MailCheck className="w-4 h-4 text-blue-500 shrink-0" strokeWidth={2.5} />
-                <p className="text-[11px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">
+            <div className="flex items-center gap-2 mb-5 px-3 py-2.5 rounded-xl bg-accent/10 border border-accent/20">
+                <MailCheck className="w-4 h-4 text-accent shrink-0" strokeWidth={2.5} aria-hidden />
+                <p className="text-xs font-medium text-accent">
                     Sent by email · check your spam folder
                 </p>
             </div>
@@ -167,28 +170,28 @@ export default function ForgotPasswordPage() {
                 <OtpInput value={code} onChange={setCode} disabled={busy} onComplete={onCodeComplete} />
 
                 {pending?.devCode && (
-                    <p className="text-[11px] font-black uppercase tracking-widest text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
                         Dev server · no mail provider configured · code {pending.devCode}
                     </p>
                 )}
 
                 {error && (
-                    <p role="alert" className="text-[11px] font-bold text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                    <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                         {error}
                     </p>
                 )}
 
                 <button type="submit" disabled={busy || code.length !== 6} className={buttonCls}>
-                    {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={3} />}
+                    {busy && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2.5} />}
                     Verify code
                 </button>
             </form>
 
-            <div className="flex items-center justify-between gap-3 mt-5">
+            <div className="flex items-center justify-between gap-3 mt-4 -mx-3">
                 <button
                     type="button"
                     onClick={() => { setStep("identify"); setCode(""); setError(null); submitted.current = ""; }}
-                    className="text-[11px] font-black uppercase tracking-widest text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
+                    className="btn btn-ghost btn-sm min-h-11"
                 >
                     Use another email
                 </button>
@@ -196,7 +199,7 @@ export default function ForgotPasswordPage() {
                     type="button"
                     disabled={busy || cooldown > 0}
                     onClick={() => sendCode(true)}
-                    className="text-[11px] font-black uppercase tracking-widest text-blue-600 hover:text-blue-700 disabled:text-zinc-400 disabled:hover:text-zinc-400 transition-colors"
+                    className="btn btn-ghost btn-sm min-h-11 text-accent disabled:text-fg-muted"
                 >
                     {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
                 </button>

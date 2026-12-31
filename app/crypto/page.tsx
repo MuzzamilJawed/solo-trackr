@@ -1,6 +1,6 @@
 "use client";
 
-import { Bitcoin, AlertTriangle, TrendingDown } from "lucide-react";
+import { Bitcoin, TrendingDown } from "lucide-react";
 
 import PageSkeleton from "../components/PageSkeleton";
 
@@ -8,7 +8,13 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import ChangeBadge from "../components/ChangeBadge";
 import FitText from "../components/FitText";
+import FreshnessBadge from "../components/FreshnessBadge";
+import LoadErrorBanner from "../components/LoadErrorBanner";
+import { useChartTheme } from "../lib/chartTheme";
 import { rateOf } from "../lib/currency";
 import { computePivotLevels, nextLevels } from "../lib/levels";
 import dynamic from 'next/dynamic';
@@ -27,13 +33,14 @@ export default function CryptoPage() {
     const [trendData, setTrendData] = useState<any[]>([]);   // raw USD candles
     const [chartLoading, setChartLoading] = useState(false);
     const [chartTF, setChartTF] = useState("1W");
+    const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+    const ct = useChartTheme();
     const { settings } = useSettings();
     const { currency: displayCurrency, sym, rates, conv } = useCurrency();
 
     const pageRef = useRef(1);
     const hasMoreRef = useRef(true);
     const loadingMoreRef = useRef(false);
-    const listRef = useRef<HTMLDivElement>(null);
     const sentinelRef = useRef<HTMLDivElement>(null);
 
     // Fetch one page of coins. mode: 'initial' | 'refresh' | 'more'
@@ -46,6 +53,7 @@ export default function CryptoPage() {
             const data = await res.json();
             if (!Array.isArray(data)) throw new Error("Bad crypto response");
             setError("");
+            setFetchedAt(Date.now());
             const more = data.length === PER_PAGE;
             setHasMore(more); hasMoreRef.current = more;
 
@@ -83,16 +91,15 @@ export default function CryptoPage() {
     // (and its refs) mount — the initial render shows a skeleton with null refs.
     useEffect(() => {
         if (loading) return;
-        const root = listRef.current;
         const target = sentinelRef.current;
-        if (!root || !target) return;
+        if (!target) return;
         const io = new IntersectionObserver((entries) => {
             if (entries[0]?.isIntersecting && hasMoreRef.current && !loadingMoreRef.current) {
                 const next = pageRef.current + 1;
                 pageRef.current = next;
                 loadPage(next, 'more');
             }
-        }, { root, rootMargin: "150px" });
+        }, { rootMargin: "320px" });
         io.observe(target);
         return () => io.disconnect();
     }, [loadPage, loading]);
@@ -124,14 +131,6 @@ export default function CryptoPage() {
     const inDisplay = (usd: number) => usd * fx;
     const fmtLevel = (usd: number | null | undefined) =>
         usd == null ? '—' : `${sym}${inDisplay(usd).toLocaleString(undefined, { maximumFractionDigits: inDisplay(usd) > 1 ? 2 : 6 })}`;
-    // Compact form for the tight 7-column pivot ladder (e.g. Rs.18.33M, $65.9K)
-    const fmtCompact = (usd: number | null | undefined) => {
-        if (usd == null) return '—';
-        const v = inDisplay(usd);
-        if (v >= 1000) return `${sym}${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(v)}`;
-        return `${sym}${v.toLocaleString(undefined, { maximumFractionDigits: v > 1 ? 2 : 5 })}`;
-    };
-
     // Pivot support/resistance from real 24h high/low/close
     const levels = selectedCoin ? computePivotLevels(selectedCoin.high24h, selectedCoin.low24h, selectedCoin.usdPrice) : null;
     const nl = (levels && typeof selectedCoin?.usdPrice === 'number')
@@ -144,206 +143,237 @@ export default function CryptoPage() {
         return trendData.map((c: any) => ({ ...c, open: c.open * fx, high: c.high * fx, low: c.low * fx, close: c.close * fx }));
     }, [trendData, fx]);
 
+    // Name of a pivot level by value, for short chart labels ("R1", "S1", "P").
+    const levelName = (v: number | null): string => {
+        if (!levels || v == null) return '';
+        const names: [keyof typeof levels, string][] = [['pivot', 'P'], ['r1', 'R1'], ['r2', 'R2'], ['r3', 'R3'], ['s1', 'S1'], ['s2', 'S2'], ['s3', 'S3']];
+        return names.find(([k]) => levels[k] === v)?.[1] ?? '';
+    };
+
     const priceLines = useMemo(() => {
         const lines: { price: number; color: string; title: string }[] = [];
-        if (nl.nextResistance != null) lines.push({ price: inDisplay(nl.nextResistance), color: '#ef4444', title: 'Resistance' });
-        if (nl.nextSupport != null) lines.push({ price: inDisplay(nl.nextSupport), color: '#22c55e', title: 'Support' });
+        if (nl.nextResistance != null) lines.push({ price: inDisplay(nl.nextResistance), color: ct.down, title: levelName(nl.nextResistance) || 'R' });
+        if (nl.nextSupport != null) lines.push({ price: inDisplay(nl.nextSupport), color: ct.up, title: levelName(nl.nextSupport) || 'S' });
         return lines;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [nl.nextResistance, nl.nextSupport, displayCurrency, fx]);
-
-    const getCoinColor = (symbol: string) => {
-        const colors: any = {
-            BTC: '#f7931a', ETH: '#627eea', BNB: '#f3ba2f', SOL: '#14f195',
-            XRP: '#23292f', ADA: '#0033ad', DOGE: '#c2a633', TRX: '#ef0027',
-            DOT: '#e6007a', AVAX: '#e84142'
-        };
-        return colors[symbol] || '#3b82f6';
-    };
+    }, [nl.nextResistance, nl.nextSupport, displayCurrency, fx, ct.up, ct.down]);
 
     if (loading && cryptoData.length === 0) return <PageSkeleton variant="cards" />;
 
+    const coinPrice = (coin: { usdPrice?: number; pkrPrice?: number }) => {
+        const v = conv(coin.usdPrice, coin.pkrPrice);
+        if (v == null) return '—';
+        // Whole units from 1,000 up (house style), 2 dp above 1, more for sub-unit coins.
+        const opts = v >= 1000 ? { maximumFractionDigits: 0 } : v > 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { minimumFractionDigits: 4, maximumFractionDigits: 6 };
+        return `${sym}${v.toLocaleString(undefined, opts)}`;
+    };
+    // Each coin's own USD→PKR factor, so its range matches its quoted price.
+    const impliedFx = (coin: any) => (coin?.usdPrice ? coin.pkrPrice / coin.usdPrice : rateOf(rates, 'PKR'));
+    const compactMoney = (usd: number | null | undefined) => {
+        if (typeof usd !== 'number' || !(usd > 0)) return '—';
+        return `${sym}${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(inDisplay(usd))}`;
+    };
+    const selectCoin = (coin: (typeof cryptoData)[number], scroll = false) => {
+        setSelectedCoin(coin);
+        if (scroll) document.getElementById('crypto-chart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const ladder = levels ? [
+        { label: 'R3', val: levels.r3, tone: 'text-down' },
+        { label: 'R2', val: levels.r2, tone: 'text-down' },
+        { label: 'R1', val: levels.r1, tone: 'text-down' },
+        { label: 'Pivot', val: levels.pivot, tone: 'text-fg' },
+        { label: 'S1', val: levels.s1, tone: 'text-up' },
+        { label: 'S2', val: levels.s2, tone: 'text-up' },
+        { label: 'S3', val: levels.s3, tone: 'text-up' },
+    ] : [];
+
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white selection:bg-blue-500/30">
-            {/* Dynamic Background */}
-            <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-orange-600/5 dark:bg-orange-600/8 blur-[120px] rounded-full"></div>
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-600/5 dark:bg-blue-600/8 blur-[120px] rounded-full"></div>
-            </div>
+        <div className="min-h-screen text-fg">
+            <PageHeader
+                title="Crypto"
+                icon={<Bitcoin />}
+                subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={!!error && cryptoData.length > 0} loading={loading} onRetry={() => loadPage(1, 'initial')} />}
+                actions={<CurrencyToggle />}
+            />
 
-            {/* Sticky Header */}
-            <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 flex flex-row justify-between items-center gap-3">
-                    <div className="min-w-0">
-                        <h1 className="text-lg sm:text-3xl font-black tracking-tighter italic uppercase text-zinc-900 dark:text-white leading-none flex items-center gap-2 min-w-0">
-                            <Bitcoin className="w-5 h-5 sm:w-7 sm:h-7 text-orange-500 shrink-0" strokeWidth={2} />
-                            <FitText className="min-w-0 flex-1">Crypto <span className="text-orange-500">Hub</span></FitText>
-                            <span className="hidden sm:inline-block bg-orange-500 text-white text-[11px] font-black px-2 py-0.5 rounded uppercase tracking-widest animate-pulse shrink-0">Live</span>
-                        </h1>
-                        <p className="text-zinc-500 dark:text-zinc-400 text-[11px] sm:text-xs font-black uppercase tracking-[0.2em] mt-1">Global Digital Asset Pulse</p>
-                    </div>
-                    <div className="shrink-0"><CurrencyToggle /></div>
-                </div>
-            </header>
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
+                {error && <LoadErrorBanner hasData={cryptoData.length > 0} what="crypto prices" onRetry={() => loadPage(1, 'initial')} />}
 
-            <div className="page-shell mx-auto p-4 sm:p-8 relative z-10">
+                {/* Top coins — tap to chart */}
+                <section aria-label="Top coins" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    {cryptoData.slice(0, 4).map((coin) => {
+                        const selected = selectedCoin?.id === coin.id;
+                        return (
+                            <button
+                                key={coin.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => selectCoin(coin)}
+                                className={`card p-4 sm:p-5 text-left min-w-0 transition-colors ${selected ? 'border-accent ring-1 ring-accent' : 'hover:border-accent/40'}`}
+                            >
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <span className="eyebrow">{coin.symbol}</span>
+                                    <ChangeBadge value={coin.changePercent} variant="pill" />
+                                </div>
+                                <FitText className="num text-lg sm:text-2xl font-bold text-fg" min={0.55} title={coinPrice(coin)}>{coinPrice(coin)}</FitText>
+                                <p className="text-xs text-fg-muted truncate mt-1">{coin.name}</p>
+                            </button>
+                        );
+                    })}
+                </section>
 
-                {error && (
-                    <div className="mb-8 p-6 bg-red-500/10 border border-red-500/20 rounded-[2.5rem] flex items-center gap-4 animate-in fade-in slide-in-from-top-4">
-                        <AlertTriangle className="w-6 h-6 text-red-500 shrink-0" strokeWidth={2} />
-                        <p className="text-red-500 font-black uppercase text-xs tracking-widest">{error}</p>
-                    </div>
-                )}
-
-                {loading && cryptoData.length === 0 && (
-                    <div className="py-24 flex flex-col items-center justify-center gap-4">
-                        <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
-                        <p className="text-zinc-500 font-black uppercase text-[11px] tracking-widest">{LOADING_CAPTION}</p>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 mb-8">
-                    {cryptoData.slice(0, 5).map((coin) => (
-                        <div key={coin.id} onClick={() => setSelectedCoin(coin)} className="cursor-pointer group">
-                            <div className={`card p-4 sm:p-5 transition-all ${selectedCoin?.id === coin.id ? 'border-orange-500/50 shadow-xl' : 'hover:border-zinc-400 dark:hover:border-white/20'}`}>
-                                <div className="flex justify-between items-center mb-2 sm:mb-3">
-                                    <span className="font-black text-zinc-900 dark:text-zinc-50 text-xs sm:text-sm tracking-tighter uppercase italic">{coin.symbol}</span>
-                                    <span className={`text-[11px] font-black ${coin.changePercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {coin.changePercent >= 0 ? '+' : ''}{(coin.changePercent ?? 0).toFixed(1)}%
-                                    </span>
-                                </div>
-                                <div className="text-lg sm:text-2xl font-mono font-black text-zinc-900 dark:text-white tracking-tighter italic">
-                                    {sym}{(conv(coin.usdPrice, coin.pkrPrice) ?? 0).toLocaleString(undefined, { maximumFractionDigits: (coin.usdPrice ?? 0) > 1 ? 2 : 4 })}
-                                </div>
-                                <div className="text-[11px] sm:text-xs font-black text-zinc-500 uppercase tracking-widest mt-1 sm:mt-2 truncate">{coin.name}</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-8">
-                    <div className="card lg:col-span-3 p-6 sm:p-10 relative overflow-hidden">
-                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-                            <div>
-                                <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">
-                                    {selectedCoin?.name} <span className="text-zinc-400 font-normal">Pulse</span>
-                                </h2>
-                                <div className="flex flex-wrap items-center gap-4 mt-2">
-                                    <span className="text-xl sm:text-4xl font-mono font-black text-zinc-900 dark:text-white tracking-tighter italic">
-                                        {sym}{conv(selectedCoin?.usdPrice, selectedCoin?.pkrPrice)?.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                                    </span>
-                                    <span className={`text-xs sm:text-base font-black ${selectedCoin?.changePercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {selectedCoin?.changePercent >= 0 ? '▲' : '▼'} {Math.abs(selectedCoin?.changePercent || 0).toFixed(2)}%
-                                    </span>
-                                </div>
-                            </div>
-                            {/* Next support / resistance (pivot levels from real 24h H/L/C) */}
-                            <div className="flex items-center gap-2 sm:gap-3">
-                                <div className="px-3 py-2 rounded-xl bg-green-500/10 border border-green-500/20 text-left min-w-[92px]">
-                                    <div className="text-[10px] font-black text-green-600/80 dark:text-green-400/80 uppercase tracking-[0.15em] mb-0.5">Next Support</div>
-                                    <div className="text-sm font-mono font-black text-green-600 dark:text-green-400 leading-none tabular-nums">{fmtLevel(nl.nextSupport)}</div>
-                                </div>
-                                <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-left min-w-[92px]">
-                                    <div className="text-[10px] font-black text-red-600/80 dark:text-red-400/80 uppercase tracking-[0.15em] mb-0.5">Next Resistance</div>
-                                    <div className="text-sm font-mono font-black text-red-600 dark:text-red-400 leading-none tabular-nums">{fmtLevel(nl.nextResistance)}</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="h-[400px] sm:h-[520px] w-full relative">
-                            {chartLoading && (
-                                <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 dark:bg-black/40 backdrop-blur-sm rounded-2xl">
-                                    <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
-                                </div>
-                            )}
-                            {!chartLoading && displayTrend.length === 0 ? (
-                                <div className="h-full flex flex-col items-center justify-center gap-2 text-center">
-                                    <TrendingDown className="w-8 h-8 text-zinc-400" strokeWidth={2} />
-                                    <p className="text-zinc-500 font-black uppercase text-[11px] tracking-widest">No chart data for this coin</p>
-                                </div>
-                            ) : (
-                                <TradingChart
-                                    title={`${selectedCoin?.name || ''} Price`}
-                                    data={displayTrend}
-                                    currentTimeframe={chartTF}
-                                    onTimeframeChange={setChartTF}
-                                    currencySymbol={sym}
-                                    priceLines={priceLines}
-                                    seamless
-                                />
-                            )}
-                        </div>
-
-                        {/* Full pivot level ladder */}
-                        {levels && (
-                            <div className="mt-6 pt-6 border-t border-zinc-100 dark:border-white/5">
-                                <div className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] mb-3">Pivot Levels · Support / Resistance (24h)</div>
-                                <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
-                                    {[
-                                        { label: 'S3', val: levels.s3, tone: 'text-green-600 dark:text-green-400' },
-                                        { label: 'S2', val: levels.s2, tone: 'text-green-600 dark:text-green-400' },
-                                        { label: 'S1', val: levels.s1, tone: 'text-green-600 dark:text-green-400' },
-                                        { label: 'PIVOT', val: levels.pivot, tone: 'text-zinc-900 dark:text-white' },
-                                        { label: 'R1', val: levels.r1, tone: 'text-red-600 dark:text-red-400' },
-                                        { label: 'R2', val: levels.r2, tone: 'text-red-600 dark:text-red-400' },
-                                        { label: 'R3', val: levels.r3, tone: 'text-red-600 dark:text-red-400' },
-                                    ].map(lvl => (
-                                        <div key={lvl.label} title={fmtLevel(lvl.val)} className="card-inset px-2 py-2 text-center">
-                                            <div className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-0.5">{lvl.label}</div>
-                                            <div className={`text-[11px] sm:text-xs font-mono font-black tabular-nums ${lvl.tone}`}>{fmtCompact(lvl.val)}</div>
-                                        </div>
-                                    ))}
-                                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
+                    <section id="crypto-chart" className="lg:col-span-2 h-[420px] sm:h-[600px] relative scroll-mt-28" aria-label="Price chart">
+                        {chartLoading && (
+                            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 dark:bg-black/40 rounded-2xl" aria-busy="true">
+                                <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" aria-label={LOADING_CAPTION}></div>
                             </div>
                         )}
-                    </div>
+                        {!chartLoading && displayTrend.length === 0 ? (
+                            <div className="card h-full p-4 sm:p-6 flex flex-col">
+                                <SectionHeader title={selectedCoin ? `${selectedCoin.name} (${selectedCoin.symbol})` : 'Price chart'} subtitle="Price chart" />
+                                <div className="card-empty flex-1 flex flex-col items-center justify-center gap-2 text-center px-6">
+                                    <TrendingDown className="w-8 h-8 text-fg-subtle" aria-hidden />
+                                    <p className="text-sm text-fg-muted">No chart data for this coin.</p>
+                                </div>
+                            </div>
+                        ) : (
+                            <TradingChart
+                                title={`${selectedCoin?.name || ''} (${selectedCoin?.symbol || ''}) · ${displayCurrency}`}
+                                data={displayTrend}
+                                currentTimeframe={chartTF}
+                                onTimeframeChange={setChartTF}
+                                currencySymbol={sym}
+                                priceLines={priceLines}
+                            />
+                        )}
+                    </section>
 
-                    <div className="card overflow-hidden h-fit">
-                        <div className="p-5 sm:p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between gap-2">
-                            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500">Market Surveillance</h2>
-                            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 tabular-nums">{cryptoData.length} coins</span>
-                        </div>
-                        <div ref={listRef} className="divide-y divide-zinc-100 dark:divide-zinc-800 max-h-[520px] lg:max-h-[760px] overflow-y-auto custom-scrollbar">
-                            {cryptoData.map((coin) => (
-                                <div
-                                    key={coin.id}
-                                    onClick={() => setSelectedCoin(coin)}
-                                    className={`p-4 sm:p-5 cursor-pointer hover:bg-white/[0.02] transition-all flex justify-between items-center gap-2 ${selectedCoin?.id === coin.id ? 'bg-orange-500/5 dark:bg-orange-900/10' : ''}`}
-                                >
-                                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                                        <div className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center font-black text-white text-[11px] sm:text-xs tracking-tighter" style={{ backgroundColor: getCoinColor(coin.symbol) }}>
-                                            {coin.symbol[0]}
-                                        </div>
-                                        <div className="min-w-0">
-                                            <div className="font-black text-zinc-900 dark:text-zinc-50 uppercase italic text-xs sm:text-sm tracking-tighter truncate">{coin.symbol}</div>
-                                            <div className="text-[10px] sm:text-[11px] text-zinc-500 uppercase font-black tracking-widest truncate">{coin.name}</div>
-                                        </div>
+                    {/* Pivot support / resistance from the real 24h high, low and close */}
+                    <section className="card p-4 sm:p-6" aria-labelledby="levels-title">
+                        <SectionHeader title={<span id="levels-title">Support &amp; resistance</span>} subtitle="Pivot levels from the last 24 hours" />
+                        {levels ? (
+                            <>
+                                <div className="grid grid-cols-2 gap-3 mb-4">
+                                    <div className="card-inset p-3">
+                                        <p className="eyebrow mb-1">Next support</p>
+                                        <p className="num font-semibold text-up">{fmtLevel(nl.nextSupport)}</p>
                                     </div>
-                                    <div className="text-right shrink-0">
-                                        <div className="font-mono font-black text-zinc-900 dark:text-white text-xs sm:text-sm tracking-tighter tabular-nums">
-                                            {sym}{(conv(coin.usdPrice, coin.pkrPrice) ?? 0).toLocaleString(undefined, { maximumFractionDigits: (coin.usdPrice ?? 0) > 1 ? 2 : 4 })}
-                                        </div>
-                                        <div className={`text-[11px] sm:text-xs font-black ${coin.changePercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                            {coin.changePercent >= 0 ? '+' : ''}{(coin.changePercent ?? 0).toFixed(1)}%
-                                        </div>
+                                    <div className="card-inset p-3">
+                                        <p className="eyebrow mb-1">Next resistance</p>
+                                        <p className="num font-semibold text-down">{fmtLevel(nl.nextResistance)}</p>
                                     </div>
                                 </div>
-                            ))}
-
-                            {/* Infinite-scroll sentinel + status */}
-                            <div ref={sentinelRef} className="h-1"></div>
-                            {loadingMore && (
-                                <div className="py-4 flex items-center justify-center gap-2">
-                                    <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Loading more…</span>
-                                </div>
-                            )}
-                            {!hasMore && cryptoData.length > 0 && (
-                                <div className="py-4 text-center text-[10px] font-black uppercase tracking-widest text-zinc-400">— End of market —</div>
-                            )}
-                        </div>
-                    </div>
+                                <ul className="divide-y divide-zinc-100 dark:divide-white/5">
+                                    {ladder.map(lvl => (
+                                        <li key={lvl.label} className="flex items-center justify-between gap-3 py-2.5">
+                                            <span className={`text-sm font-semibold ${lvl.label === 'Pivot' ? 'text-fg-2' : lvl.tone}`}>{lvl.label}</span>
+                                            <span className={`num text-sm font-semibold ${lvl.tone}`}>{fmtLevel(lvl.val)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        ) : (
+                            <p className="card-empty p-6 text-sm text-fg-muted text-center">Not enough 24h data to compute levels.</p>
+                        )}
+                    </section>
                 </div>
+
+                {/* All coins — full-width table, more rows load as you scroll the page */}
+                <section className="card overflow-hidden" aria-labelledby="coins-title">
+                    <div className="p-4 sm:p-6 pb-0 sm:pb-0">
+                        <SectionHeader title={<span id="coins-title">All coins</span>} subtitle={<>Prices in {displayCurrency} · <span className="num">{cryptoData.length}</span> coins loaded</>} />
+                    </div>
+                    <table className="data-table">
+                        <thead>
+                            <tr>
+                                <th className="w-10 hidden md:table-cell">#</th>
+                                <th>Coin</th>
+                                <th className="num">Price</th>
+                                <th className="num hidden sm:table-cell">24h</th>
+                                <th className="hidden lg:table-cell">24h range</th>
+                                <th className="num hidden md:table-cell">Market cap</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {cryptoData.map((coin) => {
+                                const selected = selectedCoin?.id === coin.id;
+                                return (
+                                    <tr
+                                        key={coin.id}
+                                        onClick={() => selectCoin(coin, true)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectCoin(coin, true); } }}
+                                        tabIndex={0}
+                                        aria-selected={selected}
+                                        className={`cursor-pointer ${selected ? 'bg-accent/10 dark:bg-accent/15' : ''}`}
+                                    >
+                                        <td className="num text-fg-muted hidden md:table-cell">{coin.rank ?? '—'}</td>
+                                        <td className="max-w-[9rem] sm:max-w-none">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <CoinMark symbol={coin.symbol} image={coin.image} />
+                                                <div className="min-w-0">
+                                                    <p className={`font-semibold ${selected ? 'text-accent' : 'text-fg'}`}>{coin.symbol}</p>
+                                                    <p className="text-xs text-fg-muted truncate">{coin.name}</p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="num font-semibold text-fg whitespace-nowrap">
+                                            {coinPrice(coin)}
+                                            <div className="sm:hidden mt-0.5 text-xs font-medium"><ChangeBadge value={coin.changePercent} /></div>
+                                        </td>
+                                        <td className="num whitespace-nowrap hidden sm:table-cell"><ChangeBadge value={coin.changePercent} /></td>
+                                        <td className="hidden lg:table-cell"><RangeBar low={coin.low24h} high={coin.high24h} value={coin.usdPrice} fmt={(u) => coinPrice({ usdPrice: u, pkrPrice: u * impliedFx(coin) })} /></td>
+                                        <td className="num text-fg-2 whitespace-nowrap hidden md:table-cell">{compactMoney(coin.marketCap)}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+
+                    {/* Infinite-scroll sentinel + status */}
+                    <div ref={sentinelRef} className="h-1"></div>
+                    {loadingMore && (
+                        <div className="py-4 flex items-center justify-center gap-2 text-sm text-fg-muted" role="status">
+                            <div className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
+                            Loading more…
+                        </div>
+                    )}
+                    {!hasMore && cryptoData.length > 0 && (
+                        <p className="py-4 text-center text-sm text-fg-muted">All <span className="num">{cryptoData.length}</span> coins shown</p>
+                    )}
+                </section>
+            </main>
+        </div>
+    );
+}
+
+/** Coin logo from the feed, falling back to its ticker initials. */
+function CoinMark({ symbol, image }: { symbol?: string; image?: string }) {
+    const [broken, setBroken] = useState(false);
+    if (image && !broken) {
+        // eslint-disable-next-line @next/next/no-img-element
+        return <img src={image} alt="" width={32} height={32} loading="lazy" onError={() => setBroken(true)} className="hidden sm:block w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10" />;
+    }
+    return (
+        <span className="hidden sm:flex w-8 h-8 shrink-0 rounded-full bg-zinc-100 dark:bg-white/10 text-fg-2 items-center justify-center text-[11px] font-bold" aria-hidden>
+            {symbol?.slice(0, 3)}
+        </span>
+    );
+}
+
+/** Where the price sits inside the 24h low–high band. */
+function RangeBar({ low, high, value, fmt }: { low?: number; high?: number; value?: number; fmt: (v: number) => string }) {
+    if (typeof low !== 'number' || typeof high !== 'number' || !(high > low) || typeof value !== 'number') {
+        return <span className="text-flat">—</span>;
+    }
+    const pos = Math.min(100, Math.max(0, ((value - low) / (high - low)) * 100));
+    return (
+        <div className="min-w-[140px] max-w-[200px]">
+            <div className="relative h-1.5 rounded-full bg-zinc-100 dark:bg-white/10" role="img" aria-label={`${pos.toFixed(0)}% of the 24 hour range`}>
+                <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-accent border-2 border-white dark:border-zinc-900" style={{ left: `${pos}%` }} />
+            </div>
+            <div className="mt-1 flex justify-between gap-2 text-[11px] text-fg-muted num">
+                <span>{fmt(low)}</span><span>{fmt(high)}</span>
             </div>
         </div>
     );

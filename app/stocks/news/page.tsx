@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Newspaper, RefreshCw, Search } from "lucide-react";
 import FreshnessBadge from "../../components/FreshnessBadge";
+import PageHeader from "../../components/PageHeader";
 import LoadErrorBanner from "../../components/LoadErrorBanner";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { fetchNews, matchSymbols, timeAgo, type NewsItem, type StockRef } from "../../lib/news";
@@ -73,84 +74,87 @@ export default function PsxNewsPage() {
         announcements: tagged.filter(i => i.announcement).length,
     }), [tagged, held]);
 
-    const chip = (active: boolean) =>
-        `min-h-10 px-4 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${active ? "bg-blue-600 text-white border-blue-600" : "bg-white dark:bg-white/5 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/10"}`;
 
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white">
-            <header className="safe-top sticky top-0 z-40 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase leading-none flex items-center gap-2.5">
-                            <Newspaper className="w-6 h-6 sm:w-7 sm:h-7 text-blue-500 shrink-0" strokeWidth={2} aria-hidden /> PSX <span className="text-blue-500">News</span>
-                        </h1>
-                        <p className="text-zinc-500 text-xs mt-1.5">
-                            <FreshnessBadge fetchedAt={fetchedAt} failed={failed} loading={loading} onRetry={load} />
-                        </p>
-                    </div>
-                    <button type="button" onClick={() => { setLoading(true); load(); }} aria-label="Refresh news" className="shrink-0 w-11 h-11 rounded-xl bg-zinc-100 dark:bg-white/5 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:scale-95 transition-transform">
-                        <RefreshCw className={`w-5 h-5 ${loading ? "animate-spin" : ""}`} strokeWidth={2} />
+        <div className="min-h-screen text-fg">
+            <PageHeader
+                title="PSX news"
+                icon={<Newspaper />}
+                subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={failed} loading={loading} onRetry={load} noun="headlines" />}
+                actions={
+                    <button type="button" onClick={() => { setLoading(true); load(); }} aria-label="Refresh news" title="Refresh" className="btn btn-secondary w-11 min-h-[44px] px-0">
+                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} aria-hidden />
                     </button>
-                </div>
-            </header>
+                }
+            />
 
-            <main className="page-shell mx-auto p-4 sm:p-8 space-y-5">
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6">
                 {failed && <LoadErrorBanner hasData={items.length > 0} what="the news" onRetry={load} />}
 
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="Filter news">
-                        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className={chip(filter === "all")}>All ({tagged.length})</button>
-                        <button type="button" aria-pressed={filter === "holdings"} onClick={() => setFilter("holdings")} className={chip(filter === "holdings")}>My holdings ({counts.holdings})</button>
-                        <button type="button" aria-pressed={filter === "announcements"} onClick={() => setFilter("announcements")} className={chip(filter === "announcements")}>Dividends &amp; results ({counts.announcements})</button>
-                    </div>
-                    <div className="flex gap-2 items-center">
-                        <div className="relative flex-1 lg:w-64">
-                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden />
+                    <div className="overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"><div className="segmented" role="group" aria-label="Filter news">
+                        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className="min-h-[44px] sm:min-h-0">All <span className="num">{tagged.length}</span></button>
+                        <button type="button" aria-pressed={filter === "holdings"} onClick={() => setFilter("holdings")} className="min-h-[44px] sm:min-h-0">My holdings <span className="num">{counts.holdings}</span></button>
+                        <button type="button" aria-pressed={filter === "announcements"} onClick={() => setFilter("announcements")} className="min-h-[44px] sm:min-h-0">Dividends &amp; results <span className="num">{counts.announcements}</span></button>
+                    </div></div>
+                    <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
+                        <div className="relative flex-1 min-w-[12rem] lg:w-64">
+                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" aria-hidden />
                             <input
                                 value={query}
                                 onChange={e => setQuery(e.target.value)}
                                 aria-label="Search headlines or a symbol"
                                 placeholder="Search or symbol"
-                                className="w-full min-h-10 rounded-xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 pl-9 pr-3 text-base outline-none focus:ring-2 focus:ring-blue-500"
+                                className="field pl-9"
                             />
                         </div>
-                        <div className="flex rounded-xl bg-zinc-100 dark:bg-white/5 p-1" role="group" aria-label="Time range">
+                        <div className="segmented" role="group" aria-label="Time range">
                             {RANGES.map(r => (
-                                <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)} className={`min-h-9 px-3 rounded-lg text-xs font-bold ${days === r.days ? "bg-white dark:bg-zinc-700 shadow text-blue-600 dark:text-blue-400" : "text-zinc-500"}`}>{r.label}</button>
+                                <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)} className="min-h-[44px] sm:min-h-0">{r.label}</button>
                             ))}
                         </div>
                     </div>
                 </div>
 
                 {loading && items.length === 0 ? (
-                    <ul className="space-y-3" aria-busy="true">
-                        {[0, 1, 2, 3].map(i => <li key={i} className="h-24 rounded-2xl bg-zinc-200/60 dark:bg-white/5 animate-pulse" />)}
+                    <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4" aria-busy="true">
+                        {[0, 1, 2, 3, 4, 5].map(i => (
+                            <li key={i} className="card p-4 sm:p-5 space-y-2.5 animate-pulse">
+                                <div className="h-3 w-32 rounded bg-zinc-100 dark:bg-white/5" />
+                                <div className="h-4 w-11/12 rounded bg-zinc-100 dark:bg-white/5" />
+                                <div className="h-4 w-2/3 rounded bg-zinc-100 dark:bg-white/5" />
+                                <div className="h-3 w-full rounded bg-zinc-100 dark:bg-white/5" />
+                            </li>
+                        ))}
                     </ul>
                 ) : visible.length === 0 ? (
-                    <div className="py-16 text-center text-sm text-zinc-500">
-                        {failed ? "No news to show." : filter === "holdings" && held.length === 0
+                    // The error banner above already explains a failed load.
+                    failed ? null :
+                    <div className="card-empty py-16 px-6 text-center text-sm text-fg-muted">
+                        {filter === "holdings" && held.length === 0
                             ? "You don't hold any PSX stocks yet, so there's nothing to match."
                             : days === 1 ? "No matching stories yet today. Try 3 days." : "No matching stories in this range."}
                     </div>
                 ) : (
-                    <ul className="space-y-3">
+                    /* Two columns from lg: a 1,100px-wide headline is hard to scan. */
+                    <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                         {visible.map(i => (
-                            <li key={i.id} className="card p-4 sm:p-5">
-                                <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1.5 flex-wrap">
-                                    <span className="font-bold text-zinc-700 dark:text-zinc-300">{i.source}</span>
+                            <li key={i.id} className="card p-4 sm:p-5 flex flex-col h-full">
+                                <div className="flex items-center gap-2 text-xs text-fg-muted mb-1.5 flex-wrap">
+                                    <span className="font-semibold text-fg-2">{i.source}</span>
                                     <span aria-hidden>·</span>
                                     <time dateTime={new Date(i.publishedAt).toISOString()}>{timeAgo(i.publishedAt)}</time>
-                                    {i.announcement && <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">Dividend / results</span>}
+                                    {i.announcement && <span className="px-2 py-0.5 rounded-md bg-accent/10 text-accent font-semibold">Dividend / results</span>}
                                 </div>
-                                <a href={i.url} target="_blank" rel="noopener noreferrer" className="group inline-flex items-start gap-2 text-base sm:text-lg font-bold leading-snug text-zinc-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400">
+                                <a href={i.url} target="_blank" rel="noopener noreferrer" className="group inline-flex items-start gap-2 text-base sm:text-lg font-semibold leading-snug text-fg hover:text-accent">
                                     <span>{i.title}</span>
                                     <ExternalLink className="w-4 h-4 mt-1 shrink-0 opacity-50 group-hover:opacity-100" aria-label="Opens the publisher's site" />
                                 </a>
-                                {i.summary && <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 line-clamp-2">{i.summary}</p>}
+                                {i.summary && <p className="text-sm text-fg-muted mt-1.5 line-clamp-2">{i.summary}</p>}
                                 {i.symbols.length > 0 && (
-                                    <div className="flex gap-1.5 flex-wrap mt-3">
+                                    <div className="flex gap-1.5 flex-wrap mt-auto pt-3">
                                         {i.symbols.slice(0, 6).map(s => (
-                                            <Link key={s} href={`/stocks/${s.toLowerCase()}`} className={`min-h-8 px-2.5 inline-flex items-center rounded-lg text-xs font-black ${held.includes(s) ? "bg-blue-600 text-white" : "bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200"}`}>
+                                            <Link key={s} href={`/stocks/${s.toLowerCase()}`} className={`min-h-[44px] sm:min-h-8 px-3 inline-flex items-center rounded-lg text-xs font-semibold ${held.includes(s) ? "bg-accent/10 text-accent" : "bg-zinc-100 dark:bg-white/10 text-fg-2"}`}>
                                                 {s}{held.includes(s) ? " · held" : ""}
                                             </Link>
                                         ))}
@@ -161,7 +165,7 @@ export default function PsxNewsPage() {
                     </ul>
                 )}
 
-                <p className="text-xs text-zinc-500 text-center pt-2">
+                <p className="text-xs text-fg-muted text-center pt-2 max-w-2xl mx-auto">
                     Headlines from Business Recorder, Dawn, The Express Tribune and Google News. Stock tags are matched automatically from the text and can be wrong — always read the story.
                 </p>
             </main>

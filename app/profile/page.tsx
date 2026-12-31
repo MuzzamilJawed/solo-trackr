@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
     UserCircle, ShieldCheck, Mail, Phone, CalendarDays, Clock, KeyRound,
-    Star, Briefcase, Globe, Layers, Check,
+    Star, Briefcase, Layers, Check, BarChart3, Eye, UserRound,
 } from "lucide-react";
 import { phoneProblem } from "../lib/phone";
 import PageSkeleton from "../components/PageSkeleton";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import StatStrip from "../components/StatStrip";
 import PasswordField from "../components/PasswordField";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { useToast } from "../context/ToastContext";
@@ -182,152 +185,147 @@ export default function ProfilePage() {
     if (loading) return <PageSkeleton variant="form" />;
     if (!profile) {
         return (
-            <div className="min-h-screen flex items-center justify-center px-6 text-center bg-zinc-50 dark:bg-app-dark">
-                <p className="text-zinc-500 font-black uppercase tracking-widest text-xs">Couldn&apos;t load your profile</p>
+            <div className="min-h-screen flex items-center justify-center px-6">
+                <div className="card-empty p-8 text-center max-w-sm">
+                    <p className="text-sm font-semibold text-fg-2">Couldn&apos;t load your profile</p>
+                    <p className="page-subtitle mt-1">Check your connection and try again.</p>
+                </div>
             </div>
         );
     }
 
-    // Every input is the same height (py-2.5) and every label/field pair uses the
-    // same `space-y-1`, so the two form columns stay row-aligned.
-    const inputCls = "w-full px-3 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500 transition-all";
+    // Every input uses .field (same height) and every label/field pair the same
+    // `space-y-1.5`, so the two form columns stay row-aligned.
+    const inputCls = "field";
     // Extra right padding so the text never runs under the show/hide button.
-    const passwordCls = inputCls.replace("px-3", "pl-3 pr-11");
-    const labelCls = "text-[10px] font-black text-zinc-400 uppercase tracking-widest";
-    const fieldCls = "space-y-1";
-    const cardCls = "bg-white dark:bg-zinc-900/50 rounded-2xl sm:rounded-[2rem] border border-zinc-200 dark:border-white/5 shadow-sm p-5 sm:p-6 flex flex-col";
-    const cardTitleCls = "text-sm font-black uppercase tracking-tighter italic mb-1 min-h-[1.25rem]";
-    const cardSubCls = "text-[11px] text-zinc-400 font-bold mb-4 min-h-[1.5rem]";
-    const buttonCls = "w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all";
+    const passwordCls = "field !pr-11";
+    const labelCls = "text-sm font-medium text-fg-2";
+    const fieldCls = "space-y-1.5";
+    const cardCls = "card p-4 sm:p-6 flex flex-col";
+    const cardTitleCls = "section-title text-fg mb-1";
+    // Two lines reserved so the two cards' fields stay row-aligned when one
+    // subtitle wraps in the narrower tablet columns.
+    const cardSubCls = "page-subtitle mb-4 md:min-h-[2.25rem] lg:min-h-[1.25rem]";
+    const buttonCls = "btn btn-primary w-full min-h-11";
 
     const googleLinked = profile.providers.includes("google");
 
     const stats = [
-        { label: "Watchlists", val: profile.stats.watchlists, icon: Star, tone: "text-blue-500" },
-        { label: "Symbols Tracked", val: profile.stats.trackedSymbols, icon: Layers, tone: "text-indigo-500" },
-        { label: "Trades Recorded", val: profile.stats.trades, icon: Briefcase, tone: "text-emerald-500" },
-        { label: "Instruments Traded", val: profile.stats.openPositions, icon: Layers, tone: "text-amber-500" },
-        { label: "Assets Watched", val: profile.watching, icon: Globe, tone: "text-orange-500" },
+        { label: "Watchlists", val: profile.stats.watchlists, icon: Star },
+        { label: "Symbols tracked", val: profile.stats.trackedSymbols, icon: Layers },
+        { label: "Trades recorded", val: profile.stats.trades, icon: Briefcase },
+        { label: "Instruments traded", val: profile.stats.openPositions, icon: BarChart3 },
+        { label: "Assets watched", val: profile.watching, icon: Eye },
     ];
 
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white">
-            <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/5 dark:bg-blue-600/10 blur-[120px] rounded-full" />
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-indigo-600/5 dark:bg-indigo-600/10 blur-[120px] rounded-full" />
-            </div>
+        <div className="min-h-screen text-fg">
+            <PageHeader title="Profile" icon={<UserCircle />} subtitle="Your account, activity and sign-in" />
 
-            <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="max-w-[1100px] mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-3 sm:py-6">
-                    <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase leading-none flex items-center gap-2">
-                        <UserCircle className="w-6 h-6 sm:w-7 sm:h-7 text-blue-500 shrink-0" strokeWidth={2} /> My <span className="text-blue-500">Profile</span>
-                    </h1>
-                    <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.2em] mt-1">Account · Activity · Security</p>
-                </div>
-            </header>
-
-            <main className="max-w-[1100px] mx-auto p-4 sm:p-8 relative z-10 space-y-6">
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
                 {/* Identity */}
-                <div className="card p-5 sm:p-7">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+                <section className="card p-4 sm:p-6">
+                    <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+                        {/* Avatar beside the name at every size — stacked, it pushed
+                            the details a full row down on phones. */}
+                        <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0 flex-1">
                         {profile.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={profile.image} alt="" referrerPolicy="no-referrer" className="w-20 h-20 shrink-0 rounded-3xl object-cover border border-zinc-200 dark:border-zinc-700" />
+                            <img src={profile.image} alt="" referrerPolicy="no-referrer" className="w-14 h-14 sm:w-20 sm:h-20 shrink-0 rounded-2xl object-cover border border-zinc-200 dark:border-zinc-700" />
                         ) : (
-                            <div className="w-20 h-20 shrink-0 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/25">
-                                <span className="text-white font-black text-2xl italic leading-none">{initials(profile.name)}</span>
+                            <div className="w-14 h-14 sm:w-20 sm:h-20 shrink-0 rounded-2xl bg-accent flex items-center justify-center" aria-hidden>
+                                <span className="text-white font-bold text-lg sm:text-2xl leading-none">{initials(profile.name)}</span>
                             </div>
                         )}
 
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <h2 className="text-xl sm:text-2xl font-black tracking-tighter italic uppercase truncate">{profile.name}</h2>
-                                <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${profile.role === "admin" ? "bg-blue-500/10 text-blue-500" : "bg-zinc-500/10 text-zinc-500"}`}>
-                                    {profile.role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} />}
+                                <h2 className="section-title text-fg break-words min-w-0">{profile.name}</h2>
+                                <span className={`inline-flex items-center gap-1 text-[11px] font-semibold capitalize px-2 py-0.5 rounded-full ${profile.role === "admin" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
+                                    {profile.role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} aria-hidden />}
                                     {profile.role}
                                 </span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
-                                <p className="text-xs font-bold text-zinc-500 flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} /> {profile.email}</p>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
+                                <p className="text-sm text-fg-muted flex items-center gap-1.5 min-w-0 break-all"><Mail className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> {profile.email}</p>
                                 {profile.phone && (
-                                    <p className="text-xs font-bold text-zinc-500 flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} /> {profile.phone}</p>
+                                    <p className="text-sm text-fg-muted flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> {profile.phone}</p>
                                 )}
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3">
-                                <span className={`${labelCls} flex items-center gap-1.5`}><CalendarDays className="w-3.5 h-3.5" strokeWidth={2.5} /> Joined <span className="text-zinc-600 dark:text-zinc-300">{fmtDate(profile.createdAt)}</span></span>
-                                <span className={`${labelCls} flex items-center gap-1.5`}><Clock className="w-3.5 h-3.5" strokeWidth={2.5} /> Last sign-in <span className="text-zinc-600 dark:text-zinc-300">{fmtDateTime(profile.lastLoginAt)}</span></span>
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 page-subtitle">
+                                <span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Joined <span className="text-fg-2">{fmtDate(profile.createdAt)}</span></span>
+                                <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Last sign-in <span className="text-fg-2">{fmtDateTime(profile.lastLoginAt)}</span></span>
                             </div>
                         </div>
+                        </div>
 
-                        <div className="shrink-0 sm:min-w-[220px]">
-                            <p className={`${labelCls} mb-1.5`}>Sign-in methods</p>
+                        {/* Phones/tablets: its own band under a hairline; desktop: right column. */}
+                        <div className="shrink-0 md:min-w-[220px] pt-4 md:pt-0 md:pl-6 border-t md:border-t-0 md:border-l border-zinc-100 dark:border-white/5">
+                            <p className="eyebrow mb-1.5">Sign-in methods</p>
                             <div className="flex gap-1.5">
                                 {["credentials", "google"].map(p => {
                                     const on = profile.providers.includes(p);
                                     return (
-                                        <span key={p} className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest px-2.5 py-1.5 rounded-lg border ${on ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-zinc-100 dark:bg-white/5 text-zinc-400 border-zinc-200 dark:border-white/10"}`}>
-                                            {on && <Check className="w-3 h-3" strokeWidth={3} />}
+                                        <span key={p} className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border ${on ? "bg-accent/10 text-accent border-accent/20" : "bg-zinc-100 dark:bg-white/5 text-fg-muted border-zinc-200 dark:border-white/10"}`}>
+                                            {on && <Check className="w-3 h-3" strokeWidth={3} aria-hidden />}
                                             {p === "credentials" ? "Password" : "Google"}
+                                            <span className="sr-only">{on ? " (connected)" : " (not connected)"}</span>
                                         </span>
                                     );
                                 })}
                             </div>
 
-                            {/* Connect / disconnect Google */}
-                            <div className="mt-3">
-                                {googleLinked ? (
-                                    <button
-                                        onClick={unlinkGoogle}
-                                        disabled={linkingGoogle || !profile.hasPassword}
-                                        title={profile.hasPassword ? "Disconnect Google" : "Set a password first"}
-                                        className="text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:text-red-500 disabled:hover:text-zinc-400 disabled:opacity-50 transition-colors"
-                                    >
-                                        {linkingGoogle ? "Working…" : "Disconnect Google"}
-                                    </button>
-                                ) : googleClientId ? (
-                                    <GoogleSignInButton
-                                        clientId={googleClientId}
-                                        disabled={linkingGoogle}
-                                        onCredential={linkGoogle}
-                                    />
-                                ) : (
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 leading-relaxed max-w-[220px]">
-                                        Google sign-in isn&apos;t configured — set <span className="text-zinc-500">GOOGLE_CLIENT_ID</span> in .env
-                                    </p>
-                                )}
-                            </div>
+                            {/* Connect / disconnect Google. When Google sign-in isn't
+                                configured on the server there's nothing to offer — no row. */}
+                            {(googleLinked || googleClientId) && (
+                                <div className="mt-3">
+                                    {googleLinked ? (
+                                        <button
+                                            type="button"
+                                            onClick={unlinkGoogle}
+                                            disabled={linkingGoogle || !profile.hasPassword}
+                                            title={profile.hasPassword ? "Disconnect Google" : "Set a password first"}
+                                            className="btn btn-ghost btn-sm min-h-11 -ml-3 hover:text-red-600 dark:hover:text-red-400"
+                                        >
+                                            {linkingGoogle ? "Working…" : "Disconnect Google"}
+                                        </button>
+                                    ) : googleClientId ? (
+                                        <GoogleSignInButton
+                                            clientId={googleClientId}
+                                            disabled={linkingGoogle}
+                                            onCredential={linkGoogle}
+                                        />
+                                    ) : null}
+                                </div>
+                            )}
                         </div>
                     </div>
-                </div>
+                </section>
 
-                {/* Activity */}
-                <div>
-                    <h2 className="text-sm font-black uppercase tracking-tighter italic mb-3">Your Activity</h2>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                        {stats.map(s => (
-                            <div key={s.label} className="card p-4 sm:p-5">
-                                <s.icon className={`w-4 h-4 mb-2 ${s.tone}`} strokeWidth={2} />
-                                <p className="text-2xl font-black font-mono tabular-nums tracking-tighter">{s.val}</p>
-                                <p className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest mt-0.5">{s.label}</p>
-                            </div>
-                        ))}
-                    </div>
-                    {profile.stats.trades > 0 && (
-                        <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest mt-3">
-                            Trading between {fmtDate(profile.stats.firstTrade)} and {fmtDate(profile.stats.lastTrade)}
-                        </p>
-                    )}
-                </div>
+                {/* Activity — five small counts in one strip rather than five
+                    tiles, which left an orphan tile on phones and tablets. */}
+                <section>
+                    <SectionHeader title="Your activity" />
+                    <StatStrip
+                        cols="sm:grid-cols-5"
+                        items={stats.map(s => ({ label: s.label, value: s.val, icon: s.icon }))}
+                        footer={profile.stats.trades > 0
+                            ? <>Trading between <span className="text-fg-2">{fmtDate(profile.stats.firstTrade)}</span> and <span className="text-fg-2">{fmtDate(profile.stats.lastTrade)}</span></>
+                            : undefined}
+                    />
+                </section>
 
                 {/* Both cards share one field-row rhythm (`fieldCls` + `space-y-3`)
                     and push their button down with `mt-auto`, so the two columns
                     line up row-for-row and end at the same height. */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch">
                     {/* Account details */}
-                    <div className={cardCls}>
-                        <h2 className={cardTitleCls}>Account Details</h2>
-                        <p className={cardSubCls}>Your name is shown in the sidebar and on your account.</p>
+                    <section className={cardCls}>
+                        <h2 className={`${cardTitleCls} flex items-center gap-2`}>
+                            <UserRound className="w-[18px] h-[18px] shrink-0 text-accent" strokeWidth={2} aria-hidden /> Account details
+                        </h2>
+                        <p className={cardSubCls}>Your name is shown in the menu and on your account.</p>
 
                         <div className="space-y-3">
                             <div className={fieldCls}>
@@ -349,26 +347,27 @@ export default function ProfilePage() {
                                 />
                             </div>
                             <div className={fieldCls}>
-                                <label htmlFor="pf-email" className={labelCls}>Email · not editable</label>
+                                <label htmlFor="pf-email" className={labelCls}>Email <span className="text-fg-muted font-normal">· can&apos;t be changed</span></label>
                                 <input id="pf-email" value={profile.email} disabled className={`${inputCls} opacity-60 cursor-not-allowed`} />
                             </div>
                         </div>
 
                         <div className="mt-auto pt-4">
                             <button
+                                type="button"
                                 onClick={saveDetails}
                                 disabled={savingName || !name.trim() || !detailsDirty}
                                 className={buttonCls}
                             >
-                                {savingName ? "Saving…" : "Save Changes"}
+                                {savingName ? "Saving…" : "Save changes"}
                             </button>
                         </div>
-                    </div>
+                    </section>
 
                     {/* Password */}
-                    <div className={cardCls}>
+                    <section className={cardCls}>
                         <h2 className={`${cardTitleCls} flex items-center gap-2`}>
-                            <KeyRound className="w-4 h-4 shrink-0" strokeWidth={2} /> {profile.hasPassword ? "Change Password" : "Set a Password"}
+                            <KeyRound className="w-[18px] h-[18px] shrink-0 text-accent" strokeWidth={2} aria-hidden /> {profile.hasPassword ? "Change password" : "Set a password"}
                         </h2>
                         <p className={cardSubCls}>
                             {profile.hasPassword
@@ -395,14 +394,15 @@ export default function ProfilePage() {
 
                         <div className="mt-auto pt-4">
                             <button
+                                type="button"
                                 onClick={savePassword}
                                 disabled={savingPassword || !newPassword || !confirmPassword}
                                 className={buttonCls}
                             >
-                                {savingPassword ? "Saving…" : profile.hasPassword ? "Change Password" : "Set Password"}
+                                {savingPassword ? "Saving…" : profile.hasPassword ? "Change password" : "Set password"}
                             </button>
                         </div>
-                    </div>
+                    </section>
                 </div>
             </main>
         </div>

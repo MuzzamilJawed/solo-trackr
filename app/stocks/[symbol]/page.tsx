@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from 'next/dynamic';
 const TradingChart = dynamic(() => import('../../components/TradingChart'), { ssr: false });
@@ -9,8 +11,25 @@ import StockCard from "../../components/StockCard";
 import FitText from "../../components/FitText";
 import { computePivotLevels, nextLevels } from "../../lib/levels";
 import { circuitLimits, CIRCUIT_CAP } from "../../lib/stockSignals";
-import { Radar, AlertTriangle, ArrowLeft, BarChart3, Newspaper, Star, Lock } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Star, Lock } from "lucide-react";
 import { LOADING_CAPTION } from "../../lib/caption";
+import PageHeader from "../../components/PageHeader";
+import SectionHeader from "../../components/SectionHeader";
+import ChangeBadge from "../../components/ChangeBadge";
+import { useChartTheme } from "../../lib/chartTheme";
+
+/** One price format everywhere: 2 decimals, grouped. */
+const fmt2 = (v: number | null | undefined) =>
+    v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Long grouped figures ("1,176,260,908.50") → "1.18B" so they fit a phone tile.
+ *  Non-numeric strings pass through untouched. Units are unchanged (see TODO(units)). */
+const compactFig = (v: string | number | null | undefined): string => {
+    if (v == null || v === '') return '—';
+    const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[,\s]/g, ''));
+    if (!Number.isFinite(n) || Math.abs(n) < 1e6) return String(v);
+    return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(n);
+};
 
 interface Stock {
     symbol: string;
@@ -31,8 +50,9 @@ export default function StockDetailPage() {
     const params = useParams();
     const symbol = (params.symbol as string)?.toUpperCase();
     const router = useRouter();
-    const { settings } = useSettings();
+    useSettings();
     // PSX is a PKR market — never converted to the display currency.
+    const ct = useChartTheme();
 
     const [stock, setStock] = useState<Stock | null>(null);
     const [relatedStocks, setRelatedStocks] = useState<Stock[]>([]);
@@ -85,7 +105,7 @@ export default function StockDetailPage() {
                 if (s.sector) {
                     const related = data
                         .filter(st => st.sector === s.sector && st.symbol?.toUpperCase() !== symbol)
-                        .slice(0, 5);
+                        .slice(0, 6);
                     setRelatedStocks(related);
                 }
             }
@@ -227,18 +247,10 @@ export default function StockDetailPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-zinc-50 dark:bg-app-dark flex items-center justify-center relative overflow-hidden">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full"></div>
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-indigo-600/10 blur-[120px] rounded-full"></div>
-                <div className="flex flex-col items-center gap-8 relative z-10">
-                    <div className="relative">
-                        <div className="w-20 h-20 border-4 border-blue-600/20 rounded-full"></div>
-                        <div className="w-20 h-20 border-4 border-blue-600 border-t-transparent rounded-full animate-spin absolute top-0 left-0"></div>
-                        <div className="absolute inset-0 flex items-center justify-center text-blue-600"><Radar className="w-8 h-8" strokeWidth={2} /></div>
-                    </div>
-                    <div className="text-center">
-                        <p className="text-zinc-900 dark:text-white font-black uppercase text-xs tracking-[0.4em] animate-pulse">{LOADING_CAPTION}</p>
-                    </div>
+            <div className="min-h-screen flex items-center justify-center p-6">
+                <div className="flex flex-col items-center gap-4" role="status" aria-live="polite">
+                    <div className="w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" aria-hidden />
+                    <p className="page-subtitle">{LOADING_CAPTION}</p>
                 </div>
             </div>
         );
@@ -246,371 +258,302 @@ export default function StockDetailPage() {
 
     if (!stock) {
         return (
-            <div className="min-h-screen bg-zinc-50 dark:bg-app-dark flex items-center justify-center relative overflow-hidden">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-red-600/10 blur-[120px] rounded-full"></div>
-                <div className="flex flex-col items-center gap-8 relative z-10 p-8 text-center bg-white/40 dark:bg-white/[0.02] backdrop-blur-3xl rounded-[3rem] border border-white/10 shadow-2xl">
-                    <div className="w-20 h-20 bg-red-600/10 rounded-full flex items-center justify-center mb-4"><AlertTriangle className="w-8 h-8 text-red-500" strokeWidth={2} /></div>
-                    <h1 className="text-3xl font-black text-zinc-900 dark:text-white italic uppercase tracking-tighter mb-2">Terminal Error</h1>
-                    <p className="text-zinc-500 mb-8 uppercase text-[11px] tracking-[0.2em] font-black">No market data footprint for {symbol}</p>
-                    <button onClick={() => router.push('/stocks')} className="bg-blue-600 text-white px-10 py-5 rounded-2xl font-black uppercase text-[11px] tracking-[0.3em] hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20 active:scale-95">Back to Market Explorer</button>
+            <div className="min-h-screen flex items-center justify-center p-4">
+                <div className="card-empty p-8 sm:p-12 text-center max-w-md w-full flex flex-col items-center gap-3">
+                    <AlertTriangle className="w-8 h-8 text-amber-500" strokeWidth={2} aria-hidden />
+                    <h1 className="section-title text-fg">No data for {symbol}</h1>
+                    <p className="page-subtitle">We couldn&apos;t find this symbol in today&apos;s PSX market data.</p>
+                    <button onClick={() => router.push('/stocks')} className="btn btn-primary btn-lg mt-2">
+                        <ArrowLeft className="w-4 h-4" aria-hidden /> Back to PSX stocks
+                    </button>
                 </div>
             </div>
         );
     }
-
-    const isPositive = stock.change >= 0;
 
     // Support / resistance (pivot points) from the session high/low/close
     const srLevels = computePivotLevels(stock.high, stock.low, stock.currentPrice);
     const srNext = (srLevels && typeof stock.currentPrice === 'number')
         ? nextLevels(stock.currentPrice, srLevels)
         : { nextResistance: null as number | null, nextSupport: null as number | null };
-    const fmtSR = (v: number | null | undefined) =>
-        v == null ? '—' : `Rs.${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const srPriceLines = [
-        ...(srNext.nextResistance != null ? [{ price: srNext.nextResistance, color: '#ef4444', title: 'Resistance' }] : []),
-        ...(srNext.nextSupport != null ? [{ price: srNext.nextSupport, color: '#22c55e', title: 'Support' }] : []),
+        ...(srNext.nextResistance != null ? [{ price: srNext.nextResistance, color: ct.down, title: 'Resistance' }] : []),
+        ...(srNext.nextSupport != null ? [{ price: srNext.nextSupport, color: ct.up, title: 'Support' }] : []),
     ];
 
     // The day's upper / lower lock prices — fixed for the session off LDCP.
     const circuit = circuitLimits(stock.ldcp, stock.currentPrice, stock.change);
-    const fmtLock = (v: number) => `Rs.${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const metaRow = (label: string, value: ReactNode, valueClass = "text-fg") => (
+        <div className="flex justify-between items-center gap-3 py-2">
+            <span className="text-sm text-fg-muted">{label}</span>
+            <span className={`num text-sm font-semibold text-right ${typeof value === "string" && /^n\/?a$/i.test(value.trim()) ? "text-fg-subtle" : valueClass}`}>{typeof value === "string" && /^n\/?a$/i.test(value.trim()) ? "—" : value}</span>
+        </div>
+    );
+    // A zero bid/ask or "N/A" from the feed means "no quote", not a price of 0.00.
+    const orNone = (v: unknown) => {
+        const t = String(v ?? '').trim();
+        return !t || /^n\/?a$/i.test(t) || Number(t.replace(/,/g, '')) === 0 ? '—' : t;
+    };
+    // "+12.5%" / "-3.1%" strings from the detail feed → token colour.
+    const signTone = (v: string) => (v?.includes('-') ? 'text-down' : /[1-9]/.test(v || '') ? 'text-up' : 'text-flat');
 
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark selection:bg-blue-500/30">
-            {/* Header */}
-            <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 flex justify-between items-center gap-4">
-                    <div className="flex items-center gap-3 sm:gap-6 min-w-0 flex-1">
-                        <button onClick={() => router.push('/stocks')} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-zinc-100 dark:bg-white/5 flex items-center justify-center group shrink-0">
-                            <ArrowLeft className="w-5 h-5 text-zinc-500 group-hover:text-blue-500 transition-colors" strokeWidth={2} />
-                        </button>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl sm:text-3xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter leading-none truncate">{stock.symbol}</h1>
-                                <span className="text-[10px] sm:text-[11px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded uppercase tracking-widest shrink-0">PSX</span>
-                            </div>
-                            <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.1em] sm:tracking-[0.2em] mt-1 sm:mt-2 flex items-center gap-2 truncate">
-                                {stock.name}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="min-h-screen selection:bg-accent/30">
+            <PageHeader
+                title={stock.symbol}
+                subtitle={<>{stock.name} · PSX</>}
+                actions={
+                    <>
                         <button
-                            onClick={() => router.push(`/stocks/report/${symbol}?exchange=PSX&from=stock`)}
-                            className="flex items-center gap-1.5 px-2.5 sm:px-4 py-2 sm:py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-blue-600/20 active:scale-95 shrink-0"
+                            onClick={() => router.push('/stocks')}
+                            className="btn btn-ghost btn-sm min-w-11 min-h-11 sm:min-h-9 px-2.5"
+                            aria-label="Back to PSX stocks"
+                        >
+                            <ArrowLeft className="w-4 h-4" aria-hidden />
+                        </button>
+                        <Link
+                            href={`/stocks/report/${symbol}?exchange=PSX&from=stock`}
+                            className="btn btn-primary btn-sm min-h-11 sm:min-h-9"
                             title="View full equity research report"
                         >
-                            <BarChart3 className="w-4 h-4" strokeWidth={2} />
-                            <span className="hidden sm:inline">Full Report</span>
-                        </button>
-                        <div className="text-right shrink-0 max-w-[45vw] sm:max-w-none">
-                            <FitText className="text-xl sm:text-3xl font-black text-zinc-900 dark:text-white font-mono tracking-tighter leading-none">
-                                Rs.{stock.currentPrice?.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                            <BarChart3 className="w-4 h-4" aria-hidden />
+                            <span className="hidden sm:inline">Full report</span>
+                            <span className="sm:hidden">Report</span>
+                        </Link>
+                    </>
+                }
+            />
+
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
+                {/* Price hero: the last price leads, the session figures sit in one
+                    divided row underneath instead of four oversized tiles. */}
+                <section className="card overflow-hidden" aria-label="Current price">
+                    <div className="p-4 sm:p-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+                        <div className="min-w-0">
+                            <p className="eyebrow mb-1">Last price</p>
+                            <FitText className="kpi-value sm:text-[2rem] text-fg">
+                                <span className="text-fg-muted font-medium text-[0.6em] mr-1">Rs</span>
+                                <span className="num">{fmt2(stock.currentPrice)}</span>
                             </FitText>
-                            <p className={`text-[11px] sm:text-sm font-black flex items-center justify-end gap-1 mt-1 ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
-                                {isPositive ? '▲' : '▼'}{Math.abs(stock.change).toFixed(2)} ({Math.abs(stock.changePercent).toFixed(2)}%)
-                            </p>
+                        </div>
+                        <div className="flex items-center gap-2 pb-0.5">
+                            <ChangeBadge value={stock.changePercent} variant="pill" className="text-sm" />
+                            <ChangeBadge value={stock.change} showArrow={false} format={(a) => `Rs ${fmt2(a)}`} className="text-sm" />
                         </div>
                     </div>
-                </div>
-            </header>
-
-            <main className="page-shell mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-8 sm:space-y-12">
-                {/* Metrics Grid */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-8">
-                    {[
-                        { label: "Execution High", value: `Rs.${stock.high?.toFixed(1)}`, sub: "Daily Range High", color: 'text-green-500' },
-                        { label: "Execution Low", value: `Rs.${stock.low?.toFixed(1)}`, sub: "Daily Range Low", color: 'text-red-500' },
-                        { label: "Market Volume", value: stock.volume, sub: "Traded Shares", color: 'text-blue-500' },
-                        { label: "Settle Price", value: `Rs.${stock.open?.toFixed(1)}`, sub: "Session Opening", color: 'text-zinc-500' },
-                    ].map((stat, i) => (
-                        <div key={i} className="card p-4 sm:p-8">
-                            <p className="text-[7px] sm:text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1 sm:mb-2">{stat.label}</p>
-                            <div className="text-sm sm:text-2xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter mb-0.5 sm:mb-1">{stat.value}</div>
-                            <div className={`text-[10px] sm:text-[11px] font-black ${stat.color}`}>{stat.sub}</div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Daily circuit limits — the prices PSX will halt trading at today */}
-                {circuit && (
-                    <div className="card p-4 sm:p-8">
-                        <div className="flex items-start justify-between gap-3 mb-4">
-                            <div className="min-w-0">
-                                <h2 className="text-base sm:text-xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Circuit Limits</h2>
-                                <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-widest mt-0.5">
-                                    ±{CIRCUIT_CAP}% of LDCP {fmtLock(circuit.ldcp)} · Today
-                                </p>
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-100 dark:border-white/5 -mb-px -mr-px">
+                        {([
+                            ["Open", `Rs ${fmt2(stock.open)}`],
+                            ["Day high", `Rs ${fmt2(stock.high)}`],
+                            ["Day low", `Rs ${fmt2(stock.low)}`],
+                            ["Volume", compactFig(stock.volume)],
+                        ] as const).map(([label, value]) => (
+                            <div key={label} className="min-w-0 px-4 sm:px-6 py-3 sm:py-4 border-r border-b border-zinc-100 dark:border-white/5">
+                                <dt className="eyebrow">{label}</dt>
+                                <dd className="num mt-1 text-base sm:text-lg font-semibold text-fg truncate">{value}</dd>
                             </div>
-                            {(circuit.status === 'upper-lock' || circuit.status === 'lower-lock') && (
-                                <span className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${circuit.status === 'upper-lock'
-                                    ? 'bg-green-500/15 text-green-600 dark:text-green-400'
-                                    : 'bg-red-500/15 text-red-600 dark:text-red-400'}`}>
-                                    <Lock className="w-3 h-3 shrink-0" strokeWidth={2.5} />
-                                    {circuit.status === 'upper-lock' ? 'Upper lock' : 'Lower lock'}
-                                </span>
-                            )}
-                        </div>
+                        ))}
+                    </dl>
+                </section>
 
-                        <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                            <div className="min-w-0 rounded-xl sm:rounded-2xl bg-red-500/[0.06] border border-red-500/15 p-2.5 sm:p-4">
-                                <p className="text-[10px] font-black text-red-600/80 dark:text-red-400/80 uppercase tracking-widest mb-1">Lower Lock</p>
-                                <FitText className="text-sm sm:text-xl font-black font-mono tabular-nums text-red-600 dark:text-red-400">
-                                    {fmtLock(circuit.lower)}
-                                </FitText>
-                                <p className="text-[10px] font-bold text-zinc-400 mt-1">{circuit.toLowerPct.toFixed(2)}% below</p>
-                            </div>
-                            <div className="min-w-0 rounded-xl sm:rounded-2xl bg-green-500/[0.06] border border-green-500/15 p-2.5 sm:p-4">
-                                <p className="text-[10px] font-black text-green-600/80 dark:text-green-400/80 uppercase tracking-widest mb-1">Upper Lock</p>
-                                <FitText className="text-sm sm:text-xl font-black font-mono tabular-nums text-green-600 dark:text-green-400">
-                                    {fmtLock(circuit.upper)}
-                                </FitText>
-                                <p className="text-[10px] font-bold text-zinc-400 mt-1">{circuit.toUpperPct.toFixed(2)}% to go</p>
-                            </div>
-                        </div>
-
-                        {/* Where the price currently sits inside the allowed band */}
-                        <div className="mt-4">
-                            <div className="relative h-2 rounded-full bg-gradient-to-r from-red-500/40 via-zinc-200 dark:via-zinc-700 to-green-500/40">
-                                <div
-                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white dark:border-zinc-900 shadow"
-                                    style={{ left: `${circuit.position}%` }}
-                                    title={`Trading at ${fmtLock(stock.currentPrice)}`}
-                                />
-                            </div>
-                            <div className="flex justify-between mt-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                                <span>{fmtLock(circuit.lower)}</span>
-                                <span className="text-zinc-500 dark:text-zinc-300">Now {fmtLock(stock.currentPrice)}</span>
-                                <span>{fmtLock(circuit.upper)}</span>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Support / Resistance */}
-                {srLevels && (
-                    <div className="card p-4 sm:p-8">
-                        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-                            <div>
-                                <h2 className="text-base sm:text-xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Support &amp; Resistance</h2>
-                                <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-widest mt-0.5">Pivot Levels · Session High / Low</p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-500/10 border border-green-500/20">
-                                    <span className="text-[10px] font-black text-green-600/80 dark:text-green-400/80 uppercase tracking-widest">Next Support</span>
-                                    <span className="text-xs sm:text-sm font-black font-mono text-green-600 dark:text-green-400 tabular-nums">{fmtSR(srNext.nextSupport)}</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20">
-                                    <span className="text-[10px] font-black text-red-600/80 dark:text-red-400/80 uppercase tracking-widest">Next Resistance</span>
-                                    <span className="text-xs sm:text-sm font-black font-mono text-red-600 dark:text-red-400 tabular-nums">{fmtSR(srNext.nextResistance)}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-3">
-                            {[
-                                { label: 'S3', val: srLevels.s3, tone: 'text-green-600 dark:text-green-400' },
-                                { label: 'S2', val: srLevels.s2, tone: 'text-green-600 dark:text-green-400' },
-                                { label: 'S1', val: srLevels.s1, tone: 'text-green-600 dark:text-green-400' },
-                                { label: 'PIVOT', val: srLevels.pivot, tone: 'text-zinc-900 dark:text-white' },
-                                { label: 'R1', val: srLevels.r1, tone: 'text-red-600 dark:text-red-400' },
-                                { label: 'R2', val: srLevels.r2, tone: 'text-red-600 dark:text-red-400' },
-                                { label: 'R3', val: srLevels.r3, tone: 'text-red-600 dark:text-red-400' },
-                            ].map((lvl) => (
-                                <div key={lvl.label} className="card-inset px-2 py-2.5 text-center">
-                                    <p className="text-[10px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-widest mb-0.5">{lvl.label}</p>
-                                    <p className={`text-[11px] sm:text-xs font-black font-mono tabular-nums truncate ${lvl.tone}`}>{fmtSR(lvl.val)}</p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* Main Technical Terminal */}
-                <div className="card p-4 sm:p-10 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 p-12 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity hidden sm:block">
-                        <span className="text-[12rem] font-black italic text-blue-500 uppercase select-none">{stock.symbol}</span>
-                    </div>
-
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 sm:gap-8 mb-6 sm:mb-12 relative z-10">
-                        <div>
-                            <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Performance Terminal</h2>
-                            <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-widest mt-1">High-Precision Candlestick Feed / SMA (20)</p>
-                        </div>
-                    </div>
-
-                    <div className="h-[400px] sm:h-[600px] w-full relative z-10">
+                {/* Price chart — TradingChart renders its own "Price chart" eyebrow + title */}
+                <section className="card p-4 sm:p-6">
+                    <div className="h-[400px] sm:h-[480px] lg:h-[540px] w-full relative">
                         {chartLoading && (
-                            <div className="absolute inset-0 z-20 bg-white/50 dark:bg-black/50 backdrop-blur-sm flex items-center justify-center rounded-[3.5rem]">
+                            <div className="absolute inset-0 z-20 bg-white/60 dark:bg-black/50 backdrop-blur-sm flex items-center justify-center rounded-2xl" role="status">
                                 <div className="flex flex-col items-center gap-3">
-                                    <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                                    <p className="text-[11px] font-black uppercase text-blue-600 tracking-[0.3em]">Querying Global History...</p>
+                                    <div className="w-8 h-8 border-4 border-accent/20 border-t-accent rounded-full animate-spin" aria-hidden />
+                                    <p className="page-subtitle">Loading price history…</p>
                                 </div>
                             </div>
                         )}
                         <TradingChart
-                            title={`${stock.symbol} Technical Roadmap`}
+                            title={`${stock.symbol} price`}
                             data={candles}
                             currentTimeframe={timeframe}
                             onTimeframeChange={setTimeframe}
-                            currencySymbol="Rs."
+                            currencySymbol="Rs "
                             seamless={true}
                             priceLines={srPriceLines}
                         />
                     </div>
-                </div>
+                </section>
 
-                {/* Deep Analytics & Fundamentals */}
-                <div className="space-y-8 animate-in fade-in slide-in-from-bottom-5 duration-700">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <BarChart3 className="w-6 h-6 text-blue-500" strokeWidth={2} />
-                            <h3 className="text-xl font-black uppercase italic tracking-tighter dark:text-white">Market Depth & Fundamentals</h3>
-                        </div>
-                        {(detailLoading || deepDetails) && (
-                            <div className="flex items-center gap-2 px-3 py-1 bg-blue-600/10 border border-blue-600/20 rounded-full">
-                                <div className={`w-1.5 h-1.5 bg-blue-600 rounded-full ${detailLoading ? 'animate-bounce' : 'animate-pulse'}`}></div>
-                                <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest">{detailLoading ? 'Querying DPS...' : 'Live Terminal Feed'}</span>
+                {/* Circuit band + pivot levels: side by side on wide screens. */}
+                {(circuit || srLevels) && (
+                <div className={`grid grid-cols-1 ${circuit && srLevels ? 'lg:grid-cols-2' : ''} gap-6 sm:gap-8 lg:gap-6 items-stretch`}>
+                {/* Daily circuit limits — the prices PSX will halt trading at today */}
+                {circuit && (
+                    <section className="card p-4 sm:p-6 flex flex-col">
+                        <SectionHeader
+                            title="Circuit limits"
+                            icon={<Lock />}
+                            subtitle={<>±{CIRCUIT_CAP}% of last close (<span className="num">Rs {fmt2(circuit.ldcp)}</span>), today</>}
+                            right={(circuit.status === 'upper-lock' || circuit.status === 'lower-lock') ? (
+                                <span className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${circuit.status === 'upper-lock' ? 'bg-up/10 text-up' : 'bg-down/10 text-down'}`}>
+                                    <Lock className="w-3 h-3 shrink-0" strokeWidth={2.5} aria-hidden />
+                                    {circuit.status === 'upper-lock' ? 'Upper lock' : 'Lower lock'}
+                                </span>
+                            ) : undefined}
+                        />
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="card-inset min-w-0 p-3 sm:p-4">
+                                <p className="eyebrow mb-1">Lower lock</p>
+                                <FitText className="num text-base sm:text-xl font-bold text-down">Rs {fmt2(circuit.lower)}</FitText>
+                                <p className="text-xs text-fg-muted mt-1"><span className="num">{circuit.toLowerPct.toFixed(2)}%</span> below</p>
                             </div>
-                        )}
-                    </div>
+                            <div className="card-inset min-w-0 p-3 sm:p-4">
+                                <p className="eyebrow mb-1">Upper lock</p>
+                                <FitText className="num text-base sm:text-xl font-bold text-up">Rs {fmt2(circuit.upper)}</FitText>
+                                <p className="text-xs text-fg-muted mt-1"><span className="num">{circuit.toUpperPct.toFixed(2)}%</span> to go</p>
+                            </div>
+                        </div>
+
+                        {/* Where the price currently sits inside the allowed band */}
+                        <div className="mt-auto pt-4">
+                            <div className="relative h-2 rounded-full bg-gradient-to-r from-down/40 via-zinc-200 dark:via-zinc-700 to-up/40">
+                                <div
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-accent border-2 border-white dark:border-zinc-900 shadow"
+                                    style={{ left: `${circuit.position}%` }}
+                                    title={`Trading at Rs ${fmt2(stock.currentPrice)}`}
+                                />
+                            </div>
+                            <div className="flex justify-between gap-2 mt-1.5 text-xs text-fg-muted">
+                                <span className="num">{fmt2(circuit.lower)}</span>
+                                <span className="text-fg-2">Now <span className="num">{fmt2(stock.currentPrice)}</span></span>
+                                <span className="num">{fmt2(circuit.upper)}</span>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* Support / Resistance */}
+                {srLevels && (
+                    <section className="card p-4 sm:p-6">
+                        <SectionHeader title="Support & resistance" subtitle="Pivot levels from today's high, low and close" />
+                        <div className="grid grid-cols-2 gap-3 mb-4">
+                            <div className="card-inset p-3">
+                                <p className="eyebrow mb-0.5">Next support</p>
+                                <p className="num text-sm sm:text-base font-semibold text-up">{srNext.nextSupport == null ? '—' : `Rs ${fmt2(srNext.nextSupport)}`}</p>
+                            </div>
+                            <div className="card-inset p-3">
+                                <p className="eyebrow mb-0.5">Next resistance</p>
+                                <p className="num text-sm sm:text-base font-semibold text-down">{srNext.nextResistance == null ? '—' : `Rs ${fmt2(srNext.nextResistance)}`}</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-7 gap-1.5 sm:gap-2">
+                            {[
+                                { label: 'S3', val: srLevels.s3, tone: 'text-up' },
+                                { label: 'S2', val: srLevels.s2, tone: 'text-up' },
+                                { label: 'S1', val: srLevels.s1, tone: 'text-up' },
+                                { label: 'Pivot', val: srLevels.pivot, tone: 'text-fg', wide: true },
+                                { label: 'R1', val: srLevels.r1, tone: 'text-down' },
+                                { label: 'R2', val: srLevels.r2, tone: 'text-down' },
+                                { label: 'R3', val: srLevels.r3, tone: 'text-down' },
+                            ].map((lvl) => (
+                                <div key={lvl.label} className={`card-inset px-2 py-2.5 text-center min-w-0 ${lvl.wide ? 'col-span-3 sm:col-span-1' : ''}`}>
+                                    <p className="eyebrow mb-0.5">{lvl.label}</p>
+                                    <p className={`num text-xs sm:text-sm font-semibold ${lvl.tone}`}>{fmt2(lvl.val)}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+                </div>
+                )}
+
+                {/* Market depth & fundamentals */}
+                <section>
+                    <SectionHeader
+                        title="Market depth & fundamentals"
+                        icon={<BarChart3 />}
+                        right={detailLoading ? <span className="page-subtitle shrink-0" role="status">Loading…</span> : undefined}
+                    />
 
                     {!deepDetails && detailLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 animate-pulse">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 animate-pulse">
                             {[1, 2, 3, 4].map(i => (
-                                <div key={i} className="h-48 bg-zinc-100 dark:bg-white/5 rounded-[2rem] border border-zinc-200 dark:border-white/5"></div>
+                                <div key={i} className="card h-48" />
                             ))}
                         </div>
                     ) : deepDetails ? (
-                        <>
-                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-                                {/* Trading Limits */}
-                                <div className="card p-6 space-y-6">
-                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5 pb-3">Execution Bounds</p>
-                                    <div className="space-y-4">
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">Circuit Breaker</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">{deepDetails.limits.circuitBreaker}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">Day Range</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">{deepDetails.performance.dayRange}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">52-Week Range</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">{deepDetails.performance.yearRange}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center border-t border-zinc-50 dark:border-white/5 pt-4">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase font-black">LDCP (Ref)</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">Rs.{deepDetails.limits.ldcp}</span>
-                                        </div>
+                        <div className="space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                                <div className="card p-4 sm:p-5">
+                                    <SectionHeader as="h3" title="Trading limits" />
+                                    <div className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        {metaRow("Circuit breaker", deepDetails.limits.circuitBreaker)}
+                                        {metaRow("Day range", deepDetails.performance.dayRange)}
+                                        {metaRow("52-week range", deepDetails.performance.yearRange)}
+                                        {metaRow("Last close (LDCP)", `Rs ${deepDetails.limits.ldcp}`)}
                                     </div>
                                 </div>
 
-                                {/* Order Book */}
-                                <div className="card p-6 space-y-6">
-                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5 pb-3">Order Imbalance</p>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="bg-green-500/5 p-4 rounded-2xl border border-green-500/10">
-                                            <p className="text-[10px] font-black text-green-600 uppercase mb-1">Bid Price</p>
-                                            <p className="text-lg font-black text-green-600 font-mono italic">{deepDetails.orderBook.bid}</p>
-                                            <p className="text-[10px] font-bold text-zinc-500 uppercase mt-1 flex items-center gap-1.5 truncate">
-                                                <span className="w-1 h-1 bg-green-500 rounded-full"></span>
-                                                Vol: {deepDetails.orderBook.bidVol}
-                                            </p>
+                                <div className="card p-4 sm:p-5">
+                                    <SectionHeader as="h3" title="Order book" />
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="card-inset p-3 min-w-0">
+                                            <p className="eyebrow mb-1">Bid</p>
+                                            <p className="num text-lg font-bold text-fg truncate">{orNone(deepDetails.orderBook.bid)}</p>
+                                            <p className="text-xs text-fg-muted mt-1 truncate">Vol <span className="num">{deepDetails.orderBook.bidVol}</span></p>
                                         </div>
-                                        <div className="bg-red-500/5 p-4 rounded-2xl border border-red-500/10">
-                                            <p className="text-[10px] font-black text-red-600 uppercase mb-1">Ask Price</p>
-                                            <p className="text-lg font-black text-red-600 font-mono italic">{deepDetails.orderBook.ask}</p>
-                                            <p className="text-[10px] font-bold text-zinc-500 uppercase mt-1 flex items-center gap-1.5 truncate">
-                                                <span className="w-1 h-1 bg-red-500 rounded-full"></span>
-                                                Vol: {deepDetails.orderBook.askVol}
-                                            </p>
+                                        <div className="card-inset p-3 min-w-0">
+                                            <p className="eyebrow mb-1">Ask</p>
+                                            <p className="num text-lg font-bold text-fg truncate">{orNone(deepDetails.orderBook.ask)}</p>
+                                            <p className="text-xs text-fg-muted mt-1 truncate">Vol <span className="num">{deepDetails.orderBook.askVol}</span></p>
                                         </div>
                                     </div>
-                                    <div className="flex justify-between items-center px-1">
-                                        <span className="text-[11px] font-bold text-zinc-500 uppercase">Haircut / VAR</span>
-                                        <span className="text-[11px] font-black text-zinc-900 dark:text-white font-mono">{deepDetails.limits.haircut}% / {deepDetails.limits.var}%</span>
+                                    <div className="mt-2">
+                                        {metaRow("Haircut / VaR", `${deepDetails.limits.haircut}% / ${deepDetails.limits.var}%`)}
                                     </div>
                                 </div>
 
-                                {/* Valuation Matrix */}
-                                <div className="card p-6 space-y-6">
-                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5 pb-3">Valuation Matrix</p>
-                                    <div className="space-y-4">
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">P/E Ratio (TTM)</span>
-                                            <span className="text-xs font-black text-blue-600 font-mono">{deepDetails.ratios.pe}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">EPS (TTM)</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">{deepDetails.ratios.eps}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">Dividend Yield</span>
-                                            <span className="text-xs font-black text-green-500 font-mono">{deepDetails.ratios.divYield}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">Beta 1Y</span>
-                                            <span className="text-xs font-black text-zinc-900 dark:text-white font-mono">{deepDetails.ratios.beta}</span>
-                                        </div>
+                                <div className="card p-4 sm:p-5">
+                                    <SectionHeader as="h3" title="Valuation" />
+                                    <div className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        {metaRow("P/E (TTM)", deepDetails.ratios.pe)}
+                                        {metaRow("EPS (TTM)", deepDetails.ratios.eps)}
+                                        {metaRow("Dividend yield", deepDetails.ratios.divYield)}
+                                        {metaRow("Beta (1Y)", deepDetails.ratios.beta)}
                                     </div>
                                 </div>
 
-                                {/* Performance & Profile */}
-                                <div className="card p-6 space-y-6">
-                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5 pb-3">Market Performance</p>
-                                    <div className="space-y-3">
-                                        <div className="flex justify-between items-center p-3 bg-zinc-50 dark:bg-white/[0.03] rounded-xl">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">YTD Change</span>
-                                            <span className={`text-xs font-black font-mono ${deepDetails.performance.ytd.includes('-') ? 'text-red-500' : 'text-green-500'}`}>{deepDetails.performance.ytd}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center p-3 bg-zinc-50 dark:bg-white/[0.03] rounded-xl">
-                                            <span className="text-[11px] font-bold text-zinc-500 uppercase">1-Year Return</span>
-                                            <span className={`text-xs font-black font-mono ${deepDetails.performance.oneYear.includes('-') ? 'text-red-500' : 'text-green-500'}`}>{deepDetails.performance.oneYear}</span>
-                                        </div>
-                                        <div className="pt-2">
-                                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Market Cap</p>
-                                            <p className="text-sm font-black text-zinc-900 dark:text-white italic tracking-tighter truncate">{deepDetails.ratios.marketCap}</p>
-                                        </div>
+                                <div className="card p-4 sm:p-5">
+                                    <SectionHeader as="h3" title="Performance" />
+                                    <div className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        {metaRow("Year to date", deepDetails.performance.ytd, signTone(deepDetails.performance.ytd))}
+                                        {metaRow("1 year", deepDetails.performance.oneYear, signTone(deepDetails.performance.oneYear))}
+                                        {metaRow("Market cap", compactFig(deepDetails.ratios.marketCap))}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Financial Performance Matrix */}
+                            {/* Financial history */}
                             {deepDetails.financialHistory && deepDetails.financialHistory.years.length > 0 && (
-                                <div className="card p-6 sm:p-10 space-y-8">
-                                    <div className="flex items-center justify-between border-b border-zinc-100 dark:border-white/5 pb-6">
-                                        <div className="space-y-1">
-                                            <p className="text-[11px] font-black text-blue-500 uppercase tracking-widest">Performance Matrix</p>
-                                            <h4 className="text-xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Financial History</h4>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-zinc-500 text-[10px] font-black uppercase tracking-widest">Currency: PKR (Millions)</p>
-                                            <p className="text-zinc-400 text-[10px] font-black uppercase tracking-widest">Reporting: Annualized</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full">
+                                <div className="card p-4 sm:p-6">
+                                    {/* Units: the PSX company page reports these in PKR thousands
+                                        (OGDC FY2024 sales 463,697,861 = Rs 463.7bn, matching its accounts). */}
+                                    <SectionHeader as="h3" title="Financial history" subtitle="PKR thousands · annual" />
+                                    <div className="table-scroll">
+                                        <table className="data-table">
                                             <thead>
                                                 <tr>
-                                                    <th className="text-left py-4 pr-4 text-[11px] font-black text-zinc-400 uppercase tracking-[0.2em] sticky left-0 z-10 bg-white dark:bg-zinc-900">Key Metric</th>
+                                                    <th scope="col" className="sticky left-0 z-10 bg-white dark:bg-zinc-900">Metric</th>
                                                     {deepDetails.financialHistory.years.map((year: string) => (
-                                                        <th key={year} className="text-right py-4 px-6 text-[11px] font-black text-zinc-900 dark:text-white uppercase tracking-[0.2em] bg-zinc-50 dark:bg-white/[0.02] first:rounded-l-xl last:rounded-r-xl">
-                                                            FY {year}
-                                                        </th>
+                                                        <th key={year} scope="col" className="num">FY {year}</th>
                                                     ))}
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-zinc-50 dark:divide-white/5">
+                                            <tbody>
                                                 {deepDetails.financialHistory.data.map((row: any, i: number) => (
-                                                    <tr key={i} className="group hover:bg-zinc-50 dark:hover:bg-white/[0.01] transition-colors">
-                                                        <td className="py-5 text-xs font-black text-zinc-500 uppercase group-hover:text-blue-500 transition-colors italic pr-4 sticky left-0 z-10 bg-white dark:bg-zinc-900">
+                                                    <tr key={i}>
+                                                        <th scope="row" className="sticky left-0 z-10 bg-white dark:bg-zinc-900 !normal-case !tracking-normal !text-[0.8125rem] font-medium text-fg-2 whitespace-nowrap">
                                                             {row.metric}
-                                                        </td>
+                                                        </th>
                                                         {row.values.map((val: string, j: number) => (
-                                                            <td key={j} className={`text-right py-5 px-6 font-mono text-xs font-bold ${val.includes('(') || val.includes('-') ? 'text-red-500' : 'text-zinc-900 dark:text-white'}`}>
+                                                            <td key={j} className={`num ${val.includes('(') || val.includes('-') ? 'text-down' : 'text-fg'}`}>
                                                                 {val}
                                                             </td>
                                                         ))}
@@ -622,107 +565,82 @@ export default function StockDetailPage() {
                                 </div>
                             )}
 
-                            {/* Company Profile (Full-Width Detail) */}
-                            <div className="bg-blue-600/[0.02] dark:bg-blue-600/[0.02] p-6 sm:p-10 rounded-[2.5rem] border border-blue-600/10 flex flex-col xl:flex-row gap-8 items-start xl:items-center justify-between relative overflow-hidden group">
-                                <div className="absolute top-0 right-0 p-8 opacity-[0.03] grayscale pointer-events-none group-hover:opacity-10 transition-opacity">
-                                    <span className="text-7xl sm:text-9xl font-black italic uppercase leading-none">{stock.symbol}</span>
-                                </div>
-                                <div className="space-y-2 relative z-10">
-                                    <div className="flex items-center gap-3 mb-2">
-                                        <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.3em] bg-blue-600/10 px-2 py-1 rounded-md">Equity Profile</span>
-                                        <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.3em]">{deepDetails.profile.registration}</span>
+                            {/* Company profile */}
+                            <div className="card p-4 sm:p-6">
+                                <SectionHeader
+                                    as="h3"
+                                    title={stock.name}
+                                    subtitle={[stock.sector, deepDetails.profile.registration].filter(v => v && orNone(v) !== '—').join(' · ')}
+                                />
+                                <dl className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                    <div className="min-w-0">
+                                        <dt className="eyebrow mb-1">Shares outstanding</dt>
+                                        <dd className="num text-sm font-semibold text-fg truncate" title={String(deepDetails.profile.shares ?? '')}>{compactFig(deepDetails.profile.shares)}</dd>
                                     </div>
-                                    <h4 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">{stock.name}</h4>
-                                    <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">{stock.sector} Segment / Specialized Board</p>
-                                    <div className="flex flex-wrap gap-x-6 sm:gap-x-12 gap-y-6 relative z-10 mt-6">
-                                        <div>
-                                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1 shadow-sm">Shares Outstanding</p>
-                                            <p className="text-sm font-black text-zinc-900 dark:text-white font-mono">{deepDetails.profile.shares}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1 shadow-sm">Free Float</p>
-                                            <p className="text-sm font-black text-zinc-900 dark:text-white font-mono">{deepDetails.profile.freeFloat}</p>
-                                            <p className="text-[10px] font-bold text-blue-500 uppercase mt-1">{deepDetails.profile.freeFloatPercentage} Liquidity</p>
-                                        </div>
-                                        <div className="hidden sm:block">
-                                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Mkt Cap (000's)</p>
-                                            <p className="text-sm font-black text-zinc-900 dark:text-white font-mono">Rs.{deepDetails.profile.marketCapDetailed}</p>
-                                        </div>
-                                        <div className="hidden md:block">
-                                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Incorporation</p>
-                                            <p className="text-sm font-black text-zinc-900 dark:text-white font-mono">{deepDetails.profile.incorporation}</p>
-                                        </div>
+                                    <div className="min-w-0">
+                                        <dt className="eyebrow mb-1">Free float</dt>
+                                        <dd className="num text-sm font-semibold text-fg truncate" title={String(deepDetails.profile.freeFloat ?? '')}>{compactFig(deepDetails.profile.freeFloat)}</dd>
+                                        {orNone(deepDetails.profile.freeFloatPercentage) !== '—' && (
+                                            <dd className="text-xs text-fg-muted mt-0.5"><span className="num">{deepDetails.profile.freeFloatPercentage}</span> of shares</dd>
+                                        )}
                                     </div>
-                                </div>
+                                    <div className="min-w-0">
+                                        <dt className="eyebrow mb-1">Market cap (000&apos;s)</dt>
+                                        <dd className="num text-sm font-semibold text-fg truncate" title={`Rs ${deepDetails.profile.marketCapDetailed ?? ''}`}>Rs {compactFig(deepDetails.profile.marketCapDetailed)}</dd>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <dt className="eyebrow mb-1">Incorporated</dt>
+                                        <dd className="num text-sm font-semibold text-fg truncate">{orNone(deepDetails.profile.incorporation)}</dd>
+                                    </div>
+                                </dl>
                             </div>
-                        </>
+                        </div>
                     ) : (
-                        <div className="card-empty p-6 sm:p-12 text-center">
-                            <p className="text-zinc-500 text-[11px] font-black uppercase tracking-[0.2em]">Detailed Analytics for {symbol} currently offline</p>
+                        <div className="card-empty p-6 sm:p-10 text-center">
+                            <p className="page-subtitle">Detailed figures for {symbol} aren&apos;t available right now.</p>
                         </div>
                     )}
-                </div>
+                </section>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-12">
-                    {/* Intelligence Section */}
-                    <div className="space-y-4 sm:space-y-8">
-                        <div className="flex items-center gap-3">
-                            <Newspaper className="w-6 h-6 sm:w-7 sm:h-7 text-blue-500" strokeWidth={2} />
-                            <h3 className="text-lg sm:text-xl font-black uppercase italic tracking-tighter dark:text-white">Equity Intelligence</h3>
-                        </div>
-                        <div className="card p-6 sm:p-8 relative overflow-hidden group">
-                            <div className="absolute top-0 right-0 p-6 opacity-10 font-black text-3xl sm:text-5xl italic uppercase select-none">BULL</div>
-                            <div className="relative z-10">
-                                <p className="text-[10px] sm:text-[10px] font-black text-blue-500 mb-2 uppercase tracking-widest">LATEST UPDATE</p>
-                                <h4 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white uppercase tracking-tight mb-3 sm:mb-4">{stock.symbol} Liquidity Profile</h4>
-                                <p className="text-xs sm:text-sm leading-relaxed text-zinc-500 dark:text-zinc-400 font-medium line-clamp-3">Automated sentiment analysis suggest that {stock.name} is showing high relative strength compared to the KSE100 index. Volume profile indicates institutional accumulation at current execution levels.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Stock Card Quick Actions */}
-                    <div className="space-y-4 sm:space-y-8">
-                        <div className="flex items-center gap-3">
-                            <Star className="w-6 h-6 sm:w-7 sm:h-7 text-amber-400" strokeWidth={2} />
-                            <h3 className="text-lg sm:text-xl font-black uppercase italic tracking-tighter dark:text-white">Quick Actions</h3>
-                        </div>
-                        <div className="w-full">
+                {/* Quick actions + same-sector peers share a row on wide screens. */}
+                <div className={`grid grid-cols-1 ${relatedStocks.length > 0 ? 'lg:grid-cols-3' : ''} gap-6 sm:gap-8 lg:gap-6`}>
+                    <section className="min-w-0">
+                        <SectionHeader title="Quick actions" icon={<Star />} subtitle="Watchlist, compare or alert" />
+                        <div className={relatedStocks.length > 0 ? '' : 'w-full lg:max-w-md'}>
                             <StockCard
                                 {...stock}
                                 exchange="PSX"
                                 watchlists={watchlists}
                             />
                         </div>
-                    </div>
-                </div>
-
-                {/* Related Stocks Section */}
-                {relatedStocks.length > 0 && (
-                    <section className="space-y-6 pt-6 sm:pt-12 border-t border-zinc-200 dark:border-white/5">
-                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
-                            <h2 className="text-lg sm:text-2xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter">Sector Corollaries: {stock.sector}</h2>
-                            <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest">Comparison Analytics</p>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-                            {relatedStocks.map(s => (
-                                <button
-                                    key={s.symbol}
-                                    onClick={() => router.push(`/stocks/${s.symbol.toLowerCase()}`)}
-                                    className="card text-left p-6 hover:border-blue-500/50 transition-all group"
-                                >
-                                    <div className="flex justify-between items-start mb-3">
-                                        <h3 className="font-black text-zinc-900 dark:text-white group-hover:text-blue-500 transition-colors">{s.symbol}</h3>
-                                        <span className={`text-[11px] font-black ${s.changePercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                            {s.changePercent >= 0 ? '+' : ''}{s.changePercent.toFixed(1)}%
-                                        </span>
-                                    </div>
-                                    <p className="text-[11px] font-bold text-zinc-500 uppercase truncate mb-4">{s.name}</p>
-                                    <p className="text-lg font-black font-mono text-zinc-900 dark:text-white">Rs.{s.currentPrice?.toLocaleString()}</p>
-                                </button>
-                            ))}
-                        </div>
                     </section>
-                )}
+
+                    {relatedStocks.length > 0 && (
+                        <section className="min-w-0 lg:col-span-2">
+                            <SectionHeader title="Same sector" subtitle={stock.sector} />
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 sm:gap-4">
+                                {relatedStocks.map(s => (
+                                    <button
+                                        type="button"
+                                        key={s.symbol}
+                                        onClick={() => router.push(`/stocks/${s.symbol.toLowerCase()}`)}
+                                        className="card text-left p-3.5 sm:p-4 hover:border-accent/40 transition-colors group min-h-11 min-w-0"
+                                    >
+                                        <div className="flex justify-between items-center gap-2 mb-0.5">
+                                            <h3 className="font-semibold text-fg group-hover:text-accent transition-colors truncate">{s.symbol}</h3>
+                                            <ChangeBadge value={s.changePercent} className="text-xs shrink-0" />
+                                        </div>
+                                        <p className="text-xs text-fg-muted truncate mb-2.5">{s.name}</p>
+                                        <p className="text-base font-semibold text-fg">
+                                            <span className="text-fg-muted font-normal text-sm mr-1">Rs</span>
+                                            <span className="num">{fmt2(s.currentPrice)}</span>
+                                        </p>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+                </div>
             </main>
         </div>
     );

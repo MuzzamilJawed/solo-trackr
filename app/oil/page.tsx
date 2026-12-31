@@ -1,6 +1,10 @@
 "use client";
 
-import { Fuel, AlertTriangle, Award, TrendingDown, Search, Bell, LineChart, X } from "lucide-react";
+import { Fuel, Award, TrendingDown, Search, Bell, LineChart, X } from "lucide-react";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import ChangeBadge from "../components/ChangeBadge";
+import LoadErrorBanner from "../components/LoadErrorBanner";
 
 import PageSkeleton from "../components/PageSkeleton";
 import { usePullRefresh } from "../lib/pullRefresh";
@@ -11,7 +15,6 @@ import { useRouter } from "next/navigation";
 import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
-import FitText from "../components/FitText";
 import FreshnessBadge from "../components/FreshnessBadge";
 import { rateOf } from "../lib/currency";
 import { useToast } from "../context/ToastContext";
@@ -19,6 +22,27 @@ import { fetchOilPrices } from "../lib/api";
 import { type OilAlert, type AlertCondition, loadAlerts, persistAlerts, makeAlertId } from "../lib/oilAlerts";
 
 type SortKey = "name" | "price" | "changePercent" | "weekly" | "monthly" | "yearly";
+
+/** Sortable column header. Module-scope so the button keeps focus across sorts. */
+function SortHead({ k, label, className = "", sort, onSort }: {
+  k: SortKey;
+  label: string;
+  className?: string;
+  sort: { key: SortKey; dir: 'asc' | 'desc' };
+  onSort: (k: SortKey) => void;
+}) {
+  const active = sort.key === k;
+  return (
+    <th className={className} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => onSort(k)} className="inline-flex items-center gap-1 min-h-8 uppercase hover:text-accent transition-colors">
+        {label}
+        <span aria-hidden className={active ? 'text-accent' : 'text-fg-subtle'}>
+          {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+        </span>
+      </button>
+    </th>
+  );
+}
 
 export default function OilPage() {
   const [loading, setLoading] = useState(true);
@@ -221,321 +245,240 @@ export default function OilPage() {
     return list;
   }, [allEnergy, tableSearch, sort]);
 
-  const maxAbsChange = useMemo(
-    () => Math.max(1, ...allEnergy.map((i) => Math.abs(i.changePercent || 0))),
-    [allEnergy]
-  );
-
   if (loading && oilPrices.length === 0) return <PageSkeleton variant="cards" />;
 
-  const SortArrow = ({ k }: { k: SortKey }) => (
-    <span className={`ml-1 text-[10px] ${sort.key === k ? 'text-blue-500' : 'text-zinc-300 dark:text-zinc-600'}`}>
-      {sort.key === k ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
-    </span>
-  );
+  const pctCell = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
+    ? <ChangeBadge value={v} />
+    : <span className="text-flat">—</span>);
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-app-dark selection:bg-blue-500/30 overflow-x-clip">
-      {/* Header */}
-      <div className="safe-top sticky top-0 z-40 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 shadow-sm w-full">
-        <div className="pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 page-shell mx-auto">
-          <div className="flex flex-row justify-between items-center gap-3 sm:gap-6">
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 flex items-center gap-2 tracking-tighter uppercase italic min-w-0">
-                <Fuel className="w-5 h-5 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400 shrink-0" strokeWidth={2} />
-                <FitText className="min-w-0 flex-1">Energy Markets</FitText>
-                {/* Decorative on a phone — the status line below already says it's live. */}
-                <span className="hidden sm:inline-block bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded uppercase tracking-widest animate-pulse shrink-0">
-                  Live
-                </span>
-              </h1>
-              <p className="text-zinc-500 dark:text-zinc-400 text-[11px] font-black uppercase tracking-[0.2em] mt-1 sm:mt-2 flex items-center gap-2">
-                <span className={`w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full ${loading ? 'bg-amber-500' : 'bg-green-500'} animate-pulse`}></span>
-                <FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} />
-              </p>
-            </div>
-            {/* Top-right controls: chart shortcut replaces the full-width Graph
-                Analysis banner that used to sit in the page body. */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => router.push('/oil/analysis')}
-                aria-label="Open graph analysis"
-                title="Graph analysis — candlestick, momentum, performance matrix"
-                className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 active:scale-90 transition-all"
-              >
-                <LineChart className="w-[18px] h-[18px]" strokeWidth={2.5} />
-              </button>
-              <CurrencyToggle />
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="min-h-screen overflow-x-clip">
+      <PageHeader
+        title="Oil & energy"
+        icon={<Fuel />}
+        subtitle={<FreshnessBadge fetchedAt={fetchedAt} failed={refreshFailed} loading={loading} onRetry={() => loadPrices(true)} />}
+        actions={
+          <>
+            <button
+              onClick={() => router.push('/oil/analysis')}
+              aria-label="Open energy chart"
+              title="Energy chart"
+              className="btn btn-secondary w-11 h-11 p-0 sm:w-auto sm:px-4"
+            >
+              <LineChart className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden />
+              <span className="hidden sm:inline">Energy chart</span>
+            </button>
+            <CurrencyToggle />
+          </>
+        }
+      />
 
-      <div className="p-4 sm:p-8 pb-32 page-shell mx-auto w-full space-y-6 sm:space-y-12">
+      <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
         {error && (
-          <div className="bg-red-500/10 border border-red-500/20 rounded-3xl p-6 flex items-center gap-4">
-            <AlertTriangle className="w-6 h-6 text-red-500 shrink-0" strokeWidth={2} />
-            <p className="text-red-500 font-black uppercase text-xs tracking-widest">{error}</p>
-          </div>
+          <LoadErrorBanner hasData={allEnergy.length > 0} what="energy prices" onRetry={() => loadPrices(true)} />
         )}
 
-        {/* ── Market Breadth strip (real, computed) ── */}
+        {/* KPI row — computed from the live feed */}
         {intel.total > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-            <div className="card p-4 sm:p-6">
-              <p className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-2">Session Bias</p>
-              <p className={`text-2xl sm:text-3xl font-black italic tracking-tighter ${intel.avg >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                {intel.avg >= 0 ? '+' : ''}{intel.avg.toFixed(2)}%
-              </p>
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Avg across {intel.total} feeds</p>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="card p-4 sm:p-5">
+              <p className="eyebrow mb-1">Average 24h move</p>
+              <ChangeBadge value={intel.avg} className="kpi-value" />
+              <p className="mt-1.5 text-xs text-fg-muted">Across {intel.total} contracts</p>
             </div>
-            <div className="card p-4 sm:p-6">
-              <p className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-2">Breadth</p>
-              <div className="flex items-end gap-2">
-                <span className="text-xl sm:text-2xl font-black text-green-500 tabular-nums">{intel.advancers}</span>
-                <span className="text-zinc-400 text-xs font-black mb-0.5">/</span>
-                <span className="text-xl sm:text-2xl font-black text-red-500 tabular-nums">{intel.decliners}</span>
-              </div>
-              <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 flex">
-                <div className="h-full bg-green-500" style={{ width: `${(intel.advancers / intel.total) * 100}%` }} />
-                <div className="h-full bg-zinc-300 dark:bg-zinc-600" style={{ width: `${(intel.unchanged / intel.total) * 100}%` }} />
-                <div className="h-full bg-red-500" style={{ width: `${(intel.decliners / intel.total) * 100}%` }} />
+            <div className="card p-4 sm:p-5">
+              <p className="eyebrow mb-1">Advancing / declining</p>
+              <p className="kpi-value num text-fg">
+                <span className="text-up">{intel.advancers}</span>
+                <span className="text-fg-subtle mx-1">/</span>
+                <span className="text-down">{intel.decliners}</span>
+              </p>
+              <div className="mt-2.5 h-1.5 w-full rounded-full overflow-hidden bg-zinc-100 dark:bg-white/10 flex" aria-hidden>
+                <div className="h-full bg-up" style={{ width: `${(intel.advancers / intel.total) * 100}%` }} />
+                <div className="h-full bg-flat/50" style={{ width: `${(intel.unchanged / intel.total) * 100}%` }} />
+                <div className="h-full bg-down" style={{ width: `${(intel.decliners / intel.total) * 100}%` }} />
               </div>
             </div>
             {intel.top && (
-              <button onClick={() => openDetail(intel.top)} className="text-left bg-green-500/[0.06] rounded-2xl sm:rounded-[2rem] border border-green-500/15 p-4 sm:p-6 shadow-sm hover:bg-green-500/10 transition-colors">
-                <p className="text-[10px] font-black text-green-600/70 dark:text-green-400/70 uppercase tracking-[0.2em] mb-2 inline-flex items-center gap-1.5"><Award className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> Top Gainer</p>
-                <p className="text-base sm:text-lg font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter truncate">{intel.top.name}</p>
-                <p className="text-sm font-black text-green-500 font-mono mt-0.5">+{Math.abs(intel.top.changePercent || 0).toFixed(2)}%</p>
+              <button onClick={() => openDetail(intel.top)} className="card p-4 sm:p-5 text-left hover:border-accent/40 transition-colors min-w-0">
+                <p className="eyebrow mb-1 inline-flex items-center gap-1.5"><Award className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Top gainer</p>
+                <p className="text-base sm:text-lg font-semibold text-fg truncate">{intel.top.name}</p>
+                <ChangeBadge value={intel.top.changePercent} variant="pill" className="mt-1.5" />
               </button>
             )}
             {intel.bottom && (
-              <button onClick={() => openDetail(intel.bottom)} className="text-left bg-red-500/[0.05] rounded-2xl sm:rounded-[2rem] border border-red-500/15 p-4 sm:p-6 shadow-sm hover:bg-red-500/10 transition-colors">
-                <p className="text-[10px] font-black text-red-600/70 dark:text-red-400/70 uppercase tracking-[0.2em] mb-2 inline-flex items-center gap-1.5"><TrendingDown className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> Top Loser</p>
-                <p className="text-base sm:text-lg font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter truncate">{intel.bottom.name}</p>
-                <p className="text-sm font-black text-red-500 font-mono mt-0.5">{(intel.bottom.changePercent || 0).toFixed(2)}%</p>
+              <button onClick={() => openDetail(intel.bottom)} className="card p-4 sm:p-5 text-left hover:border-accent/40 transition-colors min-w-0">
+                <p className="eyebrow mb-1 inline-flex items-center gap-1.5"><TrendingDown className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> Top loser</p>
+                <p className="text-base sm:text-lg font-semibold text-fg truncate">{intel.bottom.name}</p>
+                <ChangeBadge value={intel.bottom.changePercent} variant="pill" className="mt-1.5" />
               </button>
             )}
           </div>
         )}
 
-        {/* Price Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-8">
-          {oilPrices.map((oil) => (
-            <div key={oil.title} className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-95" onClick={() => {
+        {/* Featured contracts */}
+        <section>
+          <SectionHeader title="Benchmarks" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {oilPrices.map((oil) => {
               const fullItem = allEnergy.find(i => i.name === oil.title);
-              if (fullItem) openDetail(fullItem);
-            }}>
-              <PriceCard {...oil} />
-            </div>
-          ))}
-        </div>
+              return (
+                <button
+                  key={oil.title}
+                  type="button"
+                  className="text-left min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-accent"
+                  onClick={() => { if (fullItem) openDetail(fullItem); }}
+                  aria-label={`Open ${oil.title}`}
+                >
+                  <PriceCard
+                    title={oil.title}
+                    usdPrice={oil.usdPrice}
+                    pkrPrice={oil.pkrPrice}
+                    change={oil.change}
+                    changePercent={oil.changePercent}
+                    lastUpdated={oil.lastUpdated}
+                    isLoading={oil.isLoading}
+                    error={oil.error}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-        {/* Detailed Energy Table Section */}
-        <div className="card overflow-hidden">
-          <div className="p-5 sm:p-8 border-b border-zinc-200 dark:border-zinc-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Energy Contracts Feed</h2>
-              <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-1">Satellite Comparison Benchmark</p>
-            </div>
-            <div className="flex items-center gap-3 w-full lg:w-auto">
-              <div className="relative flex-1 lg:flex-none">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 w-3.5 h-3.5" strokeWidth={2} />
-                <input
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  placeholder="Search contract..."
-                  className="w-full lg:w-56 bg-zinc-100 dark:bg-zinc-800 rounded-xl pl-8 pr-3 py-2.5 text-[11px] font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
-              <div className="text-[11px] font-black text-blue-500 border border-blue-500/20 px-4 py-2.5 rounded-xl uppercase tracking-widest bg-blue-500/5 whitespace-nowrap">
-                {visibleEnergy.length}/{allEnergy.length} Feeds
-              </div>
+        {/* All contracts */}
+        <section className="card overflow-hidden">
+          <div className="p-4 sm:p-6 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
+            <SectionHeader title="All energy contracts" subtitle={`${visibleEnergy.length} of ${allEnergy.length} contracts · prices in ${tableCurrency}`} />
+            <div className="relative w-full lg:w-64 lg:mb-4">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle w-4 h-4" strokeWidth={2} aria-hidden />
+              <input
+                value={tableSearch}
+                onChange={(e) => setTableSearch(e.target.value)}
+                placeholder="Search contracts"
+                aria-label="Search contracts"
+                className="field pl-9"
+              />
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
+          <div className="table-scroll">
+            <table className="data-table">
               <thead>
-                <tr className="border-b border-zinc-200 dark:border-white/5 text-[11px] sm:text-xs font-black text-zinc-500 uppercase tracking-[0.2em] bg-zinc-50/50 dark:bg-white/5">
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('name')}>Scrip<SortArrow k="name" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-right cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('price')}>Price<SortArrow k="price" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-right cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('changePercent')}>24h%<SortArrow k="changePercent" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-center hidden sm:table-cell cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('weekly')}>Weekly<SortArrow k="weekly" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-center hidden sm:table-cell cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('monthly')}>Monthly<SortArrow k="monthly" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-center hidden md:table-cell cursor-pointer select-none hover:text-blue-500 transition-colors" onClick={() => toggleSort('yearly')}>YoY<SortArrow k="yearly" /></th>
-                  <th className="px-4 sm:px-8 py-3 sm:py-5 text-right hidden lg:table-cell">Sync</th>
+                <tr>
+                  <SortHead sort={sort} onSort={toggleSort} k="name" label="Contract" />
+                  <SortHead sort={sort} onSort={toggleSort} k="price" label="Price" className="num" />
+                  <SortHead sort={sort} onSort={toggleSort} k="changePercent" label="24h" className="num" />
+                  <SortHead sort={sort} onSort={toggleSort} k="weekly" label="7d" className="num hidden sm:table-cell" />
+                  <SortHead sort={sort} onSort={toggleSort} k="monthly" label="30d" className="num hidden sm:table-cell" />
+                  <SortHead sort={sort} onSort={toggleSort} k="yearly" label="1y" className="num hidden md:table-cell" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
+              <tbody>
                 {visibleEnergy.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-8 py-16 text-center">
-                      <p className="text-zinc-400 font-black uppercase tracking-widest text-[11px]">No contracts match "{tableSearch}"</p>
-                    </td>
+                    <td colSpan={6} className="py-12 text-center page-subtitle">No contracts match &ldquo;{tableSearch}&rdquo;</td>
                   </tr>
-                ) : visibleEnergy.map((item) => {
-                  const isPos = (item.changePercent || 0) >= 0;
-                  const barPct = Math.min(100, (Math.abs(item.changePercent || 0) / maxAbsChange) * 100);
-                  return (
-                    <tr key={item.key} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors group cursor-pointer" onClick={() => openDetail(item)}>
-                      <td className="px-4 sm:px-8 py-3 sm:py-5">
-                        <div className="flex items-center gap-2 sm:gap-3">
-                          <div className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${item.change >= 0 ? 'bg-green-500' : 'bg-red-500'} animate-pulse`}></div>
-                          <span className="font-black text-zinc-900 dark:text-white tracking-tight uppercase italic text-[11px] sm:text-sm">{item.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 sm:px-8 py-3 sm:py-5 text-right font-mono font-black text-zinc-900 dark:text-zinc-400 group-hover:text-blue-500 text-[11px] sm:text-sm">
-                        {sym}
-                        {formatPrice(conv(item.price, item.pkrPrice) ?? 0)}
-                      </td>
-                      <td className="px-4 sm:px-8 py-3 sm:py-5">
-                        <div className="flex flex-col items-end gap-1">
-                          <span className={`text-[11px] sm:text-xs font-black ${isPos ? 'text-green-500' : 'text-red-500'}`}>
-                            {isPos ? '▲' : '▼'}{Math.abs(item.changePercent).toFixed(1)}%
-                          </span>
-                          <div className="w-16 h-1 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden hidden sm:block">
-                            <div className={`h-full rounded-full ${isPos ? 'bg-green-500' : 'bg-red-500'}`} style={{ width: `${barPct}%` }} />
-                          </div>
-                        </div>
-                      </td>
-                      <td className={`px-4 sm:px-8 py-3 sm:py-5 text-center text-[11px] sm:text-xs font-bold hidden sm:table-cell ${item.weekly >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {item.weekly > 0 ? '+' : ''}{item.weekly}%
-                      </td>
-                      <td className={`px-4 sm:px-8 py-3 sm:py-5 text-center text-[11px] sm:text-xs font-bold hidden sm:table-cell ${item.monthly >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {item.monthly > 0 ? '+' : ''}{item.monthly}%
-                      </td>
-                      <td className={`px-4 sm:px-8 py-3 sm:py-5 text-center text-[11px] sm:text-xs font-bold hidden md:table-cell ${(item.yearly || 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {(item.yearly || 0) > 0 ? '+' : ''}{item.yearly || 0}%
-                      </td>
-                      <td className="px-4 sm:px-8 py-3 sm:py-5 text-right text-[11px] font-black text-zinc-500 uppercase tracking-widest hidden lg:table-cell">
-                        {item.date || 'Live'}
-                      </td>
-                    </tr>
-                  );
-                })}
+                ) : visibleEnergy.map((item) => (
+                  <tr
+                    key={item.key}
+                    className="cursor-pointer"
+                    onClick={() => openDetail(item)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') openDetail(item); }}
+                    tabIndex={0}
+                  >
+                    <td className="font-medium text-fg">{item.name}</td>
+                    <td className="num text-fg whitespace-nowrap">
+                      <span className="text-fg-muted">{sym}</span>{formatPrice(conv(item.price, item.pkrPrice) ?? 0)}
+                    </td>
+                    <td className="num">{pctCell(item.changePercent)}</td>
+                    <td className="num hidden sm:table-cell">{pctCell(item.weekly)}</td>
+                    <td className="num hidden sm:table-cell">{pctCell(item.monthly)}</td>
+                    <td className="num hidden md:table-cell">{pctCell(item.yearly)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        {/* Market Intelligence & Price Alerts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-12 items-start">
-          {/* Real market intelligence */}
-          <div className="bg-zinc-900 text-white rounded-2xl sm:rounded-[3rem] p-5 sm:p-10 relative overflow-hidden border border-white/5">
-            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-blue-600/20 to-transparent pointer-events-none"></div>
-            <h3 className="relative z-10 text-xl font-black uppercase italic tracking-tighter mb-6">Market Intelligence</h3>
-            <div className="relative z-10 space-y-5">
-              <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                <span className="text-[11px] font-black uppercase text-zinc-500 tracking-widest">Active Feeds</span>
-                <span className="font-mono font-black">{intel.total}</span>
-              </div>
-              <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                <span className="text-[11px] font-black uppercase text-zinc-500 tracking-widest">Advancing</span>
-                <span className="font-mono font-black text-green-500">{intel.advancers} ▲</span>
-              </div>
-              <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                <span className="text-[11px] font-black uppercase text-zinc-500 tracking-widest">Declining</span>
-                <span className="font-mono font-black text-red-500">{intel.decliners} ▼</span>
-              </div>
-              <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                <span className="text-[11px] font-black uppercase text-zinc-500 tracking-widest">Avg 24h Move</span>
-                <span className={`font-mono font-black ${intel.avg >= 0 ? 'text-green-500' : 'text-red-500'}`}>{intel.avg >= 0 ? '+' : ''}{intel.avg.toFixed(2)}%</span>
-              </div>
-              {intel.volatile && (
-                <div className="pt-2">
-                  <p className="text-[11px] font-black text-zinc-500 uppercase tracking-widest mb-1">Most Volatile</p>
-                  <div className="flex items-center justify-between">
-                    <span className="font-black uppercase italic text-sm tracking-tight">{intel.volatile.name}</span>
-                    <span className={`font-mono font-black text-sm ${(intel.volatile.changePercent || 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                      {(intel.volatile.changePercent || 0) >= 0 ? '+' : ''}{(intel.volatile.changePercent || 0).toFixed(2)}%
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Functional Price Alerts */}
-          <div className="card p-5 sm:p-8">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h3 className="text-xl font-black uppercase italic tracking-tighter dark:text-white">Price Alerts</h3>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mt-0.5">
-                  {alerts.length > 0 ? `${alerts.filter(a => a.triggered).length} triggered · ${alerts.length} total` : 'Track your entry levels'}
-                </p>
-              </div>
+        {/* Price alerts */}
+        <section className="card p-4 sm:p-6">
+          <SectionHeader
+            title="Price alerts"
+            icon={<Bell />}
+            subtitle={alerts.length > 0 ? `${alerts.filter(a => a.triggered).length} triggered · ${alerts.length} total` : 'Track your entry levels'}
+            right={
               <button
                 onClick={() => { setShowAlertForm((v) => !v); setAlertKey(allEnergy[0]?.key || ''); }}
-                className={`text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-xl transition-all ${showAlertForm ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-600/20'}`}
+                className={`btn btn-sm shrink-0 ${showAlertForm ? 'btn-secondary' : 'btn-primary'}`}
+                aria-expanded={showAlertForm}
               >
-                {showAlertForm ? 'Close' : '＋ New'}
+                {showAlertForm ? 'Close' : 'New alert'}
               </button>
-            </div>
+            }
+          />
 
-            {showAlertForm && (
-              <div className="mb-5 p-4 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl border border-zinc-100 dark:border-white/5 space-y-3">
-                <select
-                  value={alertKey || allEnergy[0]?.key || ''}
-                  onChange={(e) => setAlertKey(e.target.value)}
-                  className="w-full bg-white dark:bg-zinc-800 rounded-xl px-3 py-2.5 text-[11px] font-black uppercase tracking-widest border border-zinc-200 dark:border-zinc-700 outline-none focus:ring-2 focus:ring-blue-500 dark:text-zinc-200"
-                >
-                  {allEnergy.map((i) => (<option key={i.key} value={i.key}>{i.name}</option>))}
-                </select>
-                <div className="flex gap-2">
-                  <div className="flex bg-white dark:bg-zinc-800 rounded-xl p-1 border border-zinc-200 dark:border-zinc-700">
-                    {(['above', 'below'] as AlertCondition[]).map((c) => (
-                      <button
-                        key={c}
-                        onClick={() => setAlertCondition(c)}
-                        className={`px-3 py-1.5 text-[11px] font-black rounded-lg uppercase tracking-widest transition-all ${alertCondition === c ? (c === 'above' ? 'bg-green-500 text-white' : 'bg-red-500 text-white') : 'text-zinc-500'}`}
-                      >
-                        {c === 'above' ? '≥ Above' : '≤ Below'}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={alertPrice}
-                    onChange={(e) => setAlertPrice(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddAlert()}
-                    placeholder={`Target (${tableCurrency})`}
-                    className="flex-1 min-w-0 bg-white dark:bg-zinc-800 rounded-xl px-3 py-2 text-[11px] font-bold border border-zinc-200 dark:border-zinc-700 outline-none focus:ring-2 focus:ring-blue-500 dark:text-white"
-                  />
+          {showAlertForm && (
+            <div className="card-inset mb-4 p-3 sm:p-4 space-y-3">
+              <select
+                value={alertKey || allEnergy[0]?.key || ''}
+                onChange={(e) => setAlertKey(e.target.value)}
+                aria-label="Contract"
+                className="field"
+              >
+                {allEnergy.map((i) => (<option key={i.key} value={i.key}>{i.name}</option>))}
+              </select>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="segmented shrink-0" role="group" aria-label="Alert condition">
+                  {(['above', 'below'] as AlertCondition[]).map((c) => (
+                    <button key={c} onClick={() => setAlertCondition(c)} aria-pressed={alertCondition === c} className="flex-1">
+                      {c === 'above' ? '≥ Above' : '≤ Below'}
+                    </button>
+                  ))}
                 </div>
-                <button onClick={handleAddAlert} className="w-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest py-2.5 rounded-xl transition-all">
-                  Set Alert
-                </button>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={alertPrice}
+                  onChange={(e) => setAlertPrice(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddAlert()}
+                  placeholder={`Target (${tableCurrency})`}
+                  aria-label={`Target price in ${tableCurrency}`}
+                  className="field num flex-1 min-w-0"
+                />
               </div>
-            )}
+              <button onClick={handleAddAlert} className="btn btn-primary btn-lg w-full">Set alert</button>
+            </div>
+          )}
 
-            <div className="space-y-3">
-              {alerts.length === 0 ? (
-                <div className="py-8 text-center">
-                  <Bell className="w-8 h-8 mx-auto mb-2 text-zinc-400" strokeWidth={2} />
-                  <p className="text-zinc-400 text-[11px] font-black uppercase tracking-widest">No alerts yet</p>
-                  <p className="text-zinc-400 text-[11px] mt-1">Get notified when a contract hits your price.</p>
-                </div>
-              ) : alerts.map((al) => (
-                <div key={al.id} className={`flex items-center justify-between gap-2 p-4 rounded-2xl border transition-colors ${al.triggered ? 'bg-red-500/5 border-red-500/20' : 'bg-zinc-50 dark:bg-zinc-800/50 border-zinc-100 dark:border-white/5'}`}>
+          {alerts.length === 0 ? (
+            <div className="card-empty py-8 px-4 text-center">
+              <Bell className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={2} aria-hidden />
+              <p className="text-sm font-medium text-fg-2">No alerts yet</p>
+              <p className="page-subtitle mt-1">Get notified when a contract reaches your price.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {alerts.map((al) => (
+                <div key={al.id} className={`card-inset flex items-center justify-between gap-2 p-3 ${al.triggered ? 'border-amber-500/40' : ''}`}>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-black uppercase dark:text-zinc-200 tracking-tight truncate">{al.name}</p>
-                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">
+                    <p className="text-sm font-semibold text-fg truncate">{al.name}</p>
+                    <p className="num text-xs text-fg-muted mt-0.5">
                       {al.condition === 'above' ? '≥' : '≤'} {displayTarget(al)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-wide ${al.triggered ? 'bg-red-500 text-white' : 'bg-blue-500/10 text-blue-500'}`}>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${al.triggered ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-accent/10 text-accent'}`}>
                       {al.triggered ? 'Triggered' : 'Active'}
                     </span>
-                    <button onClick={() => handleRemoveAlert(al.id)} className="w-10 h-10 -m-2 rounded-lg flex items-center justify-center text-zinc-300 dark:text-zinc-600 hover:text-red-500 hover:bg-red-500/10 text-[11px] transition-colors" title="Remove alert" aria-label="Remove alert"><X className="w-3.5 h-3.5" strokeWidth={2.5} /></button>
+                    <button onClick={() => handleRemoveAlert(al.id)} className="btn-icon" title="Remove alert" aria-label={`Remove alert on ${al.name}`}><X strokeWidth={2.5} aria-hidden /></button>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-        </div>
-      </div>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Check, Search, Plus, FolderPlus, Lock } from "lucide-react";
 import { priceKey, ASSET_TYPES, type AssetType, type PriceBook } from "../lib/prices";
+import { assetBadgeStyle } from "../lib/chartTheme";
 
 interface WatchlistAddBarProps {
     watchlists: any[];   // each: _id, name, symbols[], type
@@ -14,10 +15,6 @@ interface WatchlistAddBarProps {
 
 const TYPE_LABEL: Record<AssetType, string> = {
     PSX: "PSX Stock", NASDAQ: "NASDAQ", CRYPTO: "Crypto", FOREX: "Forex", COMMODITY: "Metals / Commodity",
-};
-const TYPE_BADGE: Record<AssetType, string> = {
-    PSX: "bg-blue-500/10 text-blue-500", NASDAQ: "bg-indigo-500/10 text-indigo-500",
-    CRYPTO: "bg-orange-500/10 text-orange-500", FOREX: "bg-green-500/10 text-green-500", COMMODITY: "bg-amber-500/10 text-amber-500",
 };
 
 // Add a symbol to a chosen category. The market type is locked to the category's
@@ -95,19 +92,19 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
         } else if (e.key === "Enter") { add(); }
     };
 
-    const ctrl = "px-3 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-black text-zinc-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 shrink-0";
+    const ctrl = "field !w-auto shrink-0";
 
     return (
         <div className="card p-3 sm:p-4">
             <div className="flex items-center gap-2 mb-3">
-                <FolderPlus className="w-4 h-4 text-blue-500 shrink-0" strokeWidth={2} />
-                <h2 className="text-sm font-black uppercase tracking-tighter italic text-zinc-900 dark:text-white">Add to Watchlist</h2>
-                <p className="hidden md:block text-[10px] font-black text-zinc-400 uppercase tracking-widest">Pick category · market type · lands as a card below</p>
+                <FolderPlus className="w-[18px] h-[18px] text-accent shrink-0" strokeWidth={2} aria-hidden />
+                <h2 className="section-title text-fg">Add to watchlist</h2>
+                <p className="hidden md:block page-subtitle">Pick a list and market — the symbol appears as a card below</p>
             </div>
 
             <div className="flex flex-wrap items-stretch gap-2">
                 {/* Target category */}
-                <select value={targetId ?? ""} onChange={e => setCatId(e.target.value)} className={ctrl} title="Add to which watchlist">
+                <select value={targetId ?? ""} onChange={e => setCatId(e.target.value)} className={ctrl} title="Add to which watchlist" aria-label="Watchlist">
                     {watchlists.map(wl => (
                         <option key={wl._id} value={wl._id}>{wl.name} ({wl.symbols?.length || 0})</option>
                     ))}
@@ -115,19 +112,19 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
 
                 {/* Market type — locked once the category has items */}
                 {locked ? (
-                    <span className={`${ctrl} flex items-center gap-1.5 cursor-not-allowed`} title={`This list only holds ${TYPE_LABEL[lockedType]}`}>
-                        <Lock className="w-3 h-3 text-zinc-400" strokeWidth={2.5} />
-                        <span className="text-xs">{TYPE_LABEL[lockedType]}</span>
+                    <span className={`${ctrl} flex items-center gap-1.5 cursor-not-allowed text-fg-muted`} title={`This list only holds ${TYPE_LABEL[lockedType]}`}>
+                        <Lock className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden />
+                        <span className="text-sm">{TYPE_LABEL[lockedType]}</span>
                     </span>
                 ) : (
-                    <select value={pickType} onChange={e => { setPickType(e.target.value as AssetType); setQuery(""); }} className={ctrl} title="Market type for this category">
+                    <select value={pickType} onChange={e => { setPickType(e.target.value as AssetType); setQuery(""); }} className={ctrl} title="Market type for this list" aria-label="Market">
                         {ASSET_TYPES.map(a => <option key={a.value} value={a.value}>{TYPE_LABEL[a.value]}</option>)}
                     </select>
                 )}
 
                 {/* Symbol autocomplete (scoped to the effective type) */}
                 <div ref={boxRef} className="relative flex-1 min-w-0 basis-[12rem]">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 pointer-events-none" strokeWidth={2.5} />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" strokeWidth={2} aria-hidden />
                     <input
                         value={query}
                         onChange={e => { setQuery(e.target.value.toUpperCase()); setOpen(true); }}
@@ -135,14 +132,15 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
                         onKeyDown={onKeyDown}
                         placeholder={`Search ${TYPE_LABEL[effectiveType]}…`}
                         autoComplete="off"
-                        className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500"
+                        aria-label="Symbol"
+                        className="field !pl-9 placeholder:text-fg-subtle"
                     />
 
                     {open && (
-                        <div className="absolute left-0 right-0 top-full mt-1.5 z-[60] bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-2xl shadow-black/10 dark:shadow-black/50">
+                        <div className="card-float absolute left-0 right-0 top-full mt-1.5 z-[60]">
                             {filtered.length === 0 ? (
                                 <div className="px-3 py-3 text-center">
-                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">
+                                    <p className="page-subtitle">
                                         {query.trim() ? `No match — press Enter to add “${query.trim()}”` : `No ${TYPE_LABEL[effectiveType]} symbols loaded yet`}
                                     </p>
                                 </div>
@@ -156,17 +154,18 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
                                                 onMouseDown={e => e.preventDefault()}
                                                 onMouseEnter={() => setActive(i)}
                                                 onClick={() => add(s.symbol)}
-                                                className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${i === active ? "bg-blue-50 dark:bg-blue-900/25" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"}`}
+                                                type="button"
+                                                className={`w-full min-h-11 flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${i === active ? "bg-accent/10" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"}`}
                                             >
                                                 <span className="flex items-center gap-2 min-w-0">
-                                                    <span className={`text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shrink-0 ${TYPE_BADGE[effectiveType]}`}>{effectiveType}</span>
-                                                    <span className="text-xs font-black tracking-tight text-zinc-900 dark:text-white shrink-0">{s.symbol}</span>
-                                                    {s.name && s.name !== s.symbol && <span className="text-[11px] text-zinc-400 font-bold truncate">{s.name}</span>}
+                                                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md shrink-0" style={assetBadgeStyle(effectiveType)}>{effectiveType}</span>
+                                                    <span className="text-sm font-semibold text-fg shrink-0">{s.symbol}</span>
+                                                    {s.name && s.name !== s.symbol && <span className="text-xs text-fg-muted truncate">{s.name}</span>}
                                                 </span>
                                                 {already ? (
-                                                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-green-500 uppercase tracking-widest shrink-0"><Check className="w-3 h-3" strokeWidth={3} /> Added</span>
+                                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-fg-muted shrink-0"><Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden /> Added</span>
                                                 ) : (
-                                                    <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest shrink-0 flex items-center gap-0.5"><Plus className="w-3 h-3" strokeWidth={3} />Add</span>
+                                                    <span className="text-xs font-semibold text-accent shrink-0 flex items-center gap-0.5"><Plus className="w-3.5 h-3.5" strokeWidth={3} aria-hidden />Add</span>
                                                 )}
                                             </button>
                                         );
@@ -177,7 +176,7 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd, onS
                     )}
                 </div>
 
-                <button onClick={() => add()} className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center gap-1 shrink-0"><Plus className="w-3.5 h-3.5" strokeWidth={3} />Add</button>
+                <button type="button" onClick={() => add()} className="btn btn-primary min-h-11 shrink-0"><Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden />Add</button>
             </div>
         </div>
     );

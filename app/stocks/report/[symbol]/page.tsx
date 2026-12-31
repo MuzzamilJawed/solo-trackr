@@ -5,9 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import {
     ComposedChart, Bar, Line, XAxis, YAxis, Tooltip,
-    ResponsiveContainer, CartesianGrid, Cell,
+    ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { BookOpen, X, Check, Lightbulb, BarChart3, AlertTriangle, ArrowLeft, Download, TrendingDown, TrendingUp, Search } from "lucide-react";
+import { BookOpen, X, Check, Lightbulb, BarChart3, AlertTriangle, ArrowLeft, Download, TrendingDown, TrendingUp, Search, HelpCircle, FileText } from "lucide-react";
+import PageHeader from "../../../components/PageHeader";
+import SectionHeader from "../../../components/SectionHeader";
+import ChangeBadge from "../../../components/ChangeBadge";
+import { useChartTheme } from "../../../lib/chartTheme";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -313,28 +317,29 @@ function GlossaryModal({ terms, onClose }: { terms: string[]; onClose: () => voi
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xs font-black uppercase tracking-[0.15em] text-blue-500 inline-flex items-center gap-1.5"><BookOpen className="w-3.5 h-3.5" strokeWidth={2} /> Term Glossary</h3>
+                    <h3 className="section-title text-fg inline-flex items-center gap-2"><BookOpen className="w-[18px] h-[18px] text-accent" strokeWidth={2} aria-hidden /> Glossary</h3>
                     <button
                         onClick={onClose}
-                        className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors text-sm font-black"
+                        aria-label="Close glossary"
+                        className="btn btn-ghost w-11 h-11 !p-0 rounded-full"
                     >
                         <X className="w-4 h-4" strokeWidth={2} />
                     </button>
                 </div>
                 <div className="space-y-4">
                     {validTerms.length === 0 ? (
-                        <p className="text-xs text-zinc-400">No glossary entries found for these terms.</p>
+                        <p className="text-sm text-fg-muted">No glossary entries found for these terms.</p>
                     ) : (
                         validTerms.map((key) => {
                             const g = GLOSSARY[key];
                             return (
                                 <div key={key} className="border border-zinc-100 dark:border-zinc-800 rounded-xl p-4">
-                                    <p className="text-[11px] font-black uppercase tracking-widest text-blue-500 mb-0.5">{key}</p>
-                                    <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-1">{g.term}</p>
-                                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed mb-2">{g.definition}</p>
-                                    <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2">
-                                        <p className="text-[11px] font-black text-amber-600 mb-0.5 inline-flex items-center gap-1"><Lightbulb className="w-3 h-3" strokeWidth={2} /> How to use</p>
-                                        <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">{g.howToUse}</p>
+                                    <p className="eyebrow !text-accent mb-0.5">{key}</p>
+                                    <p className="text-sm font-semibold text-fg mb-1">{g.term}</p>
+                                    <p className="text-xs text-fg-muted leading-relaxed mb-2">{g.definition}</p>
+                                    <div className="card-inset p-3">
+                                        <p className="text-xs font-semibold text-fg-2 mb-0.5 inline-flex items-center gap-1"><Lightbulb className="w-3.5 h-3.5 text-amber-500" strokeWidth={2} aria-hidden /> How to use</p>
+                                        <p className="text-xs text-fg-muted leading-relaxed">{g.howToUse}</p>
                                     </div>
                                 </div>
                             );
@@ -368,12 +373,6 @@ function fmtLarge(val: number | null | undefined, ccy = ""): string {
     if (abs >= 1e6)  return pre + (v / 1e6).toFixed(2)  + "M";
     if (abs >= 1e3)  return pre + (v / 1e3).toFixed(1)  + "K";
     return pre + v.toFixed(2);
-}
-
-function fmtPrice(val: number | null | undefined, ccy = ""): string {
-    if (val === null || val === undefined || isNaN(val as number)) return "—";
-    const pre = ccy ? ccy + " " : "";
-    return pre + (val as number).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // Determine what percentage of 52w range the current price is at
@@ -469,28 +468,83 @@ function generateMoat(r: ReportData): string[] {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
+/** "Rs" for PKR, "$" for USD, otherwise the ISO code. */
+function ccyLabel(ccy: string): string {
+    if (!ccy || ccy === "PKR") return "Rs";
+    if (ccy === "USD") return "$";
+    return ccy;
+}
+
+/** "STRONG BUY" → "Strong buy". */
+function sentence(s: string): string {
+    if (!s) return s;
+    const lower = s.toLowerCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+type Tone = "up" | "down" | "flat";
+/** Data-derived bullets only; canned fallbacks were dropped. */
+function BulletList({ items }: { items: (string | null)[] }) {
+    const shown = items.filter((b): b is string => !!b);
+    if (shown.length === 0) return <p className="text-xs text-fg-muted">Not enough data</p>;
+    return (
+        <ul className="space-y-1">
+            {shown.map((b) => (
+                <li key={b} className="text-xs text-fg-2 leading-snug">{b}</li>
+            ))}
+        </ul>
+    );
+}
+
+const toneOf = (s: string): Tone => (s.includes("BUY") ? "up" : s.includes("SELL") ? "down" : "flat");
+const TONE_BOX: Record<Tone, string> = {
+    up: "text-up bg-up/10 border-up/30",
+    down: "text-down bg-down/10 border-down/30",
+    flat: "text-fg-2 bg-flat/10 border-flat/30",
+};
+
+/** One price format everywhere: muted currency prefix + tabular value, 2 decimals. */
+function Price({ value, ccy, className = "", hero = false }: { value: number | null | undefined; ccy: string; className?: string; hero?: boolean }) {
+    if (value === null || value === undefined || isNaN(value)) return <span className={`num text-fg-subtle ${className}`}>—</span>;
+    return (
+        <span className={`num whitespace-nowrap ${className}`}>
+            {/* On a hero figure the prefix steps down so the number leads. */}
+            <span className={`text-fg-muted font-medium mr-1 ${hero ? "text-[0.6em]" : ""}`}>{ccyLabel(ccy)}</span>
+            {value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+    );
+}
+
+/** The labels a card couldn't fill, listed once instead of a column of "Not available". */
+function MissingNote({ labels }: { labels: string[] }) {
+    if (labels.length === 0) return null;
+    return (
+        <p className="mt-3 text-xs text-fg-muted leading-relaxed">
+            Not reported for this ticker: {labels.join(", ")}.
+        </p>
+    );
+}
+
 function ScoreBlocks({ score, max = 5 }: { score: number; max?: number }) {
     return (
-        <div className="flex gap-1">
+        <div className="flex gap-1" aria-hidden>
             {Array.from({ length: max }).map((_, i) => (
-                <div key={i} className={`h-2.5 w-5 rounded-sm ${i < score ? "bg-blue-500" : "bg-zinc-200 dark:bg-zinc-700"}`} />
+                <div key={i} className={`h-2.5 w-5 rounded-sm ${i < score ? "bg-accent" : "bg-zinc-200 dark:bg-zinc-700"}`} />
             ))}
         </div>
     );
 }
 
-function SectionTitle({ num, label, color = "text-blue-500" }: { num?: string | number; label: string; color?: string }) {
+function GlossaryButton({ onClick }: { onClick: () => void }) {
     return (
-        // pr-11 keeps the title clear of the card's absolutely-positioned "?"
-        // button, which a wrapped heading otherwise runs underneath on a phone.
-        <h2 className={`text-[10px] font-black uppercase tracking-[0.15em] ${color} mb-3 pr-11 flex items-start gap-2`}>
-            {num !== undefined && (
-                <span className="inline-flex shrink-0 items-center justify-center w-4 h-4 rounded text-[10px] font-black" style={{ backgroundColor: "currentColor" }}>
-                    <span className="text-white">{num}</span>
-                </span>
-            )}
-            <span className="min-w-0">{label}</span>
-        </h2>
+        <button
+            onClick={onClick}
+            className="no-print btn btn-ghost w-11 h-11 !p-0 shrink-0 rounded-full"
+            title="What do these terms mean?"
+            aria-label="What do these terms mean?"
+        >
+            <HelpCircle className="w-5 h-5" strokeWidth={2} />
+        </button>
     );
 }
 
@@ -499,49 +553,45 @@ function ScoreItem({ label, score, glossaryKey }: { label: string; score: number
     const [open, setOpen] = useState(false);
     return (
         <div>
-            <button onClick={() => setOpen(true)} className="no-print text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2 hover:text-blue-500 transition-colors flex items-center gap-1">
-                {label} <span className="w-3 h-3 rounded-full bg-zinc-200 dark:bg-zinc-700 text-[7px] flex items-center justify-center text-zinc-500">?</span>
+            <button onClick={() => setOpen(true)} className="no-print eyebrow mb-2 min-h-[44px] hover:text-accent transition-colors flex items-center gap-1 text-left">
+                {label} <HelpCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden />
             </button>
-            <p className="print-only text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2 hidden print:block">{label}</p>
+            <p className="eyebrow mb-2 hidden print:block">{label}</p>
             <ScoreBlocks score={score} />
-            <p className="text-[10px] text-zinc-400 mt-1">{score}/5</p>
+            <p className="num text-xs text-fg-muted mt-1">{score}/5</p>
             {open && <GlossaryModal terms={[glossaryKey]} onClose={() => setOpen(false)} />}
         </div>
     );
 }
 
-// Card with optional glossary button
+// Card with a section title and optional glossary button
 function Card({
-    children, className = "", glossaryTerms,
+    title, subtitle, children, className = "", glossaryTerms,
 }: {
-    children: React.ReactNode; className?: string; glossaryTerms?: string[];
+    title?: React.ReactNode; subtitle?: React.ReactNode; children: React.ReactNode; className?: string; glossaryTerms?: string[];
 }) {
     const [open, setOpen] = useState(false);
+    const glossary = glossaryTerms && glossaryTerms.length > 0 ? <GlossaryButton onClick={() => setOpen(true)} /> : null;
     return (
-        <div className={`card relative p-5 ${className}`}>
-            {glossaryTerms && glossaryTerms.length > 0 && (
-                <button
-                    onClick={() => setOpen(true)}
-                    className="no-print absolute top-3 right-3 w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 text-blue-500 text-[11px] font-black flex items-center justify-center hover:bg-blue-100 dark:hover:bg-blue-800/40 transition-colors"
-                    title="What do these terms mean?"
-                >
-                    ?
-                </button>
-            )}
+        <section className={`card p-4 sm:p-6 ${className}`}>
+            {title ? (
+                <SectionHeader title={title} subtitle={subtitle} right={glossary} />
+            ) : glossary ? (
+                <div className="flex justify-end -mt-2 -mr-2">{glossary}</div>
+            ) : null}
             {children}
             {open && glossaryTerms && <GlossaryModal terms={glossaryTerms} onClose={() => setOpen(false)} />}
-        </div>
+        </section>
     );
 }
 
-// ─── DataBadge: shows value with "Not available" fallback note ────────────────
-
-function DataBadge({ val, note }: { val: string; note?: string }) {
-    const isMissing = val === "—";
+/** Label / value row used by the metric lists. */
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
     return (
-        <span className={`text-[11px] font-black font-mono ${isMissing ? "text-zinc-400 italic" : "text-zinc-900 dark:text-white"}`}>
-            {isMissing ? (note ?? "Not available") : val}
-        </span>
+        <div className="flex justify-between items-center gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800/60 last:border-b-0">
+            <span className="text-sm text-fg-muted min-w-0">{label}</span>
+            <span className="num text-sm font-semibold text-fg shrink-0 text-right">{children}</span>
+        </div>
     );
 }
 
@@ -555,6 +605,7 @@ function ReportContent({ symbol }: { symbol: string }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const printRef = useRef<HTMLDivElement>(null);
+    const ct = useChartTheme();
 
     useEffect(() => {
         async function load() {
@@ -563,8 +614,8 @@ function ReportContent({ symbol }: { symbol: string }) {
                 const json = await res.json();
                 if (json.success) setReport(json.data);
                 else setError(json.error || "Failed to load report");
-            } catch (e: any) {
-                setError(e.message);
+            } catch (e: unknown) {
+                setError(e instanceof Error ? e.message : String(e));
             } finally {
                 setLoading(false);
             }
@@ -574,17 +625,10 @@ function ReportContent({ symbol }: { symbol: string }) {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-zinc-50 dark:bg-app-dark flex items-center justify-center">
-                <div className="text-center space-y-4">
-                    <div className="relative mx-auto w-14 h-14">
-                        <div className="w-14 h-14 border-4 border-blue-600/20 rounded-full" />
-                        <div className="w-14 h-14 border-4 border-blue-600 border-t-transparent rounded-full animate-spin absolute top-0 left-0" />
-                        <div className="absolute inset-0 flex items-center justify-center text-blue-600"><BarChart3 className="w-5 h-5" strokeWidth={2} /></div>
-                    </div>
-                    <div>
-                        <p className="text-xs font-black uppercase tracking-widest text-zinc-900 dark:text-white">Generating Report</p>
-                        <p className="text-[10px] uppercase tracking-widest text-zinc-400 mt-1 animate-pulse">Fetching financial intelligence…</p>
-                    </div>
+            <div className="min-h-screen flex items-center justify-center p-4">
+                <div className="text-center space-y-3" role="status">
+                    <div className="mx-auto w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" aria-hidden />
+                    <p className="text-sm font-medium text-fg-2">Loading report…</p>
                 </div>
             </div>
         );
@@ -592,12 +636,14 @@ function ReportContent({ symbol }: { symbol: string }) {
 
     if (error || !report) {
         return (
-            <div className="min-h-screen bg-zinc-50 dark:bg-app-dark flex items-center justify-center">
-                <div className="text-center space-y-3">
-                    <AlertTriangle className="w-10 h-10 text-red-500 mx-auto" strokeWidth={2} />
-                    <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Report unavailable</p>
-                    <p className="text-xs text-red-400">{error}</p>
-                    <button onClick={() => router.back()} className="mt-2 text-blue-500 hover:underline text-xs font-bold inline-flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" strokeWidth={2} /> Go Back</button>
+            <div className="min-h-screen flex items-center justify-center p-4">
+                <div className="card-empty w-full max-w-md p-6 text-center space-y-3">
+                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" strokeWidth={2} />
+                    <p className="text-sm font-semibold text-fg">Report unavailable</p>
+                    {error && <p className="text-xs text-fg-muted">{error}</p>}
+                    <button onClick={() => router.back()} className="btn btn-primary">
+                        <ArrowLeft className="w-4 h-4" strokeWidth={2} /> Go back
+                    </button>
                 </div>
             </div>
         );
@@ -607,27 +653,24 @@ function ReportContent({ symbol }: { symbol: string }) {
     const risks = generateRisks(report);
     const moat = generateMoat(report);
     const { currency } = report;
+    const cl = ccyLabel(currency);
 
-    const ratingStyle =
-        report.rating.includes("BUY")
-            ? "text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/30 border-green-300 dark:border-green-700"
-            : report.rating.includes("SELL")
-            ? "text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/30 border-red-300 dark:border-red-700"
-            : "text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700";
+    // Price targets and upside come from analysts only when analysts cover the
+    // stock. Otherwise the API derives them as fixed +10/+20/+35% steps from the
+    // current price, so they are labelled "Illustrative" and never called upside.
+    const hasAnalysts = report.analysts.total > 0;
+    const ratingTone = toneOf(report.rating);
+    const ratingLabel = hasAnalysts ? "Analyst rating" : "Technical signal";
+    const sigTone = toneOf(report.technical.signal);
 
-    const sigStyle =
-        report.technical.signal === "BUY"
-            ? "text-green-600 bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-700"
-            : report.technical.signal === "SELL"
-            ? "text-red-600 bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700"
-            : "text-amber-600 bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-700";
-
-    // Chart data — revenue in billions
-    const chartData = report.financials.historicalRevenue.map((h) => ({
-        year: h.year,
-        Revenue: h.revenue ? +(h.revenue / 1e9).toFixed(2) : null,
-        "Net Income": h.netIncome ? +(h.netIncome / 1e9).toFixed(2) : null,
-    }));
+    // Chart data — revenue in billions, oldest year first
+    const chartData = [...report.financials.historicalRevenue]
+        .sort((a, b) => String(a.year).localeCompare(String(b.year), undefined, { numeric: true }))
+        .map((h) => ({
+            year: h.year,
+            Revenue: h.revenue ? +(h.revenue / 1e9).toFixed(2) : null,
+            "Net income": h.netIncome ? +(h.netIncome / 1e9).toFixed(2) : null,
+        }));
 
     const psxRows = report.psxFinancials?.rows ?? [];
     const psxYears = report.psxFinancials?.years ?? [];
@@ -635,18 +678,104 @@ function ReportContent({ symbol }: { symbol: string }) {
     // 52-week range position
     const rangePosition = rangePct(report.currentPrice, report.technical.fiftyTwoWeekLow, report.technical.fiftyTwoWeekHigh);
 
-    const changePositive = report.changePercent !== null ? report.changePercent >= 0 : null;
-
     // Dynamic "back" target — reflects the screen the user arrived from (?from=…).
     const from = searchParams.get("from") || "";
     const backTargets: Record<string, { label: string; href: string }> = {
-        terminal: { label: "Terminal", href: "/stocks/terminal" },
+        terminal: { label: "Trade analytics", href: "/stocks/terminal" },
         stock: { label: report.symbol, href: `/stocks/${(report.symbol || "").toLowerCase()}` },
-        stocks: { label: "Market Explorer", href: "/stocks" },
+        stocks: { label: "PSX stocks", href: "/stocks" },
         watchlist: { label: "Watchlist", href: "/watchlist" },
     };
     const back = backTargets[from] || null;
     const goBack = () => { if (back) router.push(back.href); else router.back(); };
+
+    // ── Rows, split into reported values and a single "not reported" list ──
+    const snapshotItems: { label: string; node: React.ReactNode; raw: unknown }[] = [
+        { label: "Sector", node: report.sector, raw: report.sector },
+        { label: "Industry", node: report.industry, raw: report.industry },
+        { label: "Exchange", node: report.exchange, raw: report.exchange },
+        { label: "Currency", node: currency, raw: currency },
+        { label: "Market cap", node: fmtLarge(report.marketCap, cl), raw: report.marketCap },
+        { label: "Volume", node: fmtLarge(report.volume), raw: report.volume },
+        { label: "52-week high", node: <Price value={report.technical.fiftyTwoWeekHigh} ccy={currency} />, raw: report.technical.fiftyTwoWeekHigh },
+        { label: "52-week low", node: <Price value={report.technical.fiftyTwoWeekLow} ccy={currency} />, raw: report.technical.fiftyTwoWeekLow },
+        { label: "Day high", node: <Price value={report.technical.dayHigh} ccy={currency} />, raw: report.technical.dayHigh },
+        { label: "Day low", node: <Price value={report.technical.dayLow} ccy={currency} />, raw: report.technical.dayLow },
+        { label: "Previous close", node: <Price value={report.technical.ldcp} ccy={currency} />, raw: report.technical.ldcp },
+        { label: "Shares outstanding", node: fmtLarge(report.financials.sharesOutstanding), raw: report.financials.sharesOutstanding },
+    ];
+    const isMissing = (raw: unknown) => raw === null || raw === undefined || raw === "";
+    const snapshotShown = snapshotItems.filter((i) => !isMissing(i.raw));
+    const snapshotMissing = snapshotItems.filter((i) => isMissing(i.raw)).map((i) => i.label);
+
+    const finRows = [
+        { label: "Revenue", raw: report.financials.revenue },
+        { label: "Operating income", raw: report.financials.operatingIncome },
+        { label: "Net income (PAT)", raw: report.financials.netIncome },
+        { label: "Total assets", raw: report.financials.totalAssets },
+        { label: "Total equity", raw: report.financials.totalEquity },
+        { label: "Free cash flow", raw: report.financials.fcf },
+        { label: "Shares outstanding", raw: report.financials.sharesOutstanding },
+    ];
+    const finShown = finRows.filter((r) => r.raw !== null);
+    const finMissing = finRows.filter((r) => r.raw === null).map((r) => r.label);
+
+    const m = report.metrics;
+    const metricRows: { label: string; val: React.ReactNode; raw: number | null }[] = [
+        { label: "Gross margin", val: fmtPct(m.grossMargin), raw: m.grossMargin },
+        { label: "Operating margin", val: fmtPct(m.operatingMargin), raw: m.operatingMargin },
+        { label: "Net profit margin", val: fmtPct(m.netMargin), raw: m.netMargin },
+        { label: "Return on equity", val: fmtPct(m.roe), raw: m.roe },
+        { label: "P/E (TTM)", val: fmt(m.pe) + "x", raw: m.pe },
+        { label: "Forward P/E", val: fmt(m.forwardPE) + "x", raw: m.forwardPE },
+        { label: "EV / EBITDA", val: fmt(m.evEbitda) + "x", raw: m.evEbitda },
+        { label: "Price / book", val: fmt(m.pb) + "x", raw: m.pb },
+        { label: "EPS (TTM)", val: <Price value={m.eps} ccy={currency} />, raw: m.eps },
+        { label: "Beta (vs market)", val: fmt(m.beta), raw: m.beta },
+        { label: "Debt / equity", val: fmt(m.debtToEquity) + "%", raw: m.debtToEquity },
+        { label: "Book value / share", val: <Price value={m.bookValuePerShare} ccy={currency} />, raw: m.bookValuePerShare },
+        { label: "Quick ratio", val: fmt(m.quickRatio), raw: m.quickRatio },
+        { label: "Current ratio", val: fmt(m.currentRatio), raw: m.currentRatio },
+        { label: "Dividend yield", val: fmtPct(m.dividendYield), raw: m.dividendYield },
+    ];
+    const metricShown = metricRows.filter((r) => r.raw !== null);
+    const metricMissing = metricRows.filter((r) => r.raw === null).map((r) => r.label);
+
+    const valRows = [
+        { label: "P/E (TTM)", val: m.pe !== null ? fmt(m.pe) + "x" : null },
+        { label: "Forward P/E", val: m.forwardPE !== null ? fmt(m.forwardPE) + "x" : null },
+        { label: "EV / EBITDA", val: m.evEbitda !== null ? fmt(m.evEbitda) + "x" : null },
+        { label: "Price / book", val: m.pb !== null ? fmt(m.pb) + "x" : null },
+        { label: "Dividend yield", val: m.dividendYield !== null ? fmtPct(m.dividendYield) : null },
+    ];
+    const valShown = valRows.filter((r) => r.val !== null);
+    const valMissing = valRows.filter((r) => r.val === null).map((r) => r.label);
+    const valuationStance = m.pe === null
+        ? null
+        : m.pe < 12 ? "Low P/E — cheap relative to earnings"
+        : m.pe > 25 ? "High P/E — priced at a premium"
+        : "P/E in a typical range";
+
+    const t = report.technical;
+    const techRows = [
+        { label: "Day high", raw: t.dayHigh },
+        { label: "Day low", raw: t.dayLow },
+        { label: "Previous close", raw: t.ldcp },
+        { label: "52-week high", raw: t.fiftyTwoWeekHigh },
+        { label: "52-week low", raw: t.fiftyTwoWeekLow },
+        { label: "50-day MA", raw: t.fiftyDayAvg },
+        { label: "200-day MA", raw: t.twoHundredDayAvg },
+    ];
+    const techShown = techRows.filter((r) => r.raw !== null);
+    const techMissing = techRows.filter((r) => r.raw === null).map((r) => r.label);
+
+    const targets = [
+        { label: hasAnalysts ? "Analyst low target" : "Conservative (+10%)", val: report.pricePlan.target1 },
+        { label: hasAnalysts ? "Analyst mean target" : "Base case (+20%)", val: report.pricePlan.target2 },
+        { label: hasAnalysts ? "Analyst high target" : "Bull case (+35%)", val: report.pricePlan.target3 },
+    ].filter((x) => x.val !== null);
+
+    const composite = (scores.businessQuality + scores.financialHealth + scores.valuation + scores.growthPotential + scores.technicalPicture) / 5;
 
     return (
         <>
@@ -661,99 +790,92 @@ function ReportContent({ symbol }: { symbol: string }) {
                 }
             `}</style>
 
-            <div className="min-h-screen bg-zinc-50 dark:bg-[#0a0a0a] text-zinc-900 dark:text-white">
+            <div className="min-h-screen text-fg">
 
-                {/* ── Action bar ── */}
-                <div className="no-print sticky top-0 z-50 bg-white/90 dark:bg-black/90 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800 pl-16 pr-4 sm:pr-8 lg:pl-8 py-3 pt-[calc(0.75rem_+_var(--sa-top))] flex items-center justify-between gap-3">
-                    <button
-                        onClick={goBack}
-                        title={back ? `Back to ${back.label}` : "Go back"}
-                        className="group flex items-center gap-2 min-w-0 shrink pl-1.5 pr-3 sm:pr-3.5 py-1.5 rounded-full bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 transition-all"
-                    >
-                        <span className="w-6 h-6 rounded-full bg-white dark:bg-zinc-800 flex items-center justify-center shadow-sm text-zinc-600 dark:text-zinc-300 group-hover:-translate-x-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-all">
-                            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2} />
-                        </span>
-                        <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
-                            <span className="hidden sm:inline">Back to </span>{back ? back.label : "Back"}
-                        </span>
-                    </button>
-                    <div className="flex items-center gap-3">
-                        <div className="hidden sm:flex gap-1 items-center shrink-0">
-                            {report.dataSources.psx && <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 rounded font-bold whitespace-nowrap">PSX <Check className="w-3 h-3" strokeWidth={3} /></span>}
-                            {report.dataSources.yahoo && <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded font-bold whitespace-nowrap">Yahoo <Check className="w-3 h-3" strokeWidth={3} /></span>}
-                        </div>
-                        <span className="text-[11px] text-zinc-400 hidden sm:block">
-                            {new Date(report.generatedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
-                        </span>
-                        <button
-                            onClick={() => window.print()}
-                            aria-label="Download PDF"
-                            title="Download PDF"
-                            className="flex items-center gap-2 shrink-0 px-3 xs:px-4 py-2 min-h-[36px] bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-blue-600/20"
-                        >
-                            <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                            <span className="hidden xs:inline">Download PDF</span>
-                        </button>
-                    </div>
+                {/* `contents` keeps the header sticky to the page while print hides it. */}
+                <div className="no-print contents">
+                    <PageHeader
+                        title={`${report.symbol} report`}
+                        icon={<FileText />}
+                        subtitle={`${report.name}${report.sector ? ` · ${report.sector}` : ""} · ${new Date(report.generatedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`}
+                        actions={
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={goBack}
+                                    title={back ? `Back to ${back.label}` : "Go back"}
+                                    aria-label={back ? `Back to ${back.label}` : "Go back"}
+                                    className="btn-icon"
+                                >
+                                    <ArrowLeft aria-hidden />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => window.print()}
+                                    aria-label="Download PDF"
+                                    title="Download PDF"
+                                    className="btn btn-primary btn-sm min-h-11 min-w-11 sm:min-h-9 px-3"
+                                >
+                                    <Download className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden />
+                                    <span className="hidden sm:inline">Download PDF</span>
+                                </button>
+                            </>
+                        }
+                    />
                 </div>
 
-                <div ref={printRef} className="w-full px-4 py-6 lg:px-8 lg:py-8 space-y-4">
+                <main ref={printRef} className="page-shell mx-auto p-4 sm:p-8 space-y-4 sm:space-y-6">
 
-                    {/* ══ HEADER ══ */}
-                    <div className="card p-4 sm:p-6">
+                    {/* ══ Summary ══ */}
+                    <section className="card p-4 sm:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-4 sm:gap-6">
-                            <div className="flex items-center gap-3 sm:gap-4 min-w-0 w-full sm:w-auto">
-                                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center text-white font-black text-lg sm:text-xl shadow-lg shadow-blue-500/30 shrink-0">
-                                    {report.symbol.substring(0, 2)}
-                                </div>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <h1 className="text-xl sm:text-3xl font-black uppercase tracking-tight break-words">{report.name}</h1>
-                                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase tracking-widest rounded border border-blue-200 dark:border-blue-800">
-                                            {report.exchange}: {report.symbol}
-                                        </span>
-                                    </div>
-                                    <p className="text-[11px] sm:text-xs text-zinc-400 mt-0.5 uppercase tracking-widest">
-                                        {report.sector}{report.industry ? ` • ${report.industry}` : ""} — Equity Research Report
-                                    </p>
-                                </div>
+                            <div className="min-w-0 w-full sm:w-auto">
+                                <p className="eyebrow">{report.exchange} · {report.symbol}</p>
+                                <h2 className="section-title text-fg mt-1 break-words">{report.name}</h2>
+                                <p className="page-subtitle mt-0.5">
+                                    {report.sector}{report.industry ? ` · ${report.industry}` : ""}
+                                </p>
                             </div>
 
-                            {/* Phones get a 2-up grid so the figures line up in columns
-                                instead of wrapping into a ragged row. */}
-                            <div className="w-full sm:w-auto grid grid-cols-2 gap-3 sm:flex sm:items-center sm:gap-6 sm:flex-wrap">
+                            {/* Phones get a 2-up grid so the figures line up in columns. */}
+                            <div className="w-full sm:w-auto grid grid-cols-2 gap-4 sm:flex sm:items-start sm:gap-8 sm:flex-wrap">
                                 <div className="min-w-0">
-                                    <p className="text-[10px] text-zinc-400 uppercase tracking-widest mb-0.5">Current Price</p>
-                                    <p className="text-xl sm:text-2xl font-black font-mono">{fmtPrice(report.currentPrice, currency)}</p>
+                                    <p className="eyebrow mb-1">Price</p>
+                                    <Price value={report.currentPrice} ccy={currency} hero className="kpi-value block" />
                                     {report.changePercent !== null && (
-                                        <p className={`text-[11px] font-bold ${changePositive ? "text-green-500" : "text-red-500"}`}>
-                                            {changePositive ? "▲" : "▼"} {fmt(Math.abs(report.changePercent ?? 0), 2)}%
-                                            {report.change !== null ? ` (${fmtPrice(report.change)})` : ""}
-                                        </p>
+                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                            <ChangeBadge value={report.changePercent} variant="pill" />
+                                            {report.change !== null && (
+                                                <ChangeBadge
+                                                    value={report.change}
+                                                    showArrow={false}
+                                                    className="text-xs"
+                                                    format={(a) => `${cl} ${a.toFixed(2)}`}
+                                                />
+                                            )}
+                                        </div>
                                     )}
                                 </div>
-                                {report.targetPrice !== null && (
+                                {hasAnalysts && report.targetPrice !== null && (
                                     <div className="min-w-0">
-                                        <p className="text-[10px] text-zinc-400 uppercase tracking-widest mb-0.5">12-Mo Target</p>
-                                        <p className="text-xl sm:text-2xl font-black font-mono text-blue-500">{fmtPrice(report.targetPrice, currency)}</p>
-                                    </div>
-                                )}
-                                {report.upsidePotential !== null && (
-                                    <div className="min-w-0">
-                                        <p className="text-[10px] text-zinc-400 uppercase tracking-widest mb-0.5">Upside</p>
-                                        <p className={`text-xl sm:text-2xl font-black ${report.upsidePotential >= 0 ? "text-green-500" : "text-red-500"}`}>
-                                            {report.upsidePotential >= 0 ? "+" : ""}{fmt(report.upsidePotential, 1)}%
-                                        </p>
+                                        <p className="eyebrow mb-1">Analyst target</p>
+                                        <Price value={report.targetPrice} ccy={currency} hero className="kpi-value block" />
+                                        {report.upsidePotential !== null && (
+                                            <div className="mt-1 flex items-center gap-1.5 text-xs text-fg-muted">
+                                                <ChangeBadge value={report.upsidePotential} decimals={1} variant="pill" /> to target
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                                 {report.marketCap !== null && (
                                     <div className="min-w-0">
-                                        <p className="text-[10px] text-zinc-400 uppercase tracking-widest mb-0.5">Market Cap</p>
-                                        <p className="text-base sm:text-lg font-black font-mono">{fmtLarge(report.marketCap, currency)}</p>
+                                        <p className="eyebrow mb-1">Market cap</p>
+                                        <p className="num text-lg font-semibold">{fmtLarge(report.marketCap, cl)}</p>
                                     </div>
                                 )}
-                                <div className={`col-span-2 sm:col-auto px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl border-2 font-black text-xl sm:text-2xl text-center ${ratingStyle}`}>
-                                    {report.rating}
+                                <div className={`col-span-2 sm:col-auto px-4 py-2.5 rounded-xl border text-center ${TONE_BOX[ratingTone]}`}>
+                                    <p className="eyebrow !text-current opacity-80">{ratingLabel}</p>
+                                    <p className="text-xl font-bold mt-0.5">{sentence(report.rating)}</p>
                                 </div>
                             </div>
                         </div>
@@ -761,453 +883,343 @@ function ReportContent({ symbol }: { symbol: string }) {
                         {/* 52-week range bar */}
                         {rangePosition !== null && (
                             <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                                <div className="flex justify-between gap-2 text-[10px] font-bold text-zinc-400 mb-1.5 uppercase tracking-widest">
-                                    <span className="min-w-0">52W Low: {fmtPrice(report.technical.fiftyTwoWeekLow, currency)}</span>
-                                    <span className="hidden sm:inline shrink-0">52-Week Range Position</span>
-                                    <span className="min-w-0 text-right">52W High: {fmtPrice(report.technical.fiftyTwoWeekHigh, currency)}</span>
+                                <div className="flex justify-between gap-2 mb-2">
+                                    <span className="min-w-0 text-xs text-fg-muted">52-week low <Price value={report.technical.fiftyTwoWeekLow} ccy={currency} className="text-fg" /></span>
+                                    <span className="min-w-0 text-right text-xs text-fg-muted">52-week high <Price value={report.technical.fiftyTwoWeekHigh} ccy={currency} className="text-fg" /></span>
                                 </div>
-                                <div className="relative h-2 bg-zinc-200 dark:bg-zinc-700 rounded-full">
+                                <div className="relative h-2 bg-zinc-200 dark:bg-zinc-700 rounded-full" role="img" aria-label={`Price is at ${fmt(rangePosition, 0)}% of its 52-week range`}>
+                                    <div className="h-2 bg-accent/70 rounded-full" style={{ width: `${rangePosition}%` }} />
                                     <div
-                                        className="h-2 bg-gradient-to-r from-red-400 via-amber-400 to-green-500 rounded-full"
-                                        style={{ width: `${rangePosition}%` }}
-                                    />
-                                    <div
-                                        className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white border-2 border-blue-500 shadow"
+                                        className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white border-2 border-accent shadow"
                                         style={{ left: `calc(${rangePosition}% - 6px)` }}
                                     />
                                 </div>
-                                <p className="text-center text-[10px] text-zinc-400 mt-1">{fmt(rangePosition, 0)}% of annual range</p>
+                                <p className="text-center text-xs text-fg-muted mt-1.5"><span className="num">{fmt(rangePosition, 0)}%</span> of the 52-week range</p>
                             </div>
                         )}
-                    </div>
+                    </section>
 
-                    {/* ══ ROW 1: Company Snapshot + Today's Market Stats ══ */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 report-grid-2 gap-4">
+                    {/* ══ Company snapshot + financial snapshot ══ */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 report-grid-2 gap-4 sm:gap-6">
 
-                        {/* 1 — Company Snapshot */}
-                        <Card glossaryTerms={["52-Week High", "52-Week Low", "Market Cap", "Volume"]}>
-                            <SectionTitle num={1} label="Company Snapshot" />
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
+                        <Card title="Company snapshot" glossaryTerms={["52-Week High", "52-Week Low", "Market Cap", "Volume"]}>
+                            <p className="text-sm text-fg-muted leading-relaxed mb-4">
                                 {report.description
                                     ? report.description.substring(0, 480) + (report.description.length > 480 ? "…" : "")
-                                    : `${report.name} (${report.exchange}: ${report.symbol}) is a publicly listed company${report.sector ? ` in the ${report.sector} sector` : ""}. No company description available from data source.`}
+                                    : `${report.name} (${report.exchange}: ${report.symbol}) is a publicly listed company${report.sector ? ` in the ${report.sector} sector` : ""}. No company description is available from the data source.`}
                             </p>
                             <div className="grid grid-cols-2 gap-2">
-                                {[
-                                    { label: "Sector", val: report.sector || "—", raw: report.sector },
-                                    { label: "Industry", val: report.industry || "—", raw: report.industry },
-                                    { label: "Exchange", val: report.exchange, raw: report.exchange },
-                                    { label: "Currency", val: currency, raw: currency },
-                                    { label: "Market Cap", val: fmtLarge(report.marketCap, currency), raw: report.marketCap },
-                                    { label: "Volume", val: fmtLarge(report.volume), raw: report.volume },
-                                    { label: "52W High", val: fmtPrice(report.technical.fiftyTwoWeekHigh, currency), raw: report.technical.fiftyTwoWeekHigh },
-                                    { label: "52W Low", val: fmtPrice(report.technical.fiftyTwoWeekLow, currency), raw: report.technical.fiftyTwoWeekLow },
-                                    { label: "Day High", val: fmtPrice(report.technical.dayHigh, currency), raw: report.technical.dayHigh },
-                                    { label: "Day Low", val: fmtPrice(report.technical.dayLow, currency), raw: report.technical.dayLow },
-                                    { label: "LDCP", val: fmtPrice(report.technical.ldcp, currency), raw: report.technical.ldcp },
-                                    { label: "Shares Out", val: fmtLarge(report.financials.sharesOutstanding), raw: report.financials.sharesOutstanding },
-                                ].map((item) => (
-                                    <div key={item.label} className={`rounded-xl p-3 ${item.raw === null || item.raw === undefined || item.raw === "" ? "bg-zinc-50 dark:bg-zinc-800/30 opacity-60" : "bg-zinc-50 dark:bg-zinc-800/60"}`}>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-0.5">{item.label}</p>
-                                        <p className={`text-[11px] font-bold truncate ${item.raw === null || item.raw === undefined || item.raw === "" ? "text-zinc-400 italic" : "text-zinc-900 dark:text-white"}`}>
-                                            {item.val === "—" ? "Not fetched" : item.val}
-                                        </p>
+                                {snapshotShown.map((item) => (
+                                    <div key={item.label} className="card-inset p-3 min-w-0">
+                                        <p className="eyebrow mb-0.5">{item.label}</p>
+                                        <p className="num text-sm font-semibold text-fg truncate">{item.node}</p>
                                     </div>
                                 ))}
                             </div>
+                            <MissingNote labels={snapshotMissing} />
                         </Card>
 
-                        {/* 2 — Financial Snapshot */}
-                        <Card glossaryTerms={["Revenue", "Operating Income", "Net Income (PAT)", "Free Cash Flow", "Total Assets", "Total Equity"]}>
-                            <SectionTitle num={2} label="Financial Snapshot (Latest Fiscal Year)" />
-                            <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead>
-                                    <tr className="border-b border-zinc-100 dark:border-zinc-800">
-                                        <th className="text-left text-[10px] font-black uppercase tracking-widest text-zinc-400 pb-2">Metric</th>
-                                        <th className="text-right text-[10px] font-black uppercase tracking-widest text-zinc-400 pb-2">Amount ({currency})</th>
-                                        <th className="text-right text-[10px] font-black uppercase tracking-widest text-zinc-400 pb-2 pl-2">Source</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {[
-                                        { label: "Revenue", val: fmtLarge(report.financials.revenue), raw: report.financials.revenue },
-                                        { label: "Operating Income", val: fmtLarge(report.financials.operatingIncome), raw: report.financials.operatingIncome },
-                                        { label: "Net Income (PAT)", val: fmtLarge(report.financials.netIncome), raw: report.financials.netIncome },
-                                        { label: "Total Assets", val: fmtLarge(report.financials.totalAssets), raw: report.financials.totalAssets },
-                                        { label: "Total Equity", val: fmtLarge(report.financials.totalEquity), raw: report.financials.totalEquity },
-                                        { label: "Free Cash Flow", val: fmtLarge(report.financials.fcf), raw: report.financials.fcf },
-                                        { label: "Shares Outstanding", val: fmtLarge(report.financials.sharesOutstanding), raw: report.financials.sharesOutstanding },
-                                    ].map((row) => (
-                                        <tr key={row.label} className={`border-b border-zinc-50 dark:border-zinc-800/50 ${row.raw === null ? "opacity-50" : ""}`}>
-                                            <td className="py-2.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400">{row.label}</td>
-                                            <td className={`py-2.5 text-xs font-black text-right font-mono ${row.raw === null ? "text-zinc-400 italic" : "text-zinc-900 dark:text-white"}`}>
-                                                {row.raw === null ? "Not available" : row.val}
-                                            </td>
-                                            <td className="py-2.5 text-right pl-2">
-                                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${row.raw !== null ? "bg-green-100 dark:bg-green-900/30 text-green-600" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400"}`}>
-                                                    {row.raw !== null ? (report.dataSources.yahoo ? "YF" : "PSX") : "—"}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                            </div>
+                        <Card
+                            title="Financial snapshot"
+                            subtitle={`Latest fiscal year, ${currency}`}
+                            glossaryTerms={["Revenue", "Operating Income", "Net Income (PAT)", "Free Cash Flow", "Total Assets", "Total Equity"]}
+                        >
+                            {finShown.length > 0 ? (
+                                <div className="table-scroll">
+                                    <table className="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Metric</th>
+                                                <th className="num">Amount ({currency})</th>
+                                                <th className="num">Source</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {finShown.map((row) => (
+                                                <tr key={row.label}>
+                                                    <td>{row.label}</td>
+                                                    <td className="num font-semibold">{fmtLarge(row.raw)}</td>
+                                                    <td className="num text-fg-muted">{report.dataSources.yahoo ? "Yahoo" : "PSX"}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <p className="text-sm text-fg-muted">No financial statement figures were returned for this ticker.</p>
+                            )}
+                            {finShown.length > 0 && <MissingNote labels={finMissing} />}
                         </Card>
                     </div>
 
-                    {/* ══ ROW 2: Trend + Key Metrics ══ */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 report-grid-2 gap-4">
+                    {/* ══ Trend + key metrics ══ */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 report-grid-2 gap-4 sm:gap-6">
 
-                        {/* 3 — Financial Trend */}
-                        <Card>
-                            <SectionTitle num={3} label="Financial Performance Trend (Revenue & Net Income)" />
+                        <Card title="Revenue and net income" subtitle={`By fiscal year, ${cl} billions`}>
                             {chartData.filter(d => d.Revenue !== null).length > 1 ? (
                                 <>
-                                    <ResponsiveContainer width="100%" height={210}>
-                                        <ComposedChart data={chartData} margin={{ top: 5, right: 10, bottom: 0, left: -10 }}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(150,150,150,0.08)" />
-                                            <XAxis dataKey="year" tick={{ fontSize: 10, fontWeight: 700 }} />
-                                            <YAxis tick={{ fontSize: 9 }} tickFormatter={(v) => v + "B"} />
-                                            <Tooltip
-                                                formatter={(v: any) => [v + "B"]}
-                                                contentStyle={{ fontSize: 11, fontWeight: 700, borderRadius: 12 }}
+                                    <ResponsiveContainer width="100%" height={220}>
+                                        <ComposedChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: 0 }}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} vertical={false} />
+                                            <XAxis dataKey="year" tick={ct.tick} tickLine={false} axisLine={{ stroke: ct.grid }} />
+                                            <YAxis
+                                                tick={ct.tick}
+                                                tickLine={false}
+                                                axisLine={false}
+                                                width={52}
+                                                tickFormatter={(v) => `${v}`}
+                                                label={{ value: `${cl} bn`, angle: -90, position: "insideLeft", style: { ...ct.tick, textAnchor: "middle" } }}
                                             />
-                                            <Bar dataKey="Revenue" radius={[5, 5, 0, 0]} maxBarSize={40}>
-                                                {chartData.map((_, i) => (
-                                                    <Cell key={i} fill={`rgba(59,130,246,${0.4 + (i / chartData.length) * 0.6})`} />
-                                                ))}
-                                            </Bar>
-                                            <Line dataKey="Net Income" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3, fill: "#10b981" }} activeDot={{ r: 5 }} />
+                                            <Tooltip
+                                                formatter={(v, name) => [v === null || v === undefined ? "—" : `${cl} ${v} bn`, name]}
+                                                contentStyle={ct.tooltip}
+                                                cursor={{ fill: ct.grid }}
+                                            />
+                                            <Bar dataKey="Revenue" fill={ct.accent} radius={[4, 4, 0, 0]} maxBarSize={40} />
+                                            <Line dataKey="Net income" stroke={ct.series[2]} strokeWidth={2.5} dot={{ r: 3, fill: ct.series[2] }} activeDot={{ r: 5 }} connectNulls />
                                         </ComposedChart>
                                     </ResponsiveContainer>
-                                    <div className="flex gap-4 mt-1">
-                                        <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-sm bg-blue-500 opacity-80" /><span className="text-[11px] text-zinc-500">Revenue (B)</span></div>
-                                        <div className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full bg-green-500" /><span className="text-[11px] text-zinc-500">Net Income (B)</span></div>
+                                    <div className="flex gap-4 mt-2">
+                                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ backgroundColor: ct.accent }} /><span className="text-xs text-fg-muted">Revenue</span></div>
+                                        <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ backgroundColor: ct.series[2] }} /><span className="text-xs text-fg-muted">Net income</span></div>
                                     </div>
                                 </>
                             ) : (
-                                <div className="h-[210px] flex flex-col items-center justify-center text-zinc-400 gap-2">
-                                    <TrendingDown className="w-8 h-8" strokeWidth={2} />
-                                    <p className="text-xs text-center">Historical financial data not available from data sources.</p>
-                                    <p className="text-[11px] text-zinc-300 dark:text-zinc-600 text-center">PSX financials appear in the table below if available.</p>
+                                <div className="card-empty h-[220px] flex flex-col items-center justify-center text-center gap-2 p-4">
+                                    <BarChart3 className="w-7 h-7 text-fg-subtle" strokeWidth={2} />
+                                    <p className="text-sm text-fg-muted">No yearly revenue history from the data sources.</p>
+                                    <p className="text-xs text-fg-muted">PSX financials appear in the table below when available.</p>
                                 </div>
                             )}
                         </Card>
 
-                        {/* 4 — Key Metrics */}
-                        <Card glossaryTerms={["Gross Margin", "Operating Margin", "Net Profit Margin", "Return on Equity", "P/E (TTM)", "Forward P/E", "EV / EBITDA", "Price / Book", "EPS (TTM)", "Beta (vs Market)", "Debt / Equity", "Book Value / Share", "Quick Ratio", "Current Ratio", "Dividend Yield"]}>
-                            <SectionTitle num={4} label="Key Financial Metrics (LTM)" />
-                            {/* One column on phones — two 150px columns leave no room
-                                between a wrapped label and the next column's value. */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                {[
-                                    { label: "Gross Margin", val: fmtPct(report.metrics.grossMargin), raw: report.metrics.grossMargin },
-                                    { label: "Operating Margin", val: fmtPct(report.metrics.operatingMargin), raw: report.metrics.operatingMargin },
-                                    { label: "Net Profit Margin", val: fmtPct(report.metrics.netMargin), raw: report.metrics.netMargin },
-                                    { label: "Return on Equity", val: fmtPct(report.metrics.roe), raw: report.metrics.roe },
-                                    { label: "P/E (TTM)", val: report.metrics.pe !== null ? fmt(report.metrics.pe) + "x" : "—", raw: report.metrics.pe },
-                                    { label: "Forward P/E", val: report.metrics.forwardPE !== null ? fmt(report.metrics.forwardPE) + "x" : "—", raw: report.metrics.forwardPE },
-                                    { label: "EV / EBITDA", val: report.metrics.evEbitda !== null ? fmt(report.metrics.evEbitda) + "x" : "—", raw: report.metrics.evEbitda },
-                                    { label: "Price / Book", val: report.metrics.pb !== null ? fmt(report.metrics.pb) + "x" : "—", raw: report.metrics.pb },
-                                    { label: "EPS (TTM)", val: fmtPrice(report.metrics.eps, currency), raw: report.metrics.eps },
-                                    { label: "Beta (vs Market)", val: report.metrics.beta !== null ? fmt(report.metrics.beta) : "—", raw: report.metrics.beta },
-                                    { label: "Debt / Equity", val: report.metrics.debtToEquity !== null ? fmt(report.metrics.debtToEquity) + "%" : "—", raw: report.metrics.debtToEquity },
-                                    { label: "Book Value / Share", val: fmtPrice(report.metrics.bookValuePerShare, currency), raw: report.metrics.bookValuePerShare },
-                                    { label: "Quick Ratio", val: report.metrics.quickRatio !== null ? fmt(report.metrics.quickRatio) : "—", raw: report.metrics.quickRatio },
-                                    { label: "Current Ratio", val: report.metrics.currentRatio !== null ? fmt(report.metrics.currentRatio) : "—", raw: report.metrics.currentRatio },
-                                    { label: "Dividend Yield", val: fmtPct(report.metrics.dividendYield), raw: report.metrics.dividendYield },
-                                ].map((item) => (
-                                    <div key={item.label} className={`flex justify-between items-center gap-3 py-1.5 border-b border-zinc-50 dark:border-zinc-800/50 ${item.raw === null ? "opacity-50" : ""}`}>
-                                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">{item.label}</span>
-                                        <span className={`text-[11px] font-black font-mono shrink-0 ${item.raw === null ? "text-zinc-400 italic" : "text-zinc-900 dark:text-white"}`}>
-                                            {item.val === "—" ? "N/A*" : item.val}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                            <p className="text-[10px] text-zinc-400 mt-2">* N/A = not available from Yahoo Finance or PSX for this ticker</p>
+                        <Card
+                            title="Key financial metrics"
+                            subtitle="Last twelve months"
+                            glossaryTerms={["Gross Margin", "Operating Margin", "Net Profit Margin", "Return on Equity", "P/E (TTM)", "Forward P/E", "EV / EBITDA", "Price / Book", "EPS (TTM)", "Beta (vs Market)", "Debt / Equity", "Book Value / Share", "Quick Ratio", "Current Ratio", "Dividend Yield"]}
+                        >
+                            {metricShown.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+                                    {metricShown.map((item) => <Row key={item.label} label={item.label}>{item.val}</Row>)}
+                                </div>
+                            ) : (
+                                <p className="text-sm text-fg-muted">No ratios were returned by Yahoo Finance or PSX for this ticker.</p>
+                            )}
+                            {metricShown.length > 0 && <MissingNote labels={metricMissing} />}
                         </Card>
                     </div>
 
-                    {/* ══ ROW 3: Valuation + Risk + Moat ══ */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 report-grid-3 gap-4">
+                    {/* ══ Valuation + risks + moat ══ */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 report-grid-3 gap-4 sm:gap-6">
 
-                        {/* 5 — Valuation */}
-                        <Card glossaryTerms={["P/E (TTM)", "Forward P/E", "EV / EBITDA", "Price / Book", "Upside Potential"]}>
-                            <SectionTitle num={5} label="Valuation Summary" />
-                            <div className="space-y-2">
-                                {[
-                                    { label: "P/E (TTM)", val: report.metrics.pe !== null ? fmt(report.metrics.pe) + "x" : null, accent: true },
-                                    { label: "Forward P/E", val: report.metrics.forwardPE !== null ? fmt(report.metrics.forwardPE) + "x" : null },
-                                    { label: "EV / EBITDA", val: report.metrics.evEbitda !== null ? fmt(report.metrics.evEbitda) + "x" : null },
-                                    { label: "Price / Book", val: report.metrics.pb !== null ? fmt(report.metrics.pb) + "x" : null },
-                                    { label: "Dividend Yield", val: report.metrics.dividendYield !== null ? fmtPct(report.metrics.dividendYield) : null },
-                                ].map((row) => (
-                                    <div key={row.label} className={`flex justify-between items-center px-3 py-2.5 rounded-xl ${row.accent ? "bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800" : "bg-zinc-50 dark:bg-zinc-800/60"} ${row.val === null ? "opacity-50" : ""}`}>
-                                        <span className={`text-xs font-bold ${row.accent ? "text-blue-600 dark:text-blue-400" : "text-zinc-600 dark:text-zinc-400"}`}>{row.label}</span>
-                                        <span className={`text-sm font-black ${row.val === null ? "text-zinc-400 italic text-xs" : row.accent ? "text-blue-700 dark:text-blue-300" : "text-zinc-900 dark:text-white"}`}>
-                                            {row.val ?? "Not available"}
-                                        </span>
-                                    </div>
-                                ))}
+                        <Card title="Valuation" glossaryTerms={["P/E (TTM)", "Forward P/E", "EV / EBITDA", "Price / Book", "Upside Potential"]}>
+                            {valShown.length > 0 && (
+                                <div>
+                                    {valShown.map((row) => <Row key={row.label} label={row.label}>{row.val}</Row>)}
+                                </div>
+                            )}
+                            <MissingNote labels={valMissing} />
 
-                                {report.targetLow !== null && report.targetHigh !== null && (
-                                    <div className="mt-2 p-3 bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-200 dark:border-green-800">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-green-600 mb-1">Analyst Fair Value Range</p>
-                                        <p className="text-sm font-black text-green-700 dark:text-green-300">
-                                            {fmtPrice(report.targetLow, currency)} – {fmtPrice(report.targetHigh, currency)}
-                                        </p>
-                                    </div>
-                                )}
-
-                                <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">Valuation Stance</p>
-                                    <p className={`text-sm font-black ${report.metrics.pe !== null && report.metrics.pe < 12 ? "text-green-600" : report.metrics.pe !== null && report.metrics.pe > 25 ? "text-red-600" : "text-amber-600"}`}>
-                                        {report.metrics.pe === null
-                                            ? "INSUFFICIENT DATA"
-                                            : report.metrics.pe < 12 ? "UNDERVALUED"
-                                            : report.metrics.pe > 25 ? "OVERVALUED"
-                                            : "FAIRLY VALUED"}
+                            {hasAnalysts && report.targetLow !== null && report.targetHigh !== null && (
+                                <div className="card-inset mt-3 p-3">
+                                    <p className="eyebrow mb-1">Analyst fair-value range</p>
+                                    <p className="text-sm font-semibold">
+                                        <Price value={report.targetLow} ccy={currency} /> – <Price value={report.targetHigh} ccy={currency} />
                                     </p>
                                 </div>
-                            </div>
+                            )}
+
+                            {valuationStance && (
+                                <div className="card-inset mt-3 p-3">
+                                    <p className="eyebrow mb-1">Valuation read</p>
+                                    <p className="text-sm font-semibold text-fg">{valuationStance}</p>
+                                </div>
+                            )}
                         </Card>
 
-                        {/* 6 — Risk Analysis */}
-                        <Card>
-                            <SectionTitle num={6} label="Risk Analysis" color="text-red-500" />
-                            <div className="space-y-1.5">
+                        <Card title="Risks">
+                            <ul className="space-y-2">
                                 {risks.map((risk, i) => (
-                                    <div key={i} className="flex items-start gap-2 p-2 rounded-xl bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30">
-                                        <div className="w-4 h-4 rounded-full bg-red-500 flex items-center justify-center shrink-0 mt-0.5">
-                                            <span className="text-white text-[10px] font-black">{i + 1}</span>
+                                    <li key={i} className="card-inset flex items-start gap-2.5 p-3">
+                                        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" strokeWidth={2} aria-hidden />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-fg leading-tight">{risk.title}</p>
+                                            <p className="text-xs text-fg-muted leading-snug mt-0.5">{risk.detail}</p>
                                         </div>
-                                        <div>
-                                            <p className="text-[11px] font-black text-red-700 dark:text-red-400 leading-tight">{risk.title}</p>
-                                            <p className="text-[10px] text-red-500 dark:text-red-500/70 leading-snug">{risk.detail}</p>
-                                        </div>
-                                    </div>
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
                         </Card>
 
-                        {/* 7 — Moat + Industry */}
-                        <Card>
-                            <SectionTitle num={7} label="Competitive Moat" color="text-green-500" />
-                            <div className="space-y-2 mb-4">
+                        <Card title="Competitive moat">
+                            <ul className="space-y-2 mb-5">
                                 {moat.map((point, i) => (
-                                    <div key={i} className="flex items-start gap-2 p-2 rounded-xl bg-green-50 dark:bg-green-900/10 border border-green-100 dark:border-green-900/30">
-                                        <Check className="w-4 h-4 text-green-500 mt-0.5" strokeWidth={3} />
-                                        <p className="text-[11px] font-semibold text-green-700 dark:text-green-400 leading-snug">{point}</p>
-                                    </div>
+                                    <li key={i} className="card-inset flex items-start gap-2.5 p-3">
+                                        <Check className="w-4 h-4 text-accent shrink-0 mt-0.5" strokeWidth={2.5} aria-hidden />
+                                        <p className="text-sm text-fg-2 leading-snug">{point}</p>
+                                    </li>
                                 ))}
-                            </div>
-                            <SectionTitle num={8} label="Industry Trends" color="text-purple-500" />
-                            <div className="space-y-1.5">
+                            </ul>
+                            <SectionHeader as="h3" title="Industry trends" />
+                            <ul className="space-y-1.5 list-disc pl-5 marker:text-fg-subtle">
                                 {[
                                     "Digital transformation driving sector-wide efficiency gains",
                                     "Consolidation trends creating scale advantages for leaders",
                                     "ESG and sustainability requirements reshaping capital allocation",
                                     "Interest rate cycle impact on sector multiples",
-                                ].map((t, i) => (
-                                    <div key={i} className="flex items-start gap-2">
-                                        <span className="text-purple-400 font-black text-sm leading-none mt-0.5">•</span>
-                                        <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">{t}</p>
-                                    </div>
+                                ].map((tr, i) => (
+                                    <li key={i} className="text-sm text-fg-muted leading-snug">{tr}</li>
                                 ))}
-                            </div>
+                            </ul>
                         </Card>
                     </div>
 
-                    {/* ══ ROW 4: Price Plan + Technical + Analysts ══ */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 report-grid-3 gap-4">
+                    {/* ══ Price plan + technical + analysts ══ */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 report-grid-3 gap-4 sm:gap-6">
 
-                        {/* 9 — Price Plan */}
-                        <Card glossaryTerms={["Entry Zone", "Stop Loss", "Support Level", "Resistance Level", "Upside Potential"]}>
-                            <SectionTitle num={9} label="Price Targets & Trading Plan" />
-                            <div className="space-y-2">
-                                {report.pricePlan.entryLow !== null ? (
-                                    <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-blue-500 mb-0.5">Entry Zone</p>
-                                        <p className="text-sm font-black text-blue-700 dark:text-blue-300">
-                                            {fmtPrice(report.pricePlan.entryLow, currency)} – {fmtPrice(report.pricePlan.entryHigh, currency)}
-                                        </p>
-                                    </div>
-                                ) : null}
-                                {report.pricePlan.stopLoss !== null ? (
-                                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-red-500 mb-0.5">Stop Loss (−12%)</p>
-                                        <p className="text-sm font-black text-red-700 dark:text-red-300">{fmtPrice(report.pricePlan.stopLoss, currency)}</p>
-                                    </div>
-                                ) : null}
-                                {[
-                                    { label: "Target 1 — Conservative (+10%)", val: report.pricePlan.target1 },
-                                    { label: "Target 2 — Base Case (+20%)", val: report.pricePlan.target2 },
-                                    { label: "Target 3 — Bull Case (+35%)", val: report.pricePlan.target3 },
-                                ].map((t) =>
-                                    t.val !== null ? (
-                                        <div key={t.label} className="p-3 rounded-xl bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30">
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-green-600 mb-0.5">{t.label}</p>
-                                            <p className="text-sm font-black text-green-700 dark:text-green-300">{fmtPrice(t.val, currency)}</p>
-                                        </div>
-                                    ) : null
+                        <Card
+                            title="Price levels"
+                            subtitle={hasAnalysts ? undefined : "Illustrative levels from fixed steps around the current price — not forecasts"}
+                            glossaryTerms={["Entry Zone", "Stop Loss", "Support Level", "Resistance Level", "Upside Potential"]}
+                        >
+                            <div>
+                                {report.pricePlan.entryLow !== null && (
+                                    <Row label="Entry zone (−5% to current)">
+                                        <Price value={report.pricePlan.entryLow} ccy={currency} /> – <Price value={report.pricePlan.entryHigh} ccy={currency} />
+                                    </Row>
                                 )}
-                                {report.technical.support.length > 0 && (
-                                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-0.5">Key Support Levels</p>
-                                        <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                                            {report.technical.support.map(v => fmtPrice(v, currency)).join(" | ")}
-                                        </p>
-                                    </div>
+                                {report.pricePlan.stopLoss !== null && (
+                                    <Row label="Stop loss (−12%)"><Price value={report.pricePlan.stopLoss} ccy={currency} /></Row>
                                 )}
-                                {report.technical.resistance.length > 0 && (
-                                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-0.5">Key Resistance Levels</p>
-                                        <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                                            {report.technical.resistance.map(v => fmtPrice(v, currency)).join(" | ")}
-                                        </p>
-                                    </div>
-                                )}
-                                {report.currentPrice === null && (
-                                    <p className="text-[11px] text-zinc-400 italic">Price data not available — targets cannot be calculated</p>
-                                )}
-                            </div>
-                        </Card>
-
-                        {/* 10 — Technical Outlook */}
-                        <Card glossaryTerms={["50-Day Moving Avg", "200-Day Moving Avg", "52-Week High", "52-Week Low", "Day Range", "LDCP", "Support Level", "Resistance Level"]}>
-                            <SectionTitle num={10} label="Technical Outlook" color="text-indigo-500" />
-                            <div className={`p-4 rounded-2xl mb-4 text-center border-2 ${sigStyle}`}>
-                                <p className="text-[10px] font-black uppercase tracking-widest opacity-60 mb-1">Overall Signal</p>
-                                <p className="text-3xl font-black">{report.technical.signal}</p>
-                                <p className="text-[10px] font-bold opacity-70 mt-1">{report.technical.trend}</p>
-                            </div>
-                            <div className="space-y-1.5">
-                                {[
-                                    { label: "Day High", val: fmtPrice(report.technical.dayHigh, currency), raw: report.technical.dayHigh },
-                                    { label: "Day Low", val: fmtPrice(report.technical.dayLow, currency), raw: report.technical.dayLow },
-                                    { label: "LDCP", val: fmtPrice(report.technical.ldcp, currency), raw: report.technical.ldcp },
-                                    { label: "52-Week High", val: fmtPrice(report.technical.fiftyTwoWeekHigh, currency), raw: report.technical.fiftyTwoWeekHigh },
-                                    { label: "52-Week Low", val: fmtPrice(report.technical.fiftyTwoWeekLow, currency), raw: report.technical.fiftyTwoWeekLow },
-                                    { label: "50-Day MA", val: fmtPrice(report.technical.fiftyDayAvg, currency), raw: report.technical.fiftyDayAvg },
-                                    { label: "200-Day MA", val: fmtPrice(report.technical.twoHundredDayAvg, currency), raw: report.technical.twoHundredDayAvg },
-                                ].map((item) => (
-                                    <div key={item.label} className={`flex justify-between items-center py-1.5 border-b border-zinc-50 dark:border-zinc-800/50 ${item.raw === null ? "opacity-40" : ""}`}>
-                                        <span className="text-[11px] text-zinc-500">{item.label}</span>
-                                        <span className={`text-[11px] font-black font-mono ${item.raw === null ? "text-zinc-400 italic" : "text-zinc-900 dark:text-white"}`}>
-                                            {item.raw === null ? "N/A" : item.val}
-                                        </span>
-                                    </div>
+                                {targets.map((tg) => (
+                                    <Row key={tg.label} label={tg.label}><Price value={tg.val} ccy={currency} /></Row>
                                 ))}
                             </div>
-                            {(report.technical.fiftyDayAvg === null && report.technical.twoHundredDayAvg === null) && (
-                                <p className="text-[10px] text-zinc-400 mt-2 italic">Moving averages not available from PSX — signal based on LDCP comparison</p>
+                            {(report.technical.support.length > 0 || report.technical.resistance.length > 0) && (
+                                <div className="grid grid-cols-2 gap-2 mt-3">
+                                    {report.technical.support.length > 0 && (
+                                        <div className="card-inset p-3 min-w-0">
+                                            <p className="eyebrow mb-1">Support</p>
+                                            <div className="space-y-0.5 text-sm">
+                                                {report.technical.support.map((v, i) => <div key={i}><Price value={v} ccy={currency} /></div>)}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {report.technical.resistance.length > 0 && (
+                                        <div className="card-inset p-3 min-w-0">
+                                            <p className="eyebrow mb-1">Resistance</p>
+                                            <div className="space-y-0.5 text-sm">
+                                                {report.technical.resistance.map((v, i) => <div key={i}><Price value={v} ccy={currency} /></div>)}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {report.currentPrice === null && (
+                                <p className="text-xs text-fg-muted mt-3">No current price, so price levels can’t be calculated.</p>
                             )}
                         </Card>
 
-                        {/* 11 — Analyst Consensus + Bull/Bear */}
-                        <Card glossaryTerms={["Upside Potential"]}>
-                            <SectionTitle num={11} label="Analyst Consensus" color="text-amber-500" />
-                            {report.analysts.total > 0 ? (
+                        <Card
+                            title="Technical outlook"
+                            glossaryTerms={["50-Day Moving Avg", "200-Day Moving Avg", "52-Week High", "52-Week Low", "Day Range", "LDCP", "Support Level", "Resistance Level"]}
+                        >
+                            <div className={`p-4 rounded-xl mb-4 text-center border ${TONE_BOX[sigTone]}`}>
+                                <p className="eyebrow !text-current opacity-80">Overall signal</p>
+                                <p className="text-2xl font-bold mt-0.5">{sentence(report.technical.signal)}</p>
+                                <p className="text-xs opacity-80 mt-0.5">{sentence(report.technical.trend)}</p>
+                            </div>
+                            <div>
+                                {techShown.map((item) => (
+                                    <Row key={item.label} label={item.label}><Price value={item.raw} ccy={currency} /></Row>
+                                ))}
+                            </div>
+                            <MissingNote labels={techMissing} />
+                            {(t.fiftyDayAvg === null && t.twoHundredDayAvg === null) && (
+                                <p className="text-xs text-fg-muted mt-1">Signal is based on the previous close because moving averages aren’t available.</p>
+                            )}
+                        </Card>
+
+                        <Card title="Analyst consensus" glossaryTerms={["Upside Potential"]}>
+                            {hasAnalysts ? (
                                 <>
                                     <div className="space-y-2 mb-4">
                                         {[
-                                            { label: "Strong Buy", val: report.analysts.strongBuy, color: "bg-green-600" },
-                                            { label: "Buy", val: report.analysts.buy, color: "bg-green-400" },
-                                            { label: "Hold", val: report.analysts.hold, color: "bg-amber-400" },
-                                            { label: "Sell", val: report.analysts.sell, color: "bg-red-400" },
-                                            { label: "Strong Sell", val: report.analysts.strongSell, color: "bg-red-600" },
+                                            { label: "Strong buy", val: report.analysts.strongBuy, color: "bg-up" },
+                                            { label: "Buy", val: report.analysts.buy, color: "bg-up/60" },
+                                            { label: "Hold", val: report.analysts.hold, color: "bg-flat" },
+                                            { label: "Sell", val: report.analysts.sell, color: "bg-down/60" },
+                                            { label: "Strong sell", val: report.analysts.strongSell, color: "bg-down" },
                                         ].map((item) => (
                                             <div key={item.label} className="flex items-center gap-2">
-                                                <span className="text-[11px] w-20 text-zinc-500 shrink-0">{item.label}</span>
+                                                <span className="text-xs w-20 text-fg-muted shrink-0">{item.label}</span>
                                                 <div className="flex-1 bg-zinc-100 dark:bg-zinc-800 rounded-full h-2 overflow-hidden">
                                                     <div className={`${item.color} h-2 rounded-full`} style={{ width: `${(item.val / report.analysts.total) * 100}%` }} />
                                                 </div>
-                                                <span className="text-[11px] font-black w-4 text-right">{item.val}</span>
+                                                <span className="num text-xs font-semibold w-5 text-right">{item.val}</span>
                                             </div>
                                         ))}
                                     </div>
-                                    <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl text-center">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">Consensus ({report.analysts.total} analysts)</p>
-                                        <p className={`text-lg font-black ${ratingStyle.split(" ")[0]}`}>{report.rating}</p>
+                                    <div className="card-inset p-3 text-center">
+                                        <p className="eyebrow mb-1">Consensus · {report.analysts.total} analysts</p>
+                                        <p className={`text-lg font-bold ${TONE_BOX[ratingTone].split(" ")[0]}`}>{sentence(report.rating)}</p>
                                         {report.analysts.recMean !== null && (
-                                            <p className="text-[10px] text-zinc-400 mt-0.5">Mean score: {fmt(report.analysts.recMean)} / 5.0</p>
+                                            <p className="text-xs text-fg-muted mt-0.5">Mean score <span className="num">{fmt(report.analysts.recMean)}</span> / 5.0</p>
                                         )}
                                     </div>
                                 </>
                             ) : (
-                                <div className="flex flex-col items-center justify-center h-28 text-zinc-400 gap-2 mb-2">
-                                    <Search className="w-8 h-8" strokeWidth={2} />
-                                    <p className="text-xs text-center">Analyst coverage not available — PSX stocks are typically not covered by Yahoo analyst ratings.</p>
-                                    <p className="text-[10px] text-center text-zinc-300 dark:text-zinc-600">Rating derived from technical signal instead.</p>
+                                <div className="card-empty flex flex-col items-center justify-center text-center gap-2 p-4 mb-2">
+                                    <Search className="w-6 h-6 text-fg-subtle" strokeWidth={2} />
+                                    <p className="text-sm text-fg-muted">No analyst coverage — PSX stocks are usually not covered by Yahoo analyst ratings.</p>
+                                    <p className="text-xs text-fg-muted">The rating above is the technical signal.</p>
                                 </div>
                             )}
 
-                            {/* Bull vs Bear — dynamic from actual data */}
-                            <div className="mt-3">
-                                <SectionTitle num={12} label="Bull vs Bear" color="text-zinc-500" />
+                            {/* Bull vs bear — from the actual data */}
+                            <div className="mt-5">
+                                <SectionHeader as="h3" title="Bull vs bear" />
                                 <div className="grid grid-cols-2 gap-2">
-                                    <div className="p-2 bg-green-50 dark:bg-green-900/10 rounded-xl border border-green-200 dark:border-green-900/30">
-                                        <p className="text-[10px] font-black uppercase text-green-600 mb-1 inline-flex items-center gap-1"><TrendingUp className="w-3 h-3" strokeWidth={2} /> Bull Case</p>
-                                        {[
-                                            report.metrics.operatingMargin !== null && report.metrics.operatingMargin > 0.1
-                                                ? `Strong ${fmtPct(report.metrics.operatingMargin)} op. margin`
-                                                : "Potential margin expansion",
-                                            report.upsidePotential !== null && report.upsidePotential > 0
-                                                ? `+${fmt(report.upsidePotential, 0)}% upside to target`
-                                                : "Recovery from recent low",
-                                            report.metrics.roe !== null && report.metrics.roe > 0.12
-                                                ? `${fmtPct(report.metrics.roe)} ROE efficiency`
-                                                : "Sector tailwinds",
-                                        ].map((b, i) => (
-                                            <p key={i} className="text-[10px] text-green-700 dark:text-green-400">• {b}</p>
-                                        ))}
+                                    <div className="card-inset p-3 min-w-0">
+                                        <p className="text-xs font-semibold text-up mb-1.5 inline-flex items-center gap-1"><TrendingUp className="w-3.5 h-3.5" strokeWidth={2} aria-hidden /> Bull case</p>
+                                        <BulletList items={[
+                                            m.operatingMargin !== null && m.operatingMargin > 0.1 ? `Strong ${fmtPct(m.operatingMargin)} op. margin` : null,
+                                            hasAnalysts && report.upsidePotential !== null && report.upsidePotential > 0 ? `+${fmt(report.upsidePotential, 0)}% to analyst target` : null,
+                                            m.roe !== null && m.roe > 0.12 ? `${fmtPct(m.roe)} ROE efficiency` : null,
+                                        ]} />
                                     </div>
-                                    <div className="p-2 bg-red-50 dark:bg-red-900/10 rounded-xl border border-red-200 dark:border-red-900/30">
-                                        <p className="text-[10px] font-black uppercase text-red-600 mb-1 inline-flex items-center gap-1"><TrendingDown className="w-3 h-3" strokeWidth={2} /> Bear Case</p>
-                                        {[
-                                            report.metrics.debtToEquity !== null && report.metrics.debtToEquity > 100
-                                                ? `High D/E ${fmt(report.metrics.debtToEquity, 0)}%`
-                                                : "Macro headwinds",
-                                            report.metrics.beta !== null && report.metrics.beta > 1.2
-                                                ? `High beta ${fmt(report.metrics.beta)} volatility`
-                                                : "Sector competition",
-                                            report.metrics.pe !== null && report.metrics.pe > 20
-                                                ? `Rich P/E of ${fmt(report.metrics.pe)}x`
-                                                : "Margin compression risk",
-                                        ].map((b, i) => (
-                                            <p key={i} className="text-[10px] text-red-700 dark:text-red-400">• {b}</p>
-                                        ))}
+                                    <div className="card-inset p-3 min-w-0">
+                                        <p className="text-xs font-semibold text-down mb-1.5 inline-flex items-center gap-1"><TrendingDown className="w-3.5 h-3.5" strokeWidth={2} aria-hidden /> Bear case</p>
+                                        <BulletList items={[
+                                            m.debtToEquity !== null && m.debtToEquity > 100 ? `High D/E ${fmt(m.debtToEquity, 0)}%` : null,
+                                            m.beta !== null && m.beta > 1.2 ? `High beta ${fmt(m.beta)} volatility` : null,
+                                            m.pe !== null && m.pe > 20 ? `Rich P/E of ${fmt(m.pe)}x` : null,
+                                        ]} />
                                     </div>
                                 </div>
                             </div>
                         </Card>
                     </div>
 
-                    {/* ══ PSX Historical Financials ══ */}
+                    {/* ══ PSX historical financials ══ */}
                     {psxRows.length > 0 && psxYears.length > 0 && (
-                        <Card>
-                            <SectionTitle label={`PSX Historical Financials — ${exchange}: ${report.symbol}`} color="text-blue-500" />
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-xs">
+                        <Card title="PSX historical financials" subtitle={`${exchange}: ${report.symbol}, as published by PSX`}>
+                            <div className="table-scroll">
+                                <table className="data-table">
                                     <thead>
-                                        <tr className="border-b border-zinc-100 dark:border-zinc-800">
-                                            <th className="text-left text-[10px] font-black uppercase tracking-widest text-zinc-400 pb-2 pr-4 min-w-[160px]">Metric</th>
+                                        <tr>
+                                            <th className="min-w-[160px]">Metric</th>
                                             {psxYears.map((y) => (
-                                                <th key={y} className="text-right text-[10px] font-black uppercase tracking-widest text-zinc-400 pb-2 px-3">{y}</th>
+                                                <th key={y} className="num">{y}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {psxRows.map((row, i) => (
-                                            <tr key={i} className="border-b border-zinc-50 dark:border-zinc-800/50 hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors">
-                                                <td className="py-2 pr-4 font-semibold text-zinc-600 dark:text-zinc-400 text-[11px]">{row.label}</td>
+                                            <tr key={i}>
+                                                <td>{row.label}</td>
                                                 {row.values.map((v, j) => (
-                                                    <td key={j} className={`py-2 px-3 text-right font-mono font-black text-[11px] ${v ? "text-zinc-900 dark:text-white" : "text-zinc-400"}`}>
-                                                        {v || "—"}
-                                                    </td>
+                                                    <td key={j} className={`num ${v ? "" : "text-fg-subtle"}`}>{v || "—"}</td>
                                                 ))}
                                             </tr>
                                         ))}
@@ -1217,57 +1229,55 @@ function ReportContent({ symbol }: { symbol: string }) {
                         </Card>
                     )}
 
-                    {/* ══ FINAL VERDICT ══ */}
-                    <div className="bg-white dark:bg-zinc-900 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-4 sm:p-6">
-                        {/* Stacked on phones: side by side, the rating block refuses to
-                            shrink and squeezes the scorecard into an unreadable column. */}
+                    {/* ══ Verdict ══ */}
+                    <section className="card p-4 sm:p-6">
+                        <SectionHeader title="Verdict" subtitle="Composite scorecard from margins, debt, P/E, revenue growth and price trend" />
+                        {/* Stacked on phones so the rating block doesn't squeeze the scorecard. */}
                         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-4 sm:gap-6">
                             <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[280px] order-2 sm:order-none">
-                                <SectionTitle num={13} label="Final Verdict — Composite Scorecard" />
                                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                                     {[
-                                        { label: "Business Quality", score: scores.businessQuality, key: "Business Quality" },
-                                        { label: "Financial Health", score: scores.financialHealth, key: "Financial Health" },
+                                        { label: "Business quality", score: scores.businessQuality, key: "Business Quality" },
+                                        { label: "Financial health", score: scores.financialHealth, key: "Financial Health" },
                                         { label: "Valuation", score: scores.valuation, key: "Valuation" },
-                                        { label: "Growth Potential", score: scores.growthPotential, key: "Growth Potential" },
-                                        { label: "Technical Picture", score: scores.technicalPicture, key: "Technical Picture" },
+                                        { label: "Growth potential", score: scores.growthPotential, key: "Growth Potential" },
+                                        { label: "Technical picture", score: scores.technicalPicture, key: "Technical Picture" },
                                     ].map((item) => (
                                         <ScoreItem key={item.label} label={item.label} score={item.score} glossaryKey={item.key} />
                                     ))}
                                 </div>
-                                <div className="mt-4 text-[11px] text-zinc-500 space-y-0.5">
-                                    <p>Overall composite: {((scores.businessQuality + scores.financialHealth + scores.valuation + scores.growthPotential + scores.technicalPicture) / 5).toFixed(1)} / 5.0</p>
-                                    <p>Based on: operating margins, debt levels, P/E, revenue CAGR, and price trend</p>
-                                </div>
+                                <p className="mt-4 text-sm text-fg-muted">
+                                    Overall composite <span className="num font-semibold text-fg">{composite.toFixed(1)}</span> / 5.0
+                                </p>
                             </div>
-                            <div className={`w-full sm:w-auto px-5 sm:px-8 py-4 sm:py-5 rounded-2xl border-2 text-center shrink-0 order-1 sm:order-none ${ratingStyle}`}>
-                                <p className="text-[10px] font-black uppercase tracking-widest opacity-70 mb-1">Final Rating</p>
-                                <p className="text-3xl sm:text-4xl font-black">{report.rating}</p>
-                                <p className="text-[10px] opacity-60 mt-1">FOR PATIENT INVESTORS (2–3 YR)</p>
-                                {report.upsidePotential !== null && (
-                                    <p className="text-[10px] font-bold mt-2">{report.upsidePotential >= 0 ? "+" : ""}{fmt(report.upsidePotential, 1)}% to target</p>
+                            <div className={`w-full sm:w-auto px-6 py-4 rounded-xl border text-center shrink-0 order-1 sm:order-none ${TONE_BOX[ratingTone]}`}>
+                                <p className="eyebrow !text-current opacity-80">{ratingLabel}</p>
+                                <p className="text-3xl font-bold mt-0.5">{sentence(report.rating)}</p>
+                                <p className="text-xs opacity-80 mt-1">{ratingTone === "up" ? "For patient investors (2–3 years)" : ratingTone === "down" ? "Weak setup on current data" : "Wait for a clearer signal"}</p>
+                                {hasAnalysts && report.upsidePotential !== null && (
+                                    <div className="mt-2 flex items-center justify-center gap-1.5 text-xs">
+                                        <ChangeBadge value={report.upsidePotential} decimals={1} /> to analyst target
+                                    </div>
                                 )}
                             </div>
                         </div>
 
-                        <div className="mt-5 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl">
-                            <p className="text-[10px] text-zinc-400 leading-relaxed">
-<AlertTriangle className="inline w-3 h-3 mr-0.5 -mt-0.5 text-amber-500" strokeWidth={2} /> <strong>Disclaimer:</strong> This report is auto-generated using publicly available financial data (Yahoo Finance, PSX) and is for educational purposes only.
-                                Values showing "N/A", "—", or "Not available" were not returned by the data source for this ticker.
-                                This does not constitute financial advice. Always consult a licensed financial advisor before investing.
-                                Past performance does not guarantee future results.
+                        <div className="card-inset mt-5 p-3">
+                            <p className="text-xs text-fg-muted leading-relaxed">
+                                <AlertTriangle className="inline w-3.5 h-3.5 mr-1 -mt-0.5 text-amber-500" strokeWidth={2} aria-hidden />
+                                <strong className="font-semibold text-fg-2">Disclaimer:</strong> This report is generated automatically from public data (Yahoo Finance, PSX) and is for education only.
+                                {!hasAnalysts && " Without analyst coverage, price levels are illustrative steps from the current price, not forecasts."}
+                                {" "}It is not financial advice. Consult a licensed advisor before investing. Past performance does not guarantee future results.
                             </p>
                         </div>
-                    </div>
+                    </section>
 
                     {/* Footer */}
-                    <div className="text-center py-4 no-print">
-                        <p className="text-[10px] text-zinc-400 uppercase tracking-widest">
-                            {report.exchange}: {report.symbol} • {new Date(report.generatedAt).toLocaleString()} •
-                            Data: {[report.dataSources.psx && "PSX", report.dataSources.yahoo && "Yahoo Finance"].filter(Boolean).join(" + ") || "No sources"}
-                        </p>
-                    </div>
-                </div>
+                    <p className="no-print text-center text-xs text-fg-muted py-2">
+                        {report.exchange}: {report.symbol} · {new Date(report.generatedAt).toLocaleString()} ·
+                        Data: {[report.dataSources.psx && "PSX", report.dataSources.yahoo && "Yahoo Finance"].filter(Boolean).join(" + ") || "No sources"}
+                    </p>
+                </main>
             </div>
         </>
     );
@@ -1280,8 +1290,8 @@ export default async function StockReportPage({ params }: { params: Promise<{ sy
     const sym = symbol.toUpperCase();
     return (
         <Suspense fallback={
-            <div className="min-h-screen bg-zinc-50 dark:bg-app-dark flex items-center justify-center">
-                <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" role="status" aria-label="Loading report…" />
             </div>
         }>
             <ReportContent symbol={sym} />

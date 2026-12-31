@@ -3,7 +3,7 @@
 import { createChart, ColorType, CandlestickSeries, CrosshairMode, HistogramSeries, LineSeries } from 'lightweight-charts';
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme } from 'next-themes';
+import { useChartTheme } from '../lib/chartTheme';
 import { Maximize2, Minimize2 } from 'lucide-react';
 
 interface CandleData {
@@ -29,6 +29,8 @@ interface TradingChartProps {
     currencySymbol?: string;
     seamless?: boolean;
     priceLines?: PriceLine[];
+    /** Timeframe buttons to show. Pass [] to hide the control (e.g. when the page has its own). */
+    timeframes?: string[];
 }
 
 export default function TradingChart({
@@ -38,7 +40,8 @@ export default function TradingChart({
     currentTimeframe = "1D",
     currencySymbol = "$",
     seamless = false,
-    priceLines
+    priceLines,
+    timeframes = ["1H", "1D", "1W", "1M"],
 }: TradingChartProps) {
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<any>(null);
@@ -50,19 +53,16 @@ export default function TradingChart({
     const priceLinesRef = useRef<any[]>([]);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [hoverData, setHoverData] = useState<CandleData | null>(null);
-    const { resolvedTheme } = useTheme();
+    const ct = useChartTheme();
 
-    const colors = useMemo(() => {
-        const isDark = resolvedTheme === 'dark';
-        return {
-            background: isDark ? { top: '#050505', bottom: '#000000' } : { top: '#fafafa', bottom: '#f8fafc' },
-            text: isDark ? '#94a3b8' : '#475569',
-            grid: isDark ? 'rgba(59, 130, 246, 0.05)' : 'rgba(148, 163, 184, 0.1)',
-            borderColor: isDark ? 'rgba(197, 203, 206, 0.1)' : 'rgba(148, 163, 184, 0.2)',
-            crosshair: isDark ? '#3b82f6' : '#2563eb',
-            watermark: isDark ? 'rgba(59, 130, 246, 0.05)' : 'rgba(37, 99, 235, 0.03)'
-        };
-    }, [resolvedTheme]);
+    // Shared chart palette (lib/chartTheme): the chart sits on its card, so the
+    // canvas is transparent and the grid/axis match every other chart.
+    const colors = useMemo(() => ({
+        text: ct.axis,
+        grid: ct.grid,
+        borderColor: ct.grid,
+        crosshair: ct.accent,
+    }), [ct]);
 
     // Initial Chart Setup
     useEffect(() => {
@@ -71,10 +71,10 @@ export default function TradingChart({
         const container = chartContainerRef.current;
         const chart = createChart(container, {
             layout: {
-                background: { type: ColorType.VerticalGradient, topColor: colors.background.top, bottomColor: colors.background.bottom },
+                background: { type: ColorType.Solid, color: 'transparent' },
                 textColor: colors.text,
                 fontSize: 11,
-                fontFamily: 'Inter, sans-serif',
+                fontFamily: 'var(--font-geist-sans), system-ui, sans-serif',
             },
             width: container.clientWidth || 650,
             height: container.clientHeight || 450,
@@ -140,34 +140,26 @@ export default function TradingChart({
             },
         });
 
-        chart.applyOptions({
-            watermark: {
-                visible: true,
-                fontSize: 48,
-                horzAlign: 'center',
-                vertAlign: 'center',
-                color: colors.watermark,
-                text: title.toUpperCase(),
-            }
-        } as any);
-
         const series = chart.addSeries(CandlestickSeries, {
-            upColor: '#10b981', downColor: '#ef4444',
-            borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444',
-            priceLineVisible: true, priceLineWidth: 1, priceLineColor: '#3b82f6', priceLineStyle: 2,
+            upColor: ct.up, downColor: ct.down,
+            borderVisible: false, wickUpColor: ct.up, wickDownColor: ct.down,
+            priceLineVisible: true, priceLineWidth: 1, priceLineColor: ct.accent, priceLineStyle: 2,
             priceFormat: {
                 type: 'custom',
                 formatter: (price: number) => {
+                    // Same rule as the rest of the app: whole units from 1,000 up.
+                    const abs = Math.abs(price);
+                    const d = abs >= 1000 ? 0 : abs < 1 ? 4 : 2;
                     return currencySymbol + price.toLocaleString(undefined, {
-                        minimumFractionDigits: price < 1 ? 4 : 2,
-                        maximumFractionDigits: price < 1 ? 6 : 2,
+                        minimumFractionDigits: d,
+                        maximumFractionDigits: abs < 1 ? 6 : d,
                     });
                 },
             },
         });
 
         const volumeSeries = chart.addSeries(HistogramSeries, {
-            color: resolvedTheme === 'dark' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(37, 99, 235, 0.1)',
+            color: `${ct.accent}26`,
             priceFormat: { type: 'volume' },
             priceScaleId: '',
             lastValueVisible: false,
@@ -179,9 +171,9 @@ export default function TradingChart({
         });
 
         // Initialize SMAs
-        const smaSeries = chart.addSeries(LineSeries, { color: '#fbbf24', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-        const sma50Series = chart.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-        const sma200Series = chart.addSeries(LineSeries, { color: '#ef4444', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const smaSeries = chart.addSeries(LineSeries, { color: ct.ma[0], lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const sma50Series = chart.addSeries(LineSeries, { color: ct.ma[1], lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const sma200Series = chart.addSeries(LineSeries, { color: ct.ma[2], lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 
         chart.subscribeCrosshairMove((param) => {
             if (param.time && param.point) {
@@ -241,7 +233,7 @@ export default function TradingChart({
                     const volumeData = data.map(d => ({
                         time: d.time,
                         value: d.volume || 0,
-                        color: d.close >= d.open ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'
+                        color: `${d.close >= d.open ? ct.up : ct.down}4d`
                     }));
                     volumeSeriesRef.current.setData(volumeData);
                 }
@@ -316,31 +308,32 @@ export default function TradingChart({
         };
     }, [isFullscreen]);
 
+    const legend = [
+        { show: data.length > 20, label: 'SMA 20', color: ct.ma[0] },
+        { show: data.length > 50, label: 'SMA 50', color: ct.ma[1] },
+        { show: data.length > 200, label: 'SMA 200', color: ct.ma[2] },
+    ].filter(l => l.show);
+
     const chartContent = (
-        <div className={`flex flex-col ${isFullscreen ? '!fixed !top-0 !left-0 !w-screen !h-screen !z-[10000] bg-black p-4' : (seamless ? 'h-full bg-transparent' : 'bg-white dark:bg-app-dark rounded-2xl sm:rounded-[2.5rem] pt-4 px-4 pb-4 sm:pt-8 sm:px-8 sm:pb-6 border border-zinc-200 dark:border-white/5 shadow-2xl h-full')}`}>
-            {/* Header Content */}
-            <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-0 shrink-0 ${seamless ? 'mb-4' : 'mb-6'}`}>
-                <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+        <div className={`flex flex-col ${isFullscreen ? '!fixed !inset-0 !z-[10000] bg-white dark:bg-app-dark px-4 pt-safe pb-safe' : (seamless ? 'h-full bg-transparent' : 'card p-4 sm:p-6 h-full')}`}>
+            {/* Header */}
+            <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 shrink-0 ${seamless ? 'mb-3' : 'mb-4'}`}>
+                <div className="flex items-center gap-4 min-w-0">
                     <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-[11px] font-black text-blue-600 uppercase tracking-[0.3em] truncate">Price Action</h3>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase shrink-0 ${currentTimeframe === '1H' ? 'bg-orange-500/10 text-orange-500' : 'bg-blue-500/10 text-blue-500'}`}>
-                                {currentTimeframe}
-                            </span>
-                        </div>
-                        <h4 className="text-lg sm:text-2xl font-black text-zinc-900 dark:text-white uppercase italic tracking-tighter leading-tight mt-1 truncate">{title}</h4>
+                        <p className="eyebrow">Price chart · {currentTimeframe}</p>
+                        <h3 className="section-title text-fg mt-0.5 truncate">{title}</h3>
                     </div>
                     {hoverData && (
-                        <div className="hidden lg:flex items-center gap-6 px-6 py-3 bg-zinc-100 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl animate-in fade-in slide-in-from-left-4">
+                        <div className="hidden lg:flex items-center gap-4 px-4 py-2 card-inset">
                             {[
-                                { k: 'O', v: hoverData.open },
-                                { k: 'H', v: hoverData.high, c: 'text-green-500' },
-                                { k: 'L', v: hoverData.low, c: 'text-red-500' },
-                                { k: 'C', v: hoverData.close }
+                                { k: 'Open', v: hoverData.open },
+                                { k: 'High', v: hoverData.high, c: 'text-up' },
+                                { k: 'Low', v: hoverData.low, c: 'text-down' },
+                                { k: 'Close', v: hoverData.close }
                             ].map(item => (
                                 <div key={item.k}>
-                                    <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">{item.k}</p>
-                                    <p className={`text-xs font-black font-mono transition-colors ${item.c || 'text-zinc-900 dark:text-white'}`}>
+                                    <p className="eyebrow">{item.k}</p>
+                                    <p className={`num text-xs font-semibold ${item.c || 'text-fg'}`}>
                                         {currencySymbol}{item.v?.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                                     </p>
                                 </div>
@@ -348,53 +341,39 @@ export default function TradingChart({
                         </div>
                     )}
                 </div>
-                <div className="flex items-center gap-2 sm:gap-4 flex-wrap shrink-0">
-                    <div className="flex bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-inner">
-                        {['1H', '1D', '1W', '1M'].map(tf => (
-                            <button
-                                key={tf}
-                                onClick={() => onTimeframeChange?.(tf)}
-                                className={`px-3 sm:px-4 py-2 min-h-[34px] sm:min-h-0 text-[10px] font-black rounded-lg transition-all uppercase tracking-widest ${currentTimeframe === tf ? 'bg-blue-600 text-white shadow-xl shadow-blue-600/40' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'}`}
-                            >
-                                {tf}
-                            </button>
-                        ))}
-                    </div>
-                    <button onClick={() => setIsFullscreen(!isFullscreen)} className="px-3 sm:px-5 py-2 sm:py-2.5 text-[10px] font-black bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-all uppercase tracking-widest inline-flex items-center gap-1.5">
-                        {isFullscreen ? <><Minimize2 className="w-3 h-3" strokeWidth={2.5} /> Exit</> : <><Maximize2 className="w-3 h-3" strokeWidth={2.5} /> Full</>}
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {onTimeframeChange && timeframes.length > 0 && (
+                        <div className="segmented" role="group" aria-label="Timeframe">
+                            {timeframes.map(tf => (
+                                <button key={tf} type="button" aria-pressed={currentTimeframe === tf} onClick={() => onTimeframeChange(tf)}>
+                                    {tf}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    <button type="button" onClick={() => setIsFullscreen(!isFullscreen)} className="btn-icon" aria-label={isFullscreen ? 'Exit full screen' : 'Full screen chart'} title={isFullscreen ? 'Exit full screen' : 'Full screen'}>
+                        {isFullscreen ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
                     </button>
                 </div>
             </div>
 
-            {/* Main Chart Container */}
+            {/* Chart */}
             <div
                 ref={chartContainerRef}
-                className={`flex-1 relative overflow-hidden transition-all duration-300 min-h-[200px] sm:min-h-[280px] ${isFullscreen ? 'rounded-none border-none min-h-0' : 'h-full border border-zinc-100 dark:border-zinc-800/50 rounded-2xl sm:rounded-[2rem]'}`}
+                className={`flex-1 relative overflow-hidden min-h-[220px] sm:min-h-[300px] ${isFullscreen ? 'min-h-0' : 'h-full'}`}
             />
 
-            {/* Footer / Legend */}
-            <div className={`flex flex-wrap items-center justify-between gap-2 shrink-0 ${seamless ? 'mt-3' : 'mt-4'}`}>
-                <div className="flex items-center gap-2 sm:gap-6 flex-wrap">
-                    {data.length > 20 && (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/5 border border-amber-500/10 rounded-lg">
-                            <div className="w-2 h-2 bg-amber-500 rounded-full" />
-                            <span className="text-[10px] text-amber-500 font-black tracking-widest uppercase">SMA 20</span>
-                        </div>
-                    )}
-                    {data.length > 50 && (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-500/5 border border-blue-500/10 rounded-lg">
-                            <div className="w-2 h-2 bg-blue-500 rounded-full" />
-                            <span className="text-[10px] text-blue-500 font-black tracking-widest uppercase">SMA 50</span>
-                        </div>
-                    )}
-                    {data.length > 200 && (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/5 border border-red-500/10 rounded-lg">
-                            <div className="w-2 h-2 bg-red-500 rounded-full" />
-                            <span className="text-[10px] text-red-500 font-black tracking-widest uppercase">SMA 200</span>
-                        </div>
-                    )}
+            {/* Legend */}
+            {legend.length > 0 && (
+                <div className="flex items-center gap-4 flex-wrap shrink-0 mt-3" aria-label="Chart legend">
+                    {legend.map(l => (
+                        <span key={l.label} className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+                            <span className="w-3 h-0.5 rounded-full" style={{ backgroundColor: l.color }} aria-hidden />
+                            {l.label}
+                        </span>
+                    ))}
                 </div>
-            </div>
+            )}
         </div>
     );
 

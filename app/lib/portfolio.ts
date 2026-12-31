@@ -29,6 +29,7 @@ const emit = () => {
   if (hasWindow()) window.dispatchEvent(new CustomEvent("portfolio"));
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw API document
 const fromApi = (doc: any): Txn => ({
   id: String(doc._id ?? doc.id),
   date: doc.date,
@@ -247,6 +248,136 @@ export function computeHoldings(txns: Txn[]): Derived {
 
   const holdings = Array.from(book.values()).filter((h) => h.quantity > 1e-9);
   return { holdings, realized };
+}
+
+// ── Valuation + totals (pure, shared) ───────────────────────────────────────
+// ONE definition of the headline numbers, used by /portfolio, PortfolioSummary
+// and the dashboard so "Total P/L" means the same thing everywhere.
+
+/** Live quote for one holding, in the holding's own currency. */
+export interface HoldingQuote {
+  price: number | null;
+  changePct: number | null;
+  name?: string;
+}
+
+export interface ValuedHolding extends Holding {
+  current: number | null;
+  invested: number;
+  value: number | null;
+  /** Unrealized P/L on the open position. */
+  pnl: number | null;
+  pnlPct: number | null;
+  dayPct: number | null;
+  dayPnl: number | null;
+  /** Today's move on one unit (backed out of the % move). */
+  dayPerShare: number | null;
+}
+
+/** Enrich holdings with live prices + P/L, each in its own currency. */
+export function valueHoldings(
+  holdings: Holding[],
+  quote: (h: Holding) => HoldingQuote,
+): ValuedHolding[] {
+  return holdings.map((h) => {
+    const q = quote(h);
+    const current = q.price;
+    const invested = h.quantity * h.avgCost;
+    const value = current != null ? h.quantity * current : null;
+    const pnl = value != null ? value - invested : null;
+    const pnlPct = pnl != null && invested > 0 ? (pnl / invested) * 100 : null;
+    const dayPct = q.changePct ?? null;
+    const dayPnl =
+      current != null && dayPct != null
+        ? h.quantity * current * (dayPct / 100)
+        : null;
+    // prevClose = current ÷ (1 + pct/100), so the per-unit move is the difference.
+    const dayPerShare =
+      current != null && dayPct != null && dayPct > -100
+        ? current - current / (1 + dayPct / 100)
+        : null;
+    return {
+      ...h,
+      name: h.name || q.name,
+      current,
+      invested,
+      value,
+      pnl,
+      pnlPct,
+      dayPct,
+      dayPnl,
+      dayPerShare,
+    };
+  });
+}
+
+export interface PortfolioTotals {
+  /** Cost of every open holding. */
+  invested: number;
+  /** Cost of the open holdings that have a live price. */
+  investedPriced: number;
+  /** Current value of the priced holdings. */
+  value: number;
+  /** value − investedPriced. */
+  unrealized: number;
+  /** unrealized as % of investedPriced. */
+  unrealizedPct: number | null;
+  /** Booked P/L from sells (all time). */
+  realized: number;
+  /** Total P/L = unrealized + realized. */
+  total: number;
+  /** total as % of investedPriced — null when realized P/L exists (no honest base). */
+  totalPct: number | null;
+  /** Today's P/L across priced holdings. */
+  day: number;
+  /** day as % of yesterday's value (value − day). */
+  dayPct: number | null;
+  count: number;
+}
+
+/**
+ * Headline totals in the display currency. `toDisplay(amount, fromCurrency)`
+ * converts a holding-currency amount. Total P/L always includes realized P/L.
+ */
+export function computePortfolioTotals(
+  rows: ValuedHolding[],
+  realized: { PKR: number; USD: number },
+  toDisplay: (amount: number, from: "PKR" | "USD") => number,
+): PortfolioTotals {
+  let invested = 0,
+    value = 0,
+    investedPriced = 0,
+    day = 0;
+  for (const r of rows) {
+    const inv = toDisplay(r.invested, r.currency);
+    invested += inv;
+    if (r.value != null) {
+      value += toDisplay(r.value, r.currency);
+      investedPriced += inv;
+    }
+    if (r.dayPnl != null) day += toDisplay(r.dayPnl, r.currency);
+  }
+  const unrealized = value - investedPriced;
+  const realizedTotal =
+    toDisplay(realized.PKR, "PKR") + toDisplay(realized.USD, "USD");
+  const total = unrealized + realizedTotal;
+  const prev = value - day;
+  return {
+    invested,
+    investedPriced,
+    value,
+    unrealized,
+    unrealizedPct: investedPriced > 0 ? (unrealized / investedPriced) * 100 : null,
+    realized: realizedTotal,
+    total,
+    // Realized P/L comes from positions already closed, so dividing it by the
+    // cost of what is *still held* gives a meaningless (often huge) %. Only show
+    // a total % when there is nothing realized to distort it.
+    totalPct: investedPriced > 0 && Math.abs(realizedTotal) < 0.005 ? (total / investedPriced) * 100 : null,
+    day,
+    dayPct: prev > 0 ? (day / prev) * 100 : null,
+    count: rows.length,
+  };
 }
 
 // CSV export of a set of transactions.

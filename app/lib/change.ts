@@ -12,16 +12,16 @@ export const direction = (v: number | null | undefined, decimals = 2): Direction
 export const ARROW: Record<Direction, string> = { up: "↑", down: "↓", flat: "–" };
 export const TRI: Record<Direction, string> = { up: "▲", down: "▼", flat: "–" };
 
-/** Text colour classes (light + dark). */
+/** Text colour classes — the --up / --down / --flat tokens (light + dark). */
 export const TEXT: Record<Direction, string> = {
-  up: "text-green-600 dark:text-green-400",
-  down: "text-red-600 dark:text-red-400",
-  flat: "text-zinc-500 dark:text-zinc-400",
+  up: "text-up",
+  down: "text-down",
+  flat: "text-flat",
 };
 
 /** Pill (background + text) classes. */
 export const PILL: Record<Direction, string> = {
-  up: "bg-green-500/10 text-green-600 dark:text-green-400",
-  down: "bg-red-500/10 text-red-600 dark:text-red-400",
-  flat: "bg-zinc-500/10 text-zinc-500 dark:text-zinc-400",
+  up: "bg-up/10 text-up",
+  down: "bg-down/10 text-down",
+  flat: "bg-flat/10 text-flat",
 };

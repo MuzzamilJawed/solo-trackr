@@ -5,17 +5,18 @@ import dynamic from "next/dynamic";
 const TradingChart = dynamic(() => import("./TradingChart"), { ssr: false });
 import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
-import CurrencyToggle from "./CurrencyToggle";
+import { useChartTheme } from "../lib/chartTheme";
+import SectionHeader from "./SectionHeader";
 import { computePivotLevels, nextLevels } from "../lib/levels";
 
 // Self-contained "Graph Analysis" terminal for precious metals: fetches its own
 // spot anchors + real history, scales candles to the live spot, and derives pivot
 // support/resistance. Rendered on its own route (moved out of the metals page).
-export default function MetalsGraphAnalysis() {
+export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver" }) {
     const { settings } = useSettings();
     const { currency: tableCurrency, sym: mSym, conv } = useCurrency();
 
-    const [metal, setMetal] = useState<"gold" | "silver">("gold");
+    const ct = useChartTheme();
     const [goldTF, setGoldTF] = useState("1D");
     const [silverTF, setSilverTF] = useState("1D");
     const [goldRaw, setGoldRaw] = useState<any>(null);
@@ -90,80 +91,85 @@ export default function MetalsGraphAnalysis() {
     const metalLevels = pivotSrc ? computePivotLevels(pivotSrc.high, pivotSrc.low, pivotSrc.close) : null;
     const metalNext = (metalLevels && pivotSrc) ? nextLevels(pivotSrc.close, metalLevels) : { nextResistance: null, nextSupport: null };
     const fmtLvl = (v?: number | null) => v == null ? "—" : `${mSym}${v.toLocaleString(undefined, { maximumFractionDigits: v > 1 ? 2 : 4 })}`;
-    const fmtCompact = (v?: number | null) => {
-        if (v == null) return "—";
-        if (v >= 1000) return `${mSym}${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(v)}`;
-        return `${mSym}${v.toLocaleString(undefined, { maximumFractionDigits: v > 1 ? 2 : 4 })}`;
+    // Short chart labels ("R1", "S2") so they never clip on a phone.
+    const levelName = (v: number | null) => {
+        if (v == null || !metalLevels) return "";
+        const hit = (Object.entries(metalLevels) as [string, number][]).find(([, x]) => x === v);
+        return hit ? (hit[0] === "pivot" ? "P" : hit[0].toUpperCase()) : "";
     };
     const metalPriceLines = [
-        ...(metalNext.nextResistance != null ? [{ price: metalNext.nextResistance, color: "#ef4444", title: "Resistance" }] : []),
-        ...(metalNext.nextSupport != null ? [{ price: metalNext.nextSupport, color: "#22c55e", title: "Support" }] : []),
+        ...(metalNext.nextResistance != null ? [{ price: metalNext.nextResistance, color: ct.down, title: levelName(metalNext.nextResistance) }] : []),
+        ...(metalNext.nextSupport != null ? [{ price: metalNext.nextSupport, color: ct.up, title: levelName(metalNext.nextSupport) }] : []),
     ];
+    const unitLabel = metal === "gold" ? "per tola" : "per ounce";
+    const hasData = activeCandles.length > 0;
 
     return (
-        <div className="card p-4 sm:p-10 overflow-hidden relative group">
-            <div className="absolute top-0 right-0 p-12 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity">
-                <span className="text-[12rem] font-black italic text-amber-500 uppercase select-none">{metal}</span>
-            </div>
-
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 sm:mb-12 gap-8 relative z-10">
-                <div>
-                    <h2 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 uppercase italic tracking-tighter">Velocity Terminal</h2>
-                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest mt-1">Global Sentiment Explorer: {metal}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
+            <section className="card p-3 sm:p-6 lg:col-span-2" aria-label="Price chart">
+                <div className="h-[420px] sm:h-[600px] w-full">
+                    {hasData ? (
+                        <TradingChart
+                            title={`${metal === "gold" ? "Gold 24K" : "Silver 999"} (${tableCurrency} ${unitLabel})`}
+                            data={activeCandles}
+                            currentTimeframe={activeTF}
+                            onTimeframeChange={setActiveTF}
+                            currencySymbol={mSym}
+                            priceLines={metalPriceLines}
+                            seamless={true}
+                        />
+                    ) : (
+                        <div className="card-empty h-full flex flex-col items-center justify-center gap-3" aria-busy="true">
+                            <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
+                            <p className="page-subtitle">Loading price history…</p>
+                        </div>
+                    )}
                 </div>
-                <div className="flex flex-wrap gap-3">
-                    <CurrencyToggle />
-                    <div className="flex bg-zinc-100 dark:bg-zinc-800 rounded-xl p-1 shadow-inner h-fit">
-                        <button onClick={() => setMetal("gold")} className={`px-4 py-2 text-[11px] font-black rounded-lg transition-all uppercase tracking-widest ${metal === "gold" ? "bg-amber-500 text-white shadow-lg shadow-amber-500/20" : "text-zinc-500"}`}>Gold</button>
-                        <button onClick={() => setMetal("silver")} className={`px-4 py-2 text-[11px] font-black rounded-lg transition-all uppercase tracking-widest ${metal === "silver" ? "bg-zinc-500 text-white shadow-lg shadow-zinc-500/20" : "text-zinc-500"}`}>Silver</button>
-                    </div>
-                </div>
-            </div>
-            <div className="h-[400px] sm:h-[600px] w-full relative z-10">
-                <TradingChart
-                    title={`${metal.toUpperCase()} Snapshot Analysis`}
-                    data={activeCandles}
-                    currentTimeframe={activeTF}
-                    onTimeframeChange={setActiveTF}
-                    currencySymbol={mSym}
-                    priceLines={metalPriceLines}
-                    seamless={true}
-                />
-            </div>
+            </section>
 
             {/* Pivot support / resistance ladder */}
-            {metalLevels && (
-                <div className="mt-6 pt-6 border-t border-zinc-100 dark:border-white/5 relative z-10">
-                    <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
-                        <div className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Pivot Levels · Support / Resistance ({activeTF})</div>
-                        <div className="flex items-center gap-4 sm:gap-6">
-                            <div>
-                                <span className="text-[10px] font-black text-green-600/80 dark:text-green-400/80 uppercase tracking-widest mr-1.5">Next Support</span>
-                                <span className="text-xs font-mono font-black text-green-600 dark:text-green-400 tabular-nums">{fmtLvl(metalNext.nextSupport)}</span>
-                            </div>
-                            <div>
-                                <span className="text-[10px] font-black text-red-600/80 dark:text-red-400/80 uppercase tracking-widest mr-1.5">Next Resistance</span>
-                                <span className="text-xs font-mono font-black text-red-600 dark:text-red-400 tabular-nums">{fmtLvl(metalNext.nextResistance)}</span>
-                            </div>
+            {metalLevels ? (
+                <section className="card p-4 sm:p-6">
+                    <SectionHeader
+                        title="Pivot levels"
+                        subtitle={`Classic pivots from the latest ${activeTF} candle, ${tableCurrency} ${unitLabel}`}
+                    />
+                    <div className="grid grid-cols-2 gap-3 mb-4">
+                        <div className="card-inset p-3">
+                            <p className="eyebrow mb-1">Next support</p>
+                            <p className="num text-sm sm:text-base font-semibold text-up">{fmtLvl(metalNext.nextSupport)}</p>
+                        </div>
+                        <div className="card-inset p-3">
+                            <p className="eyebrow mb-1">Next resistance</p>
+                            <p className="num text-sm sm:text-base font-semibold text-down">{fmtLvl(metalNext.nextResistance)}</p>
                         </div>
                     </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                    <ul className="divide-y divide-zinc-100 dark:divide-white/5">
                         {[
-                            { label: "S3", val: metalLevels.s3, tone: "text-green-600 dark:text-green-400" },
-                            { label: "S2", val: metalLevels.s2, tone: "text-green-600 dark:text-green-400" },
-                            { label: "S1", val: metalLevels.s1, tone: "text-green-600 dark:text-green-400" },
-                            { label: "PIVOT", val: metalLevels.pivot, tone: "text-zinc-900 dark:text-white" },
-                            { label: "R1", val: metalLevels.r1, tone: "text-red-600 dark:text-red-400" },
-                            { label: "R2", val: metalLevels.r2, tone: "text-red-600 dark:text-red-400" },
-                            { label: "R3", val: metalLevels.r3, tone: "text-red-600 dark:text-red-400" },
+                            { label: "R3", val: metalLevels.r3, tone: "text-down" },
+                            { label: "R2", val: metalLevels.r2, tone: "text-down" },
+                            { label: "R1", val: metalLevels.r1, tone: "text-down" },
+                            { label: "Pivot", val: metalLevels.pivot, tone: "text-fg" },
+                            { label: "S1", val: metalLevels.s1, tone: "text-up" },
+                            { label: "S2", val: metalLevels.s2, tone: "text-up" },
+                            { label: "S3", val: metalLevels.s3, tone: "text-up" },
                         ].map(lvl => (
-                            <div key={lvl.label} title={fmtLvl(lvl.val)} className="card-inset px-2 py-2 text-center">
-                                <div className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-0.5">{lvl.label}</div>
-                                <div className={`text-[11px] sm:text-xs font-mono font-black tabular-nums ${lvl.tone}`}>{fmtCompact(lvl.val)}</div>
-                            </div>
+                            <li key={lvl.label} className="flex items-center justify-between py-2.5">
+                                <span className="eyebrow">{lvl.label}</span>
+                                <span className={`num text-sm font-semibold ${lvl.tone}`}>{fmtLvl(lvl.val)}</span>
+                            </li>
                         ))}
+                    </ul>
+                    <div className="card-inset mt-3 px-3 py-2.5 flex items-center justify-between">
+                        <span className="eyebrow">Last close</span>
+                        <span className="num text-sm font-semibold text-accent">{fmtLvl(pivotSrc?.close)}</span>
                     </div>
-                </div>
+                </section>
+            ) : (
+                <section className="card p-4 sm:p-6">
+                    <SectionHeader title="Pivot levels" subtitle="Support and resistance from the latest candle" />
+                    <p className="card-empty p-6 text-sm text-fg-muted text-center">{hasData ? "Not enough price range to compute levels." : "Waiting for price history…"}</p>
+                </section>
             )}
         </div>
     );

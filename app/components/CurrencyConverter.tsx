@@ -60,77 +60,76 @@ export default function CurrencyConverter() {
 
     return (
         <>
-            {/* Card */}
+            {/* Summary card — opens the full converter */}
             <button
+                type="button"
                 onClick={() => setOpen(true)}
-                className="card w-full text-left p-4 hover:border-blue-500/40 transition-all group"
+                aria-haspopup="dialog"
+                className="card w-full text-left p-4 sm:p-5 hover:border-accent/40 transition-colors group"
             >
-                <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                        <span className="w-7 h-7 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center"><ArrowRightLeft className="w-4 h-4" strokeWidth={2} /></span>
-                        <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-900 dark:text-white">Converter</h2>
-                    </div>
-                    <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest inline-flex items-center gap-1 group-hover:gap-2 transition-all">Open <ArrowRight className="w-3 h-3" strokeWidth={2.5} /></span>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <p className="eyebrow">Quick rates</p>
+                    <span className="link-action min-h-0">Open converter <ArrowRight className="w-4 h-4" aria-hidden /></span>
                 </div>
-                <div className="space-y-1.5">
+                <dl className="space-y-2">
                     {quick.map(q => (
-                        <div key={q.code} className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">1 USD =</span>
-                            <span className="text-[11px] font-mono font-black tabular-nums text-zinc-900 dark:text-white">{fmt(q.val)} <span className="text-zinc-400">{q.code}</span></span>
+                        <div key={q.code} className="flex items-center justify-between gap-3">
+                            <dt className="text-sm text-fg-muted">1 USD</dt>
+                            <dd className="num text-sm font-semibold text-fg">{fmt(q.val)} <span className="text-fg-muted font-normal">{q.code}</span></dd>
                         </div>
                     ))}
-                </div>
+                </dl>
             </button>
 
             {/* Modal — portaled to body to escape the sticky column's stacking context */}
             {mounted && open && createPortal(
                 <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
                     <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setOpen(false)} />
-                    <div className="card relative w-full max-w-md p-5 sm:p-6 space-y-5 animate-in zoom-in-95 fade-in duration-200">
-                        <div className="flex items-center justify-between">
+                    <div role="dialog" aria-modal="true" aria-labelledby="converter-title" className="card-float relative w-full max-w-md p-5 sm:p-6 space-y-5 animate-in zoom-in-95 fade-in duration-200">
+                        <div className="flex items-start justify-between gap-3">
                             <div className="flex items-center gap-2.5">
-                                <span className="w-9 h-9 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center"><ArrowRightLeft className="w-5 h-5" strokeWidth={2} /></span>
+                                <span className="text-accent" aria-hidden><ArrowRightLeft className="w-5 h-5" /></span>
                                 <div>
-                                    <h3 className="text-sm font-black uppercase italic tracking-tight text-zinc-900 dark:text-white leading-none">Currency Converter</h3>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">Live cross rates</p>
+                                    <h3 id="converter-title" className="section-title text-fg">Currency converter</h3>
+                                    <p className="page-subtitle">Live cross rates</p>
                                 </div>
                             </div>
-                            <button onClick={() => setOpen(false)} aria-label="Close converter" className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"><X className="w-4 h-4" strokeWidth={2.5} /></button>
+                            <button type="button" onClick={() => setOpen(false)} aria-label="Close converter" className="btn btn-ghost min-w-11 min-h-11 px-0 -mr-2 -mt-1"><X className="w-5 h-5" aria-hidden /></button>
                         </div>
 
                         {/* Amount */}
                         <div>
-                            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Amount</label>
+                            <label htmlFor="converter-amount" className="eyebrow">Amount</label>
                             <input
+                                id="converter-amount"
                                 type="number"
                                 inputMode="decimal"
                                 value={amount}
                                 onChange={(e) => setAmount(e.target.value)}
-                                className="mt-1.5 w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-3 text-lg font-black font-mono tabular-nums outline-none focus:ring-2 focus:ring-blue-600 transition-all"
+                                className="field num mt-1.5"
                             />
                         </div>
 
                         {/* From / swap / To */}
                         <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
                             <CurrencySelect label="From" value={from} onChange={setFrom} codes={codes} />
-                            <button onClick={swap} title="Swap" aria-label="Swap currencies" className="mb-1 w-9 h-9 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center hover:bg-blue-700 active:scale-90 transition-all shadow-lg shadow-blue-600/20"><ArrowRightLeft className="w-4 h-4" strokeWidth={2.5} /></button>
+                            <button type="button" onClick={swap} title="Swap" aria-label="Swap currencies" className="btn btn-secondary min-w-11 min-h-11 px-0"><ArrowRightLeft className="w-4 h-4" aria-hidden /></button>
                             <CurrencySelect label="To" value={to} onChange={setTo} codes={codes} />
                         </div>
 
                         {/* Result */}
-                        <div className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-5 text-white relative overflow-hidden">
-                            <div className="absolute top-0 right-0 w-28 h-28 bg-white/10 rounded-full blur-2xl -translate-y-8 translate-x-8 pointer-events-none" />
-                            <p className="relative text-[11px] font-black uppercase tracking-widest text-blue-100/80">{fmt(amt)} {from} =</p>
-                            <p className="relative text-2xl sm:text-3xl font-black font-mono tabular-nums leading-tight mt-1 break-words">
-                                {fmt(result, 2)} <span className="text-lg text-blue-100">{to}</span>
+                        <div className="card-inset p-4" aria-live="polite">
+                            <p className="eyebrow">{fmt(amt)} {from} =</p>
+                            <p className="num kpi-value text-fg mt-1 break-words">
+                                {fmt(result, 2)} <span className="text-base font-semibold text-fg-muted">{to}</span>
                             </p>
-                            <div className="relative mt-4 pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-blue-100/90">
-                                <span>1 {from} = {fmt(rate, 4)} {to}</span>
-                                <span>1 {to} = {fmt(inverse, 4)} {from}</span>
+                            <div className="mt-3 pt-3 border-t border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+                                <span className="num">1 {from} = {fmt(rate, 4)} {to}</span>
+                                <span className="num">1 {to} = {fmt(inverse, 4)} {from}</span>
                             </div>
                         </div>
 
-                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-center">Indicative mid-market rates · not for settlement</p>
+                        <p className="text-xs text-fg-muted text-center">Indicative mid-market rates, not for settlement.</p>
                     </div>
                 </div>,
                 document.body
@@ -140,19 +139,21 @@ export default function CurrencyConverter() {
 }
 
 function CurrencySelect({ label, value, onChange, codes }: { label: string; value: string; onChange: (v: string) => void; codes: string[] }) {
+    const id = `converter-${label.toLowerCase()}`;
     return (
         <div className="min-w-0">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{label}</label>
+            <label htmlFor={id} className="eyebrow">{label}</label>
             <div className="relative mt-1.5">
-                <CircleDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" strokeWidth={2} />
+                <CircleDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
                 <select
+                    id={id}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-7 py-3 text-sm font-black uppercase tracking-tight appearance-none outline-none focus:ring-2 focus:ring-blue-600 transition-all cursor-pointer truncate"
+                    className="field pl-9 pr-8 appearance-none cursor-pointer truncate"
                 >
                     {codes.map(c => <option key={c} value={c}>{c} — {nameOf(c)}</option>)}
                 </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 pointer-events-none" strokeWidth={2.5} />
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
             </div>
         </div>
     );

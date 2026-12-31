@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties } from "react";
-import { Briefcase, Download, RotateCcw, BarChart3, ChevronDown, Grid3x3, Globe, Bitcoin, ArrowRightLeft, Zap, ArrowDownToLine, Upload, Plus, X, Trash2, MoreHorizontal, Pencil } from "lucide-react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import Link from "next/link";
+import { Briefcase, Download, RotateCcw, BarChart3, ChevronDown, ArrowDownToLine, Upload, Plus, X, Trash2, MoreHorizontal, Pencil, ClipboardList, CalendarClock, PieChart as PieChartIcon, TrendingUp, History } from "lucide-react";
 import {
     PieChart, Pie, Cell, Sector, BarChart, Bar, AreaChart, Area,
     XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -10,13 +11,17 @@ import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
 import FitText from "../components/FitText";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import ChangeBadge from "../components/ChangeBadge";
+import { useChartTheme, assetColor, assetBadgeStyle } from "../lib/chartTheme";
 import { convertAmount, currencySymbol } from "../lib/currency";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
 import BenchmarkCard from "../components/BenchmarkCard";
 import SymbolPicker from "../components/SymbolPicker";
 import {
-    fetchTxns, addTxn, updateTxn, deleteTxn, clearTxns, computeHoldings, brokerageAmount, tradeTotal, txnsToCsv, importTxns, type BrokerageMode, type Txn,
+    fetchTxns, addTxn, updateTxn, deleteTxn, clearTxns, computeHoldings, valueHoldings, computePortfolioTotals, brokerageAmount, tradeTotal, txnsToCsv, importTxns, type BrokerageMode, type Txn,
 } from "../lib/portfolio";
 import {
     fetchAllPrices, priceKey, priceIn, ASSET_TYPES,
@@ -167,9 +172,11 @@ export default function PortfolioPage() {
     const [perfMetric, setPerfMetric] = useState<"total" | "day">("total");
     const [activeIdx, setActiveIdx] = useState<number | null>(null);
     const [selectedCategory, setSelectedCategory] = useState<AssetType | "ALL">("ALL");
-    const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
     const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
-    const filterDropdownRef = useRef<HTMLDivElement>(null);
+    const actionsMenuRef = useRef<HTMLDivElement>(null);
+    // Phone holding rows are compact; tapping one expands its details + actions.
+    const [expandedKey, setExpandedKey] = useState<string | null>(null);
+    const ct = useChartTheme();
     const uploadInputRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
     const [resetting, setResetting] = useState(false);
@@ -211,18 +218,20 @@ export default function PortfolioPage() {
         return () => clearInterval(id);
     }, [loadPrices, settings.refreshInterval]);
 
-    // Close dropdown when clicking outside
+    // Close the "More" menu on an outside click or Escape.
     useEffect(() => {
+        if (!actionsMenuOpen) return;
         const handleClickOutside = (event: MouseEvent) => {
-            if (filterDropdownRef.current && !filterDropdownRef.current.contains(event.target as Node)) {
-                setFilterDropdownOpen(false);
-            }
+            if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) setActionsMenuOpen(false);
         };
-        if (filterDropdownOpen) {
-            document.addEventListener("mousedown", handleClickOutside);
-            return () => document.removeEventListener("mousedown", handleClickOutside);
-        }
-    }, [filterDropdownOpen]);
+        const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setActionsMenuOpen(false); };
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [actionsMenuOpen]);
 
     const rate = book.rate;
     // Use the price book's own USD→PKR rate so PKR totals line up with the feeds.
@@ -233,6 +242,15 @@ export default function PortfolioPage() {
     );
     const { holdings, realized } = useMemo(() => computeHoldings(txns), [txns]);
 
+    // Asset classes with at least one open position (drives the class filter).
+    const heldTypes = useMemo(() => ASSET_TYPES.filter(type => holdings.some(h => h.assetType === type.value)), [holdings]);
+
+    // A class filter that no longer matches anything (last holding sold) falls back to All.
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (selectedCategory !== "ALL" && !heldTypes.some(t => t.value === selectedCategory)) setSelectedCategory("ALL");
+    }, [heldTypes, selectedCategory]);
+
     // Filter holdings by selected category
     const filteredHoldings = useMemo(() => {
         if (selectedCategory === "ALL") return holdings;
@@ -240,23 +258,9 @@ export default function PortfolioPage() {
     }, [holdings, selectedCategory]);
 
     // Enrich holdings with live prices + P/L (in each holding's own currency)
-    const rows = useMemo(() => filteredHoldings.map(h => {
+    const rows = useMemo(() => valueHoldings(filteredHoldings, h => {
         const info = book.map[priceKey(h.assetType, h.symbol)];
-        const current = priceIn(info, h.currency, rate);
-        const invested = h.quantity * h.avgCost;
-        const value = current != null ? h.quantity * current : null;
-        const pnl = value != null ? value - invested : null;
-        const pnlPct = pnl != null && invested > 0 ? (pnl / invested) * 100 : null;
-        // Day (24h) P/L for the whole position
-        const dayPct = info?.changePct ?? null;
-        const dayPnl = (current != null && dayPct != null) ? h.quantity * current * (dayPct / 100) : null;
-        // …and what that move is worth on a single share. The feed only sends a
-        // percentage, so back it out of the price: change = current − prevClose,
-        // where prevClose = current ÷ (1 + pct/100).
-        const dayPerShare = (current != null && dayPct != null && dayPct > -100)
-            ? current - current / (1 + dayPct / 100)
-            : null;
-        return { ...h, name: h.name || info?.name, current, invested, value, pnl, pnlPct, dayPct, dayPnl, dayPerShare };
+        return { price: priceIn(info, h.currency, rate), changePct: info?.changePct ?? null, name: info?.name };
     }), [filteredHoldings, book, rate]);
 
     // Current value of ALL open PSX holdings in PKR (null until every one is priced),
@@ -279,24 +283,11 @@ export default function PortfolioPage() {
     // 0 would read as a real, alarming valuation, so show a placeholder instead.
     const priceWait = ledgerLoading || (pricesLoading && txns.length > 0);
 
-    const totals = useMemo(() => {
-        let invested = 0;        // cost of all open holdings
-        let value = 0;           // current value of holdings that have a live price
-        let investedPriced = 0;  // cost of just those priced holdings
-        let day = 0;             // today's P/L across priced holdings
-        rows.forEach(r => {
-            const inv = convert(r.invested, r.currency, displayCur);
-            invested += inv;
-            if (r.value != null) {
-                value += convert(r.value, r.currency, displayCur);
-                investedPriced += inv;
-            }
-            if (r.dayPnl != null) day += convert(r.dayPnl, r.currency, displayCur);
-        });
-        const unrealized = value - investedPriced;
-        const realizedTotal = convert(realized.PKR, "PKR", displayCur) + convert(realized.USD, "USD", displayCur);
-        return { invested, value, day, dayPct: value > 0 ? (day / value) * 100 : 0, unrealized, realizedTotal, total: unrealized + realizedTotal };
-    }, [rows, realized, displayCur, convert]);
+    // One shared definition (lib/portfolio): Total P/L = unrealized + realized.
+    const totals = useMemo(
+        () => computePortfolioTotals(rows, realized, (amt, from) => convert(amt, from, displayCur)),
+        [rows, realized, displayCur, convert],
+    );
 
     // Date-filtered ledger (most recent first)
     const ledger = useMemo(() => {
@@ -307,28 +298,26 @@ export default function PortfolioPage() {
     }, [txns, from, to, symbolFilter]);
 
     // ── Interactive analytics data (all in display currency) ─────────────────
-    const TYPE_COLORS: Record<string, string> = { PSX: "#3b82f6", NASDAQ: "#6366f1", CRYPTO: "#f97316", FOREX: "#22c55e", COMMODITY: "#f59e0b" };
-    const PALETTE = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ef4444", "#14b8a6", "#eab308", "#ec4899", "#6366f1", "#06b6d4"];
 
     const allocData = useMemo(() => {
         const priced = rows.filter(r => r.value != null);
         if (allocBy === "type") {
             const byType = new Map<string, number>();
             priced.forEach(r => byType.set(r.assetType, (byType.get(r.assetType) || 0) + convert(r.value as number, r.currency, displayCur)));
-            return Array.from(byType.entries()).map(([name, value]) => ({ name, value, color: TYPE_COLORS[name] || "#3b82f6" }));
+            return Array.from(byType.entries()).map(([name, value]) => ({ name, value, color: assetColor(name) })).sort((a, b) => b.value - a.value);
         }
         return priced
-            .map((r, i) => ({ name: r.symbol, value: convert(r.value as number, r.currency, displayCur), color: PALETTE[i % PALETTE.length] }))
-            .sort((a, b) => b.value - a.value);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [rows, allocBy, displayCur, convert]);
+            .map(r => ({ name: r.symbol, value: convert(r.value as number, r.currency, displayCur) }))
+            .sort((a, b) => b.value - a.value)
+            .map((d, i) => ({ ...d, color: ct.series[i % ct.series.length] }));
+    }, [rows, allocBy, displayCur, convert, ct.series]);
     const allocTotal = useMemo(() => allocData.reduce((a, d) => a + d.value, 0), [allocData]);
 
     const perfData = useMemo(() => {
         const pick = (r: typeof rows[number]) => (perfMetric === "day" ? r.dayPnl : r.pnl);
         return rows.filter(r => pick(r) != null)
             .map(r => ({ name: r.symbol, pnl: convert(pick(r) as number, r.currency, displayCur) }))
-            .sort((a, b) => b.pnl - a.pnl);
+            .sort((a, b) => a.pnl - b.pnl); // worst → best
     }, [rows, displayCur, convert, perfMetric]);
 
     const timelineData = useMemo(() => {
@@ -345,11 +334,13 @@ export default function PortfolioPage() {
 
     const fmt = (amt: number | null | undefined, cur: string = displayCur) =>
         amt == null ? "—" : `${currencySymbol(cur)}${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    // |x| < 0.005 rounds to 0.00 — show it flat, never "+0.00".
     const signed = (amt: number | null | undefined, cur: string = displayCur) =>
-        amt == null ? "—" : `${amt >= 0 ? "+" : "-"}${currencySymbol(cur)}${Math.abs(amt).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        amt == null ? "—" : `${Math.abs(amt) < 0.005 ? "" : amt > 0 ? "+" : "−"}${currencySymbol(cur)}${Math.abs(amt).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    /** ChangeBadge money mode: formats the absolute amount; the sign goes in front. */
+    const absMoney = (cur: string = displayCur) => (abs: number) => fmt(abs, cur);
     const compact = (v: number) => `${currencySymbol(displayCur)}${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
-    const tooltipStyle: CSSProperties = { backgroundColor: "var(--tooltip-bg,#fff)", color: "var(--tooltip-fg,#111)", border: "1px solid var(--tooltip-border,#e4e4e7)", borderRadius: "0.75rem", fontSize: "12px", fontWeight: 700 };
-    // Pop-out shape for the hovered donut slice (interactive)
+    // Pop-out shape for the selected donut slice (tap / hover)
     const renderActiveSlice = (props: unknown) => {
         const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props as {
             cx: number; cy: number; innerRadius: number; outerRadius: number;
@@ -583,296 +574,199 @@ export default function PortfolioPage() {
         }
     };
 
-    const inputCls = "w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none hover:border-zinc-300 dark:hover:border-zinc-600 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all";
-    const fieldLabelCls = "block text-xs font-bold text-zinc-600 dark:text-zinc-300 mb-1.5";
-    const typeBadge = (t: AssetType) => ({ PSX: "bg-blue-500/10 text-blue-500", NASDAQ: "bg-indigo-500/10 text-indigo-500", CRYPTO: "bg-orange-500/10 text-orange-500", FOREX: "bg-green-500/10 text-green-500", COMMODITY: "bg-amber-500/10 text-amber-500" }[t]);
+    const fieldLabelCls = "block text-sm font-medium text-fg-2 mb-1.5";
+    const assetBadge = (t: string) => (
+        <span className="text-[11px] font-semibold leading-none px-1.5 py-1 rounded shrink-0" style={assetBadgeStyle(t)}>{t}</span>
+    );
+    const typeChip = (type: "BUY" | "SELL") => (
+        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{type === "BUY" ? "Buy" : "Sell"}</span>
+    );
+    const waitNum = <span className="num text-fg-subtle">…</span>;
+    const holdKey = (r: { assetType: string; symbol: string; currency: string }) => `${r.assetType}:${r.symbol}:${r.currency}`;
+    const toggleSlice = (i: number) => setActiveIdx(cur => (cur === i ? null : i));
+    const tabs = [
+        { id: "holdings" as const, label: "Holdings" },
+        { id: "analytics" as const, label: "Analytics" },
+        { id: "benchmark" as const, label: "vs KSE100" },
+        { id: "history" as const, label: "History" },
+    ];
+    const menuItemCls = "w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium disabled:opacity-40";
 
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white selection:bg-blue-500/30">
-            <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/5 dark:bg-blue-600/10 blur-[120px] rounded-full"></div>
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-600/5 dark:bg-emerald-600/10 blur-[120px] rounded-full"></div>
-            </div>
-
-            {/* Header */}
-            <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                {/* `flex-wrap`: between sm and lg the title and the action group
-                    together are wider than the row (the sidebar still costs pl-16
-                    there), which pushed the page into horizontal scroll. Wrapping
-                    drops the actions to their own line instead. */}
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-3 sm:py-6 flex flex-col sm:flex-row flex-wrap justify-between items-start sm:items-center gap-3">
-                    {/* Currency rides the title row — same top-right placement as every
-                        other market screen — leaving the row below to the actions. */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 w-full sm:w-auto">
-                        <div className="min-w-0 flex-1 max-[360px]:basis-full">
-                            {/* Sharing the row with the currency pill leaves ~220px here,
-                                which "Portfolio Ledger" overruns — FitText shrinks it to
-                                fit instead of letting it slide under the pill. */}
-                            <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase leading-none flex items-center gap-2 min-w-0">
-                                <Briefcase className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-500 shrink-0" strokeWidth={2} />
-                                <FitText className="min-w-0 flex-1">Portfolio <span className="text-emerald-500">Ledger</span></FitText>
-                            </h1>
-                            {/* No `truncate`: on a 320px phone this tagline is wider than
-                                the header, and an ellipsised tagline reads as a bug. Let
-                                it wrap to a second line instead. */}
-                            <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.15em] mt-1 leading-relaxed">Multi-Asset Holdings · Profit &amp; Loss</p>
-                        </div>
-                        <div className="shrink-0 max-[360px]:w-full max-[360px]:flex max-[360px]:justify-end"><CurrencyToggle /></div>
-                    </div>
-                    <div className="flex items-center justify-start sm:justify-end gap-2 w-full sm:w-auto">
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
-                            {/* Category Filter Dropdown */}
-                            <div ref={filterDropdownRef} className="relative">
-                                <button
-                                    onClick={() => setFilterDropdownOpen(s => !s)}
-                                    className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-3 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 text-[11px] font-black uppercase tracking-widest rounded-xl border border-zinc-200 dark:border-white/10 transition-all active:scale-95"
-                                    aria-label="Select asset category"
-                                    title="Select category"
-                                >
-                                    {(() => {
-                                        const iconClass = "w-4 h-4";
-                                        if (selectedCategory === "ALL") return <Grid3x3 className={iconClass} strokeWidth={2} />;
-                                        if (selectedCategory === "PSX") return <Globe className={iconClass} strokeWidth={2} />;
-                                        if (selectedCategory === "NASDAQ") return <Globe className={iconClass} strokeWidth={2} />;
-                                        if (selectedCategory === "CRYPTO") return <Bitcoin className={iconClass} strokeWidth={2} />;
-                                        if (selectedCategory === "FOREX") return <ArrowRightLeft className={iconClass} strokeWidth={2} />;
-                                        return <Zap className={iconClass} strokeWidth={2} />;
-                                    })()}
-                                    <span className="text-[10px]">{selectedCategory === "ALL" ? "All" : ASSET_TYPES.find(t => t.value === selectedCategory)?.label.split(" ")[0]}</span>
-                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${filterDropdownOpen ? "rotate-180" : ""}`} strokeWidth={2} />
-                                </button>
-                                {filterDropdownOpen && (
-                                    <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(14rem,calc(100vw-2rem))] bg-white dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-white/10 shadow-lg z-50 overflow-hidden">
-                                        <div className="p-2 space-y-1">
-                                            <button
-                                                onClick={() => {
-                                                    setSelectedCategory("ALL");
-                                                    setFilterDropdownOpen(false);
-                                                }}
-                                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${selectedCategory === "ALL"
-                                                    ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold"
-                                                    : "hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-700 dark:text-zinc-300"
-                                                    }`}
-                                            >
-                                                <Grid3x3 className="w-4 h-4 shrink-0" strokeWidth={2} />
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="text-sm font-bold">All Categories</div>
-                                                </div>
-                                                {selectedCategory === "ALL" && (
-                                                    <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
-                                                )}
-                                            </button>
-                                            {ASSET_TYPES.map(type => (
-                                                <button
-                                                    key={type.value}
-                                                    onClick={() => {
-                                                        setSelectedCategory(type.value);
-                                                        setFilterDropdownOpen(false);
-                                                    }}
-                                                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${selectedCategory === type.value
-                                                        ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold"
-                                                        : "hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-700 dark:text-zinc-300"
-                                                        }`}
-                                                >
-                                                    {(() => {
-                                                        const iconClass = "w-4 h-4";
-                                                        if (type.value === "PSX") return <Globe className={iconClass} strokeWidth={2} />;
-                                                        if (type.value === "NASDAQ") return <Globe className={iconClass} strokeWidth={2} />;
-                                                        if (type.value === "CRYPTO") return <Bitcoin className={iconClass} strokeWidth={2} />;
-                                                        if (type.value === "FOREX") return <ArrowRightLeft className={iconClass} strokeWidth={2} />;
-                                                        return <Zap className={iconClass} strokeWidth={2} />;
-                                                    })()}
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="text-sm font-bold">{type.label}</div>
-                                                    </div>
-                                                    {selectedCategory === type.value && (
-                                                        <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
-                                                    )}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
+        <div className="min-h-screen text-fg">
+            <PageHeader
+                title="Portfolio"
+                icon={<Briefcase />}
+                subtitle="Holdings and profit & loss"
+                actions={
+                    <>
+                        {/* Phones: the currency switch lives in the tab row below so the title keeps its width. */}
+                        <div className="hidden sm:flex"><CurrencyToggle /></div>
+                        <button
+                            type="button"
+                            onClick={openAddTrade}
+                            disabled={showAdd}
+                            aria-label="Add trade"
+                            className="btn btn-primary min-h-11 min-w-11 px-0 sm:px-4"
+                        >
+                            <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden />
+                            <span className="hidden sm:inline">Add trade</span>
+                        </button>
+                        <input ref={uploadInputRef} type="file" accept=".csv,text/csv" onChange={handleUpload} className="hidden" />
+                        <div ref={actionsMenuRef} className="relative">
                             <button
-                                onClick={openAddTrade}
-                                disabled={showAdd}
-                                className="whitespace-nowrap inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-4 max-[360px]:w-10 max-[360px]:flex-none max-[360px]:px-0 h-10 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-95"
+                                type="button"
+                                onClick={() => setActionsMenuOpen(open => !open)}
+                                aria-label="More portfolio actions"
+                                aria-haspopup="menu"
+                                aria-expanded={actionsMenuOpen}
+                                title="More portfolio actions"
+                                className="btn btn-secondary min-h-11 min-w-11 px-0"
                             >
-                                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                                <span className="max-[360px]:hidden">Add Trade</span>
+                                <MoreHorizontal className="w-5 h-5" aria-hidden />
                             </button>
-                            <input ref={uploadInputRef} type="file" accept=".csv,text/csv" onChange={handleUpload} className="hidden" />
-                            <div className="relative sm:hidden">
-                                <button
-                                    type="button"
-                                    onClick={() => setActionsMenuOpen(open => !open)}
-                                    aria-label="More portfolio actions"
-                                    aria-expanded={actionsMenuOpen}
-                                    title="More portfolio actions"
-                                    className={`w-10 h-10 inline-flex items-center justify-center rounded-xl border transition-all active:scale-95 ${actionsMenuOpen ? "bg-zinc-200 dark:bg-white/15 border-zinc-300 dark:border-white/20 text-zinc-900 dark:text-white" : "bg-zinc-100 dark:bg-white/5 border-zinc-200 dark:border-white/10 text-zinc-500"}`}
-                                >
-                                    <MoreHorizontal className="w-4 h-4" strokeWidth={2.5} />
-                                </button>
-                                {actionsMenuOpen && (
-                                    <div className="card-float absolute right-0 top-12 z-50 w-52 p-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => { setActionsMenuOpen(false); uploadInputRef.current?.click(); }}
-                                            disabled={uploading}
-                                            className="w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-[11px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
-                                        >
-                                            <Upload className="w-4 h-4 shrink-0" strokeWidth={2} /> {uploading ? "Validating" : "Upload CSV"}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => { setActionsMenuOpen(false); download(); }}
-                                            disabled={ledger.length === 0}
-                                            className="w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-[11px] font-black uppercase tracking-widest text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-40"
-                                        >
-                                            <Download className="w-4 h-4 shrink-0" strokeWidth={2} /> Download CSV
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => { setActionsMenuOpen(false); resetPortfolio(); }}
-                                            disabled={txns.length === 0 || resetting}
-                                            className="w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-[11px] font-black uppercase tracking-widest text-red-600 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-40"
-                                        >
-                                            <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} /> {resetting ? "Resetting" : "Reset portfolio"}
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="hidden sm:flex items-center gap-2">
-                                <button
-                                    onClick={() => uploadInputRef.current?.click()}
-                                    disabled={uploading}
-                                    aria-label="Upload portfolio trades from CSV"
-                                    title="Upload portfolio trades from CSV"
-                                    className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-50 text-emerald-700 dark:text-emerald-400 text-[11px] font-black uppercase tracking-widest rounded-xl border border-emerald-500/20 transition-all active:scale-95"
-                                >
-                                    <Upload className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> {uploading ? "Validating" : "Upload CSV"}
-                                </button>
-                                <button
-                                    onClick={download}
-                                    disabled={ledger.length === 0}
-                                    aria-label="Download trades as CSV"
-                                    title="Download trades as CSV"
-                                    className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 disabled:opacity-40 text-zinc-700 dark:text-zinc-300 text-[11px] font-black uppercase tracking-widest rounded-xl border border-zinc-200 dark:border-white/10 transition-all active:scale-95"
-                                >
-                                    <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> Download
-                                </button>
-                                <button
-                                    onClick={resetPortfolio}
-                                    disabled={txns.length === 0 || resetting}
-                                    aria-label="Reset portfolio records"
-                                    title="Delete all portfolio records"
-                                    className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 text-red-600 dark:text-red-400 text-[11px] font-black uppercase tracking-widest rounded-xl border border-red-500/20 transition-all active:scale-95"
-                                >
-                                    <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> {resetting ? "Resetting" : "Reset"}
-                                </button>
-                            </div>
+                            {actionsMenuOpen && (
+                                <div role="menu" className="card-float absolute right-0 top-[calc(100%+0.5rem)] z-50 w-60 p-1.5">
+                                    <button type="button" role="menuitem" onClick={() => { setActionsMenuOpen(false); uploadInputRef.current?.click(); }} disabled={uploading} className={`${menuItemCls} text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10`}>
+                                        <Upload className="w-4 h-4 shrink-0" aria-hidden /> {uploading ? "Validating…" : "Upload CSV"}
+                                    </button>
+                                    <button type="button" role="menuitem" onClick={() => { setActionsMenuOpen(false); download(); }} disabled={ledger.length === 0} className={`${menuItemCls} text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10`}>
+                                        <Download className="w-4 h-4 shrink-0" aria-hidden /> Download CSV
+                                    </button>
+                                    <Link href="/portfolio/reports" role="menuitem" onClick={() => setActionsMenuOpen(false)} className={`${menuItemCls} text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10`}>
+                                        <ClipboardList className="w-4 h-4 shrink-0" aria-hidden /> Reports
+                                    </Link>
+                                    <Link href="/portfolio/dividends" role="menuitem" onClick={() => setActionsMenuOpen(false)} className={`${menuItemCls} text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10`}>
+                                        <CalendarClock className="w-4 h-4 shrink-0" aria-hidden /> Dividends
+                                    </Link>
+                                    <div className="h-px bg-zinc-200 dark:bg-white/10 my-1" />
+                                    <button type="button" role="menuitem" onClick={() => { setActionsMenuOpen(false); resetPortfolio(); }} disabled={txns.length === 0 || resetting} className={`${menuItemCls} text-red-600 dark:text-red-400 hover:bg-red-500/10`}>
+                                        <Trash2 className="w-4 h-4 shrink-0" aria-hidden /> {resetting ? "Resetting…" : "Reset portfolio"}
+                                    </button>
+                                </div>
+                            )}
                         </div>
+                    </>
+                }
+            >
+                <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar scroll-fade-x pr-6 sm:pr-0">
+                    <div className="segmented" role="tablist" aria-label="Portfolio sections">
+                        {tabs.map(t => (
+                            <button
+                                key={t.id}
+                                type="button"
+                                role="tab"
+                                id={`pf-tab-${t.id}`}
+                                aria-selected={portTab === t.id}
+                                aria-controls="pf-panel"
+                                onClick={() => setPortTab(t.id)}
+                                className="min-h-11 sm:min-h-9 px-3 sm:px-3.5"
+                            >
+                                {t.label}
+                                {t.id === "holdings" && rows.length > 0 && <span className="num ml-1.5 text-fg-subtle">{rows.length}</span>}
+                                {t.id === "history" && ledger.length > 0 && <span className="num ml-1.5 text-fg-subtle">{ledger.length}</span>}
+                            </button>
+                        ))}
                     </div>
                 </div>
-            </header>
+                <div className="sm:hidden shrink-0"><CurrencyToggle /></div>
+                </div>
+            </PageHeader>
 
-            <main className="page-shell mx-auto p-4 sm:p-8 relative z-10 space-y-6 sm:space-y-8">
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
                 {uploadErrors.length > 0 && (
-                    <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-2xl px-4 py-3 text-red-600 dark:text-red-400">
-                        <p className="text-[11px] font-black uppercase tracking-widest mb-2">Upload rejected. Fix these CSV validation issues:</p>
-                        <ul className="space-y-1 text-[11px] font-bold">
+                    <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-700 dark:text-red-400">
+                        <p className="text-sm font-semibold mb-2">Upload rejected. Fix these CSV issues:</p>
+                        <ul className="space-y-1 text-xs list-disc pl-4">
                             {uploadErrors.map(issue => <li key={issue}>{issue}</li>)}
                         </ul>
                     </div>
                 )}
 
+                {/* Asset-class filter (narrows holdings and the totals below). */}
+                {/* Only classes you actually hold; hidden when there's just one. */}
+                {heldTypes.length > 1 && (
+                    <div className="overflow-x-auto no-scrollbar -mx-1 px-1">
+                        <div className="segmented" role="group" aria-label="Asset class">
+                            <button type="button" aria-pressed={selectedCategory === "ALL"} onClick={() => setSelectedCategory("ALL")} className="min-h-11 sm:min-h-9">All assets</button>
+                            {heldTypes.map(type => (
+                                <button key={type.value} type="button" aria-pressed={selectedCategory === type.value} onClick={() => setSelectedCategory(type.value)} className="min-h-11 sm:min-h-9 inline-flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full" style={{ background: assetColor(type.value) }} aria-hidden />
+                                    {type.label.replace(" Stock", "")}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
-                {/* Summary cards — day + total both shown */}
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 sm:gap-4">
-                    <div className="card-inset col-span-2 grid grid-cols-2 gap-3 sm:gap-4 p-2 sm:p-3">
-                        <div className="card p-3 sm:p-4 min-w-0">
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                                <p className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest">Invested</p>
-                                <span className="w-2 h-2 rounded-full bg-zinc-400 shrink-0" />
-                            </div>
-                            <FitText className="text-base sm:text-xl font-black font-mono tracking-tighter tabular-nums text-zinc-900 dark:text-white">{ledgerLoading ? "…" : fmt(totals.invested)}</FitText>
-                            <p className="text-[10px] font-bold text-zinc-400 mt-1 uppercase tracking-wider">Cost basis</p>
+                {/* Hero: what it's worth, today, overall */}
+                {/* One summary card: the value is the hero, today's move sits beside
+                    it, and the four P/L figures share a divided strip underneath
+                    (2×2 on phones, one row from sm) instead of floating tiles. */}
+                <section aria-label="Portfolio summary" className="card overflow-hidden">
+                    <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 sm:gap-6">
+                        <div className="min-w-0">
+                            <p className="eyebrow mb-1.5">Current value{selectedCategory !== "ALL" ? ` · ${ASSET_TYPES.find(t => t.value === selectedCategory)?.label}` : ""}</p>
+                            <FitText className="kpi-value num text-fg sm:!text-4xl">{priceWait ? "…" : fmt(totals.value)}</FitText>
+                            <p className="text-xs text-fg-muted mt-1.5">{priceWait ? "Loading live prices…" : `${totals.count} holding${totals.count === 1 ? "" : "s"}${book.updated ? ` · prices ${book.updated}` : ""}`}</p>
                         </div>
-                        <div className="card p-3 sm:p-4 border-blue-500/25 min-w-0">
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                                <p className="text-[10px] sm:text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest">Current value</p>
-                                <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-                            </div>
-                            <FitText className="text-base sm:text-xl font-black font-mono tracking-tighter tabular-nums text-blue-600 dark:text-blue-400">{priceWait ? "…" : fmt(totals.value)}</FitText>
-                            <p className="text-[10px] font-bold text-zinc-400 mt-1 uppercase tracking-wider">{priceWait ? "Loading live prices…" : "Live valuation"}</p>
-                        </div>
-                        <div className="col-span-2 px-1 sm:px-2 pb-1">
-                            <div className="flex items-center justify-between gap-2 mb-1.5 text-[10px] font-black uppercase tracking-widest">
-                                <span className="text-zinc-400">Value vs invested</span>
-                                <span className={priceWait ? "text-zinc-400" : totals.unrealized >= 0 ? "text-green-500" : "text-red-500"}>{priceWait ? "…" : totals.invested > 0 ? `${totals.unrealized >= 0 ? "+" : ""}${((totals.unrealized / totals.invested) * 100).toFixed(2)}%` : "—"}</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-white/10 overflow-hidden" aria-label="Current portfolio value compared with invested capital">
-                                <div className={`h-full rounded-full transition-all duration-300 ${priceWait ? "bg-zinc-400/50 animate-pulse" : totals.unrealized >= 0 ? "bg-green-500" : "bg-red-500"}`} style={{ width: `${priceWait ? 100 : totals.invested > 0 ? Math.min(100, Math.max(3, (totals.value / totals.invested) * 100)) : 3}%` }} />
+                        <div className="min-w-0 sm:text-right">
+                            <p className="eyebrow mb-1.5">Today</p>
+                            <div className="flex flex-wrap items-center sm:justify-end gap-2">
+                                {priceWait ? waitNum : <>
+                                    <ChangeBadge value={totals.day} format={absMoney()} showArrow={false} className="text-lg sm:text-xl" />
+                                    <ChangeBadge value={totals.dayPct} variant="pill" />
+                                </>}
                             </div>
                         </div>
                     </div>
-                    {[
-                        {
-                            title: "Position P/L",
-                            subtitle: "Booked and open performance",
-                            items: [
-                                { label: "Unrealized", val: totals.unrealized, pct: null as number | null, wait: priceWait },
-                                { label: "Realized", val: totals.realizedTotal, pct: null as number | null, wait: ledgerLoading },
-                            ],
-                        },
-                        {
-                            title: "Performance P/L",
-                            subtitle: "Today and since inception",
-                            items: [
-                                { label: "Day P/L", val: totals.day, pct: totals.value > 0 ? totals.dayPct : null, wait: priceWait },
-                                { label: "Total P/L", val: totals.total, pct: totals.invested > 0 ? (totals.total / totals.invested) * 100 : null, wait: priceWait },
-                            ],
-                        },
-                    ].map(group => (
-                        <div key={group.title} className="card col-span-2 p-3 sm:p-4 min-w-0">
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                                <div>
-                                    <p className="text-[10px] sm:text-[11px] font-black text-zinc-700 dark:text-zinc-200 uppercase tracking-widest">{group.title}</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 mt-1">{group.subtitle}</p>
-                                </div>
-                                <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-                            </div>
-                            <div className="grid grid-cols-2 divide-x divide-zinc-200 dark:divide-white/10">
-                                {group.items.map(item => (
-                                    <div key={item.label} className="min-w-0 first:pr-3 last:pl-3">
-                                        <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">{item.label}</p>
-                                        <FitText className={`text-sm sm:text-lg font-black font-mono tracking-tighter tabular-nums ${item.wait ? "text-zinc-400" : item.val >= 0 ? "text-green-500" : "text-red-500"}`}>{item.wait ? "…" : signed(item.val)}</FitText>
-                                        {!item.wait && item.pct != null && <p className={`text-[10px] font-black mt-1 ${item.val >= 0 ? "text-green-500" : "text-red-500"}`}>{item.val >= 0 ? "▲" : "▼"} {Math.abs(item.pct).toFixed(2)}%</p>}
-                                    </div>
-                                ))}
-                            </div>
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-100 dark:border-white/5 bg-zinc-50/60 dark:bg-white/[0.02] [&>div]:border-zinc-100 dark:[&>div]:border-white/5 [&>div:nth-child(odd)]:border-r [&>div:nth-child(-n+2)]:border-b sm:[&>div]:!border-b-0 sm:[&>div:not(:last-child)]:border-r">
+                        <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                            <dt className="eyebrow mb-1">Invested</dt>
+                            <dd className="num text-[15px] sm:text-base font-semibold text-fg truncate">{ledgerLoading ? waitNum : fmt(totals.invested)}</dd>
                         </div>
-                    ))}
-                </div>
-                {/* Add transaction */}
+                        <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                            <dt className="eyebrow mb-1">Unrealized</dt>
+                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] sm:text-base">
+                                {priceWait ? waitNum : <>
+                                    <ChangeBadge value={totals.unrealized} format={absMoney()} showArrow={false} />
+                                    <ChangeBadge value={totals.unrealizedPct} className="text-xs" />
+                                </>}
+                            </dd>
+                        </div>
+                        <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                            <dt className="eyebrow mb-1">Realized</dt>
+                            <dd className="text-[15px] sm:text-base">{ledgerLoading ? waitNum : <ChangeBadge value={totals.realized} format={absMoney()} showArrow={false} />}</dd>
+                        </div>
+                        <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
+                            <dt className="eyebrow mb-1" title="Unrealized plus realized profit and loss">Total P/L</dt>
+                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] sm:text-base">
+                                {priceWait ? waitNum : <>
+                                    <ChangeBadge value={totals.total} format={absMoney()} showArrow={false} />
+                                    {totals.totalPct != null && <ChangeBadge value={totals.totalPct} className="text-xs" />}
+                                </>}
+                            </dd>
+                        </div>
+                    </dl>
+                </section>
+
+                {/* Add / edit transaction */}
                 {showAdd && (
-                    <div id="record-trade" className={`card overflow-hidden backdrop-blur-sm p-4 sm:p-6 animate-in fade-in slide-in-from-top-2 ${form.type === "SELL" ? "border-red-500/20" : "border-emerald-500/20"}`}>
-                        <div className={`absolute inset-x-0 top-0 h-1 ${form.type === "SELL" ? "bg-red-500" : "bg-emerald-500"}`} />
-                        {/* Header: what you're doing + the Buy/Sell switch */}
+                    <section id="record-trade" aria-labelledby="record-trade-title" className="card p-4 sm:p-6 scroll-mt-44 animate-in fade-in slide-in-from-top-2">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
                             <div className="min-w-0">
-                                <h2 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white">
+                                <h2 id="record-trade-title" className="section-title text-fg">
                                     {editingId ? "Edit trade" : "Record a trade"}
                                 </h2>
-                                <p className="text-xs text-zinc-500">{form.type === "SELL" ? "Sell shares you hold — profit is worked out from your average cost." : "Add shares you bought — brokerage is included in your cost."}</p>
+                                <p className="page-subtitle mt-0.5">{form.type === "SELL" ? "Sell units you hold — profit is worked out from your average cost." : "Add units you bought — brokerage is included in your cost."}</p>
                             </div>
-                            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 sm:w-64 shrink-0" role="group" aria-label="Trade type">
-                                <button type="button" onClick={() => setForm(f => ({ ...f, type: "BUY" }))} aria-pressed={form.type === "BUY"} className={`min-h-11 rounded-xl inline-flex items-center justify-center gap-1.5 text-sm font-black transition-all active:scale-[0.98] ${form.type === "BUY" ? "bg-emerald-600 text-white shadow" : "text-zinc-500 hover:text-emerald-600"}`}>
-                                    <Plus className="w-4 h-4" strokeWidth={2.5} /> Buy
+                            <div className="segmented grid grid-cols-2 sm:w-64 shrink-0" role="group" aria-label="Trade type">
+                                <button type="button" onClick={() => setForm(f => ({ ...f, type: "BUY" }))} aria-pressed={form.type === "BUY"} className="min-h-11 inline-flex items-center justify-center gap-1.5">
+                                    <Plus className="w-4 h-4" aria-hidden /> Buy
                                 </button>
-                                <button type="button" onClick={() => setForm(f => ({ ...f, type: "SELL" }))} aria-pressed={form.type === "SELL"} className={`min-h-11 rounded-xl inline-flex items-center justify-center gap-1.5 text-sm font-black transition-all active:scale-[0.98] ${form.type === "SELL" ? "bg-red-600 text-white shadow" : "text-zinc-500 hover:text-red-600"}`}>
-                                    <ArrowDownToLine className="w-4 h-4" strokeWidth={2.5} /> Sell
+                                <button type="button" onClick={() => setForm(f => ({ ...f, type: "SELL" }))} aria-pressed={form.type === "SELL"} className="min-h-11 inline-flex items-center justify-center gap-1.5">
+                                    <ArrowDownToLine className="w-4 h-4" aria-hidden /> Sell
                                 </button>
                             </div>
                         </div>
@@ -881,33 +775,33 @@ export default function PortfolioPage() {
                             {/* Row 1 — what */}
                             <div className="col-span-1 order-1 lg:order-none lg:col-span-3">
                                 <label htmlFor="tf-asset" className={fieldLabelCls}>Asset type</label>
-                                <select id="tf-asset" value={form.assetType} onChange={e => onPickType(e.target.value as AssetType)} className={inputCls}>
+                                <select id="tf-asset" value={form.assetType} onChange={e => onPickType(e.target.value as AssetType)} className="field">
                                     {ASSET_TYPES.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
                                 </select>
                             </div>
                             <div className="col-span-2 order-3 lg:order-none lg:col-span-5">
-                                <label htmlFor="tf-symbol" className={fieldLabelCls}>Symbol <span className="text-blue-500" aria-hidden="true">*</span></label>
+                                <label htmlFor="tf-symbol" className={fieldLabelCls}>Symbol <span className="text-accent" aria-hidden="true">*</span></label>
                                 <SymbolPicker
                                     value={form.symbol}
                                     onChange={symbol => setForm(f => ({ ...f, symbol }))}
                                     options={symbolOptions}
                                     placeholder={form.assetType === "COMMODITY" ? "GOLD" : "Symbol or company name, e.g. PPL"}
-                                    className={inputCls}
+                                    className="field"
                                 />
-                                <p className="mt-1.5 text-xs min-h-4 text-zinc-500 truncate">
+                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted truncate">
                                     {pickedInfo
-                                        ? <><span className="font-bold text-zinc-700 dark:text-zinc-300">{pickedInfo.name || form.symbol}</span>{pickedLive != null && <> · live {fmt(pickedLive, form.currency)}</>}</>
+                                        ? <><span className="font-semibold text-fg-2">{pickedInfo.name || form.symbol}</span>{pickedLive != null && <> · live <span className="num">{fmt(pickedLive, form.currency)}</span></>}</>
                                         : form.symbol.trim() ? "Not in the live list — it will be saved as typed." : "Start typing a symbol or company name."}
                                 </p>
                             </div>
                             <div className="col-span-2 order-4 lg:order-none lg:col-span-4">
                                 <label htmlFor="tf-date" className={fieldLabelCls}>Trade date</label>
-                                <input id="tf-date" type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className={inputCls} />
+                                <input id="tf-date" type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="field" />
                             </div>
 
                             {/* Row 2 — how much */}
                             <div className="col-span-1 order-5 lg:order-none lg:col-span-3">
-                                <label htmlFor="tf-qty" className={fieldLabelCls}>Quantity <span className="text-blue-500" aria-hidden="true">*</span></label>
+                                <label htmlFor="tf-qty" className={fieldLabelCls}>Quantity <span className="text-accent" aria-hidden="true">*</span></label>
                                 <input
                                     id="tf-qty"
                                     type="number"
@@ -920,9 +814,9 @@ export default function PortfolioPage() {
                                     placeholder="0"
                                     aria-describedby="quantity-help"
                                     aria-invalid={quantityExceedsAvailable}
-                                    className={`${inputCls} ${quantityExceedsAvailable ? "border-red-500 focus:border-red-500 focus:ring-red-500/10" : ""}`}
+                                    className={`field num ${quantityExceedsAvailable ? "!border-red-500" : ""}`}
                                 />
-                                <p id="quantity-help" className={`mt-1.5 text-xs min-h-4 ${quantityExceedsAvailable ? "text-red-500 font-bold" : "text-zinc-500"}`}>
+                                <p id="quantity-help" className={`mt-1.5 text-xs min-h-4 ${quantityExceedsAvailable ? "text-red-600 dark:text-red-400 font-semibold" : "text-fg-muted"}`}>
                                     {quantityExceedsAvailable
                                         ? `You only hold ${availableForForm?.toLocaleString(undefined, { maximumFractionDigits: 6 })}`
                                         : availableForForm != null
@@ -931,15 +825,15 @@ export default function PortfolioPage() {
                                 </p>
                             </div>
                             <div className="col-span-1 order-6 lg:order-none lg:col-span-3">
-                                <label htmlFor="tf-price" className={fieldLabelCls}>Price per unit <span className="text-blue-500" aria-hidden="true">*</span></label>
+                                <label htmlFor="tf-price" className={fieldLabelCls}>Price per unit <span className="text-accent" aria-hidden="true">*</span></label>
                                 <div className="relative">
-                                    <input id="tf-price" type="number" inputMode="decimal" min="0" step="any" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} placeholder="0.00" className={`${inputCls} pr-[4.5rem]`} />
-                                    <button type="button" onClick={autofillPrice} title="Fill with the live market price" className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-8 inline-flex items-center gap-1 px-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg transition-all"><RotateCcw className="w-3.5 h-3.5" strokeWidth={2} aria-hidden /> Live</button>
+                                    <input id="tf-price" type="number" inputMode="decimal" min="0" step="any" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} placeholder="0.00" className="field num pr-[4.75rem]" />
+                                    <button type="button" onClick={autofillPrice} title="Fill with the live market price" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 text-accent"><RotateCcw className="w-3.5 h-3.5" aria-hidden /> Live</button>
                                 </div>
-                                <p className="mt-1.5 text-xs min-h-4 text-zinc-500">In {form.currency}</p>
+                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted">In {form.currency}</p>
                             </div>
                             <div className="col-span-2 order-7 lg:order-none lg:col-span-4">
-                                <label htmlFor="tf-brk" className={fieldLabelCls}>Brokerage <span className="font-normal">(optional)</span></label>
+                                <label htmlFor="tf-brk" className={fieldLabelCls}>Brokerage <span className="font-normal text-fg-muted">(optional)</span></label>
                                 <div className="flex gap-2">
                                     <input
                                         id="tf-brk"
@@ -951,23 +845,23 @@ export default function PortfolioPage() {
                                         value={form.brokerage}
                                         onChange={e => setForm(f => ({ ...f, brokerage: e.target.value }))}
                                         placeholder="0"
-                                        className={`${inputCls} min-w-0`}
+                                        className="field num min-w-0"
                                     />
                                     <select
                                         value={form.brokerageMode}
                                         onChange={e => setForm(f => ({ ...f, brokerageMode: e.target.value as BrokerageMode }))}
                                         aria-label="Brokerage is a percentage or a fixed amount"
-                                        className="w-24 shrink-0 min-h-11 px-3 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-700 dark:text-zinc-200 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
+                                        className="field !w-24 shrink-0"
                                     >
                                         <option value="PERCENT">%</option>
                                         <option value="AMOUNT">{form.currency}</option>
                                     </select>
                                 </div>
-                                <p className="mt-1.5 text-xs min-h-4 text-zinc-500">{form.brokerageMode === "PERCENT" ? "Percent of the trade value" : `Flat fee in ${form.currency}`}</p>
+                                <p className="mt-1.5 text-xs min-h-4 text-fg-muted">{form.brokerageMode === "PERCENT" ? "Percent of the trade value" : `Flat fee in ${form.currency}`}</p>
                             </div>
                             <div className="col-span-1 order-2 lg:order-none lg:col-span-2">
                                 <label htmlFor="tf-cur" className={fieldLabelCls}>Currency</label>
-                                <select id="tf-cur" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value as "PKR" | "USD" }))} className={inputCls}>
+                                <select id="tf-cur" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value as "PKR" | "USD" }))} className="field">
                                     <option value="PKR">PKR</option>
                                     <option value="USD">USD</option>
                                 </select>
@@ -975,368 +869,292 @@ export default function PortfolioPage() {
                         </div>
 
                         {/* Live total: what this trade will really cost / return */}
-                        <div className={`mt-6 rounded-2xl border px-4 py-3.5 ${form.type === "SELL" ? "bg-red-500/5 border-red-500/15" : "bg-emerald-500/5 border-emerald-500/15"}`} aria-live="polite">
+                        <div className="card-inset mt-6 px-4 py-3.5" aria-live="polite">
                             {tradePreview ? (
-                                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2">
-                                    <div><dt className="text-xs text-zinc-500">Trade value</dt><dd className="text-sm font-black tabular-nums">{fmt(tradePreview.gross, form.currency)}</dd></div>
-                                    <div><dt className="text-xs text-zinc-500">Brokerage</dt><dd className="text-sm font-black tabular-nums text-amber-600 dark:text-amber-400">{fmt(tradePreview.fee, form.currency)}</dd></div>
-                                    <div><dt className="text-xs text-zinc-500">{form.type === "SELL" ? "You receive" : "Total cost"}</dt><dd className={`text-base font-black tabular-nums ${form.type === "SELL" ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>{fmt(tradePreview.net, form.currency)}</dd></div>
-                                    <div><dt className="text-xs text-zinc-500">{form.type === "SELL" ? "Left after sale" : "Cost per unit"}</dt><dd className="text-sm font-black tabular-nums">{form.type === "SELL" ? (tradePreview.remaining != null ? tradePreview.remaining.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "—") : fmt(tradePreview.perUnit, form.currency)}</dd></div>
+                                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3">
+                                    <div><dt className="eyebrow">Trade value</dt><dd className="num text-sm font-semibold mt-0.5">{fmt(tradePreview.gross, form.currency)}</dd></div>
+                                    <div><dt className="eyebrow">Brokerage</dt><dd className="num text-sm font-semibold mt-0.5">{fmt(tradePreview.fee, form.currency)}</dd></div>
+                                    <div><dt className="eyebrow">{form.type === "SELL" ? "You receive" : "Total cost"}</dt><dd className="num text-base font-bold mt-0.5 text-fg">{fmt(tradePreview.net, form.currency)}</dd></div>
+                                    <div><dt className="eyebrow">{form.type === "SELL" ? "Left after sale" : "Cost per unit"}</dt><dd className="num text-sm font-semibold mt-0.5">{form.type === "SELL" ? (tradePreview.remaining != null ? tradePreview.remaining.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "—") : fmt(tradePreview.perUnit, form.currency)}</dd></div>
                                 </dl>
                             ) : (
-                                <p className="text-sm text-zinc-500">Enter a quantity and price to see the total including brokerage.</p>
+                                <p className="text-sm text-fg-muted">Enter a quantity and price to see the total including brokerage.</p>
                             )}
                         </div>
 
                         <div className="mt-5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
-                            <button type="button" onClick={closeForm} className="min-h-11 px-5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-sm font-bold transition-all active:scale-95">
+                            <button type="button" onClick={closeForm} className="btn btn-secondary btn-lg">
                                 {editingId ? "Cancel" : "Close"}
                             </button>
-                            <button onClick={submit} disabled={saving} className={`min-h-11 px-6 inline-flex items-center justify-center gap-2 disabled:opacity-60 text-white text-sm font-black rounded-xl transition-all active:scale-[0.98] ${form.type === "SELL" ? "bg-red-600 hover:bg-red-700 shadow-lg shadow-red-500/20" : "bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-500/20"}`}>
-                                {saving ? "Saving…" : <>{form.type === "SELL" ? <ArrowDownToLine className="w-4 h-4" strokeWidth={2.5} /> : <Plus className="w-4 h-4" strokeWidth={2.5} />}{editingId ? "Save changes" : form.type === "SELL" ? "Record sale" : "Add purchase"}</>}
+                            <button onClick={submit} disabled={saving} className="btn btn-primary btn-lg">
+                                {saving ? "Saving…" : <>{form.type === "SELL" ? <ArrowDownToLine className="w-4 h-4" aria-hidden /> : <Plus className="w-4 h-4" aria-hidden />}{editingId ? "Save changes" : form.type === "SELL" ? "Record sale" : "Add purchase"}</>}
                             </button>
                         </div>
-                    </div>
+                    </section>
                 )}
-                {/* Section sub-navigation */}
-                <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                    {[
-                        { id: "analytics" as const, label: "Analytics" },
-                        { id: "benchmark" as const, label: "You vs KSE100" },
-                        { id: "holdings" as const, label: "Holdings", count: rows.length },
-                        { id: "history" as const, label: "History", count: ledger.length },
-                    ].map(t => (
-                        <button
-                            key={t.id}
-                            onClick={() => setPortTab(t.id)}
-                            className={`px-4 sm:px-5 py-2.5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-widest whitespace-nowrap transition-all ${portTab === t.id ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20" : "bg-white dark:bg-white/5 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 border border-zinc-200 dark:border-white/10"}`}
-                        >
-                            {t.label}{"count" in t && t.count != null ? ` · ${t.count}` : ""}
-                        </button>
-                    ))}
-                </div>
 
-                {/* Interactive analytics */}
-
-                {portTab === "benchmark" && <BenchmarkCard txns={txns} psxValueNow={psxValueNow} />}
+                <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${portTab}`} className="space-y-6">
+                {portTab === "benchmark" && (
+                    txns.some(t => t.assetType === "PSX" && t.currency === "PKR")
+                        ? <BenchmarkCard txns={txns} psxValueNow={psxValueNow} />
+                        : <div className="card-empty py-14 px-4 text-center text-sm text-fg-muted">Record a PSX trade to compare your returns with the KSE100.</div>
+                )}
 
                 {portTab === "analytics" && (
-                    <div className="card overflow-hidden">
-                        <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <h2 className="text-sm font-black uppercase tracking-tighter italic flex items-center gap-2"><BarChart3 className="w-4 h-4 shrink-0" strokeWidth={2} /> Portfolio Analytics</h2>
-                            <div className="flex bg-zinc-100 dark:bg-white/5 p-1 rounded-xl border border-zinc-200 dark:border-white/10 self-start sm:self-auto">
+                    <section className="card p-4 sm:p-6" aria-label="Portfolio analytics">
+                        <SectionHeader
+                            title={chartView === "alloc" ? `Allocation, ${displayCur}` : chartView === "perf" ? `P/L by holding, ${displayCur}` : `Capital deployed, ${displayCur}`}
+                            icon={chartView === "alloc" ? <PieChartIcon /> : chartView === "perf" ? <BarChart3 /> : <TrendingUp />}
+                            subtitle={chartView === "alloc" ? "Current value of priced holdings" : chartView === "perf" ? "Sorted worst to best" : "Net amount bought minus sold over time"}
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <div className="segmented" role="group" aria-label="Chart">
                                 {([["alloc", "Allocation"], ["perf", "Performance"], ["timeline", "Timeline"]] as const).map(([v, l]) => (
-                                    <button key={v} onClick={() => setChartView(v)} className={`px-3 sm:px-4 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${chartView === v ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"}`}>{l}</button>
+                                    <button key={v} type="button" aria-pressed={chartView === v} onClick={() => setChartView(v)} className="min-h-11 sm:min-h-9 px-3">{l}</button>
                                 ))}
                             </div>
-                        </div>
-                        <div className="p-4 sm:p-6">
-                            {rows.length === 0 && chartView !== "timeline" ? (
-                                <div className="py-16 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">Add a holding to see analytics</div>
-                            ) : chartView === "alloc" ? (
-                                <div>
-                                    <div className="flex justify-center sm:justify-end mb-3">
-                                        <div className="flex bg-zinc-100 dark:bg-white/5 p-0.5 rounded-lg">
-                                            <button onClick={() => setAllocBy("pos")} className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-widest ${allocBy === "pos" ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500"}`}>By Position</button>
-                                            <button onClick={() => setAllocBy("type")} className={`px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-widest ${allocBy === "type" ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500"}`}>By Class</button>
-                                        </div>
-                                    </div>
-                                    {/* minmax(0,…): a bare `fr` track floors at its
-                                    content's min width, so the chart column could
-                                    push the row a few px past the viewport. */}
-                                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 items-center">
-                                        <div className="min-w-0 w-full h-[300px] sm:h-[360px] relative">
-                                            <ResponsiveContainer width="100%" height="100%">
-                                                <PieChart>
-                                                    <Pie
-                                                        data={allocData} dataKey="value" nameKey="name" cx="50%" cy="50%"
-                                                        innerRadius="58%" outerRadius="86%" paddingAngle={2} stroke="none"
-                                                        {...({
-                                                            activeIndex: activeIdx ?? undefined,
-                                                            activeShape: renderActiveSlice,
-                                                            onMouseEnter: (_: unknown, i: number) => setActiveIdx(i),
-                                                            onMouseLeave: () => setActiveIdx(null),
-                                                        } as Record<string, unknown>)}
-                                                    >
-                                                        {allocData.map((d, i) => <Cell key={i} fill={d.color} opacity={activeIdx == null || activeIdx === i ? 1 : 0.4} style={{ transition: "opacity .2s", cursor: "pointer" }} />)}
-                                                    </Pie>
-                                                </PieChart>
-                                            </ResponsiveContainer>
-                                            {/* Center readout reflects the hovered slice */}
-                                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center">
-                                                {activeIdx != null && allocData[activeIdx] ? (
-                                                    <>
-                                                        <span className="w-3 h-3 rounded-sm mb-1" style={{ background: allocData[activeIdx].color }} />
-                                                        <span className="text-xs font-black uppercase tracking-tight truncate max-w-full">{allocData[activeIdx].name}</span>
-                                                        <span className="text-base sm:text-lg font-black font-mono tabular-nums">{fmt(allocData[activeIdx].value)}</span>
-                                                        <span className="text-[11px] font-black text-blue-500">{allocTotal > 0 ? ((allocData[activeIdx].value / allocTotal) * 100).toFixed(1) : "0"}%</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Total Value</span>
-                                                        <span className="text-lg sm:text-2xl font-black font-mono tabular-nums">{fmt(allocTotal)}</span>
-                                                        <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mt-0.5">{allocData.length} assets · hover to inspect</span>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div className="space-y-1 max-h-[360px] overflow-y-auto custom-scrollbar pr-1 min-w-0">
-                                            {allocData.map((d, i) => (
-                                                <button
-                                                    key={i} type="button"
-                                                    onMouseEnter={() => setActiveIdx(i)} onMouseLeave={() => setActiveIdx(null)}
-                                                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-all ${activeIdx === i ? "bg-zinc-100 dark:bg-white/[0.06]" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"}`}
-                                                >
-                                                    <div className="flex items-center gap-2 min-w-0"><span className="w-3 h-3 rounded-sm shrink-0" style={{ background: d.color }} /><span className="text-xs font-black truncate">{d.name}</span></div>
-                                                    <div className="text-right shrink-0"><span className="text-xs font-mono font-black tabular-nums">{fmt(d.value)}</span><span className="text-[10px] text-zinc-400 font-black ml-2 tabular-nums">{allocTotal > 0 ? ((d.value / allocTotal) * 100).toFixed(1) : "0"}%</span></div>
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
+                            {chartView === "alloc" && (
+                                <div className="segmented" role="group" aria-label="Group allocation by">
+                                    <button type="button" aria-pressed={allocBy === "pos"} onClick={() => { setAllocBy("pos"); setActiveIdx(null); }} className="min-h-11 sm:min-h-9 px-3">By position</button>
+                                    <button type="button" aria-pressed={allocBy === "type"} onClick={() => { setAllocBy("type"); setActiveIdx(null); }} className="min-h-11 sm:min-h-9 px-3">By class</button>
                                 </div>
-                            ) : chartView === "perf" ? (
-                                <div>
-                                    <div className="flex justify-center sm:justify-end mb-3">
-                                        <div className="flex bg-zinc-100 dark:bg-white/5 p-0.5 rounded-lg">
-                                            <button onClick={() => setPerfMetric("total")} className={`px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest ${perfMetric === "total" ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500"}`}>Total P/L</button>
-                                            <button onClick={() => setPerfMetric("day")} className={`px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest ${perfMetric === "day" ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500"}`}>Day P/L</button>
-                                        </div>
-                                    </div>
-                                    <ResponsiveContainer width="100%" height={260}>
-                                        <BarChart data={perfData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
-                                            <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 700, fill: "#94a3b8" }} axisLine={false} tickLine={false} interval={0} angle={perfData.length > 6 ? -30 : 0} textAnchor={perfData.length > 6 ? "end" : "middle"} height={perfData.length > 6 ? 50 : 20} />
-                                            <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => compact(v)} />
-                                            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "rgba(148,163,184,0.08)" }} formatter={(v: unknown) => [signed(Number(v)), perfMetric === "day" ? "Day P/L" : "Total P/L"]} />
-                                            <Bar dataKey="pnl" radius={[6, 6, 0, 0]}>
-                                                {perfData.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? "#22c55e" : "#ef4444"} />)}
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
+                            )}
+                            {chartView === "perf" && (
+                                <div className="segmented" role="group" aria-label="P/L period">
+                                    <button type="button" aria-pressed={perfMetric === "total"} onClick={() => setPerfMetric("total")} className="min-h-11 sm:min-h-9 px-3">Total</button>
+                                    <button type="button" aria-pressed={perfMetric === "day"} onClick={() => setPerfMetric("day")} className="min-h-11 sm:min-h-9 px-3">Today</button>
                                 </div>
-                            ) : (
-                                timelineData.length === 0 ? (
-                                    <div className="py-16 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">Record trades to build your timeline</div>
-                                ) : (
-                                    <ResponsiveContainer width="100%" height={280}>
-                                        <AreaChart data={timelineData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
-                                            <defs><linearGradient id="pf-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3b82f6" stopOpacity={0.4} /><stop offset="100%" stopColor="#3b82f6" stopOpacity={0} /></linearGradient></defs>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
-                                            <XAxis dataKey="date" tick={{ fontSize: 9, fill: "#94a3b8" }} axisLine={false} tickLine={false} minTickGap={28} />
-                                            <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => compact(v)} />
-                                            <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [fmt(Number(v)), "Capital Deployed"]} />
-                                            <Area type="monotone" dataKey="invested" stroke="#3b82f6" strokeWidth={2} fill="url(#pf-grad)" />
-                                        </AreaChart>
-                                    </ResponsiveContainer>
-                                )
                             )}
                         </div>
-                    </div>
+
+                        {ledgerLoading && txns.length === 0 ? (
+                            <div className="card-empty h-[280px] sm:h-[340px] flex items-center justify-center text-sm text-fg-muted">Loading your trades…</div>
+                        ) : rows.length === 0 && chartView !== "timeline" ? (
+                            <div className="card-empty h-[300px] flex flex-col items-center justify-center gap-3 px-4 text-center">
+                                <p className="text-sm text-fg-muted">Add a holding to see analytics.</p>
+                                <button type="button" onClick={openAddTrade} className="btn btn-primary btn-lg"><Plus className="w-4 h-4" aria-hidden /> Add trade</button>
+                            </div>
+                        ) : chartView === "alloc" && allocData.length === 0 ? (
+                            /* Prices not in yet: don't draw an empty "Rs 0.00" donut. */
+                            <div className="card-empty h-[280px] sm:h-[340px] flex items-center justify-center text-sm text-fg-muted px-4 text-center">
+                                {pricesLoading ? "Loading live prices…" : "None of your holdings has a live price right now."}
+                            </div>
+                        ) : chartView === "alloc" ? (
+                            /* minmax(0,…): a bare `fr` track floors at its content's min
+                               width, so the chart column could push past the viewport. */
+                            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 items-center">
+                                <div className="min-w-0 w-full h-[280px] sm:h-[340px] relative">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={allocData} dataKey="value" nameKey="name" cx="50%" cy="50%"
+                                                innerRadius="58%" outerRadius="86%" paddingAngle={2} stroke="none"
+                                                onClick={(_: unknown, i: number) => toggleSlice(i)}
+                                                {...({
+                                                    activeIndex: activeIdx ?? undefined,
+                                                    activeShape: renderActiveSlice,
+                                                } as Record<string, unknown>)}
+                                            >
+                                                {allocData.map((d, i) => <Cell key={d.name} fill={d.color} opacity={activeIdx == null || activeIdx === i ? 1 : 0.35} style={{ transition: "opacity .2s", cursor: "pointer" }} />)}
+                                            </Pie>
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    {/* Centre readout follows the selected slice */}
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-10 text-center" aria-live="polite">
+                                        {activeIdx != null && allocData[activeIdx] ? (
+                                            <>
+                                                <span className="eyebrow truncate max-w-full">{allocData[activeIdx].name}</span>
+                                                <span className="num text-base sm:text-xl font-bold">{fmt(allocData[activeIdx].value)}</span>
+                                                <span className="num text-xs text-fg-muted">{allocTotal > 0 ? ((allocData[activeIdx].value / allocTotal) * 100).toFixed(1) : "0.0"}%</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span className="eyebrow">Total value</span>
+                                                <span className="num text-base sm:text-xl font-bold">{fmt(allocTotal)}</span>
+                                                <span className="text-xs text-fg-muted mt-0.5">{allocData.length} {allocBy === "type" ? "classes" : "assets"} · tap a slice</span>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                                <ul className="space-y-1 max-h-[340px] overflow-y-auto custom-scrollbar pr-1 min-w-0">
+                                    {allocData.map((d, i) => (
+                                        <li key={d.name}>
+                                            <button
+                                                type="button"
+                                                aria-pressed={activeIdx === i}
+                                                onClick={() => toggleSlice(i)}
+                                                className={`w-full min-h-11 flex items-center justify-between gap-2 px-2.5 rounded-xl text-left transition-colors ${activeIdx === i ? "bg-zinc-100 dark:bg-white/[0.06]" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"}`}
+                                            >
+                                                <span className="flex items-center gap-2 min-w-0"><span className="w-3 h-3 rounded-sm shrink-0" style={{ background: d.color }} aria-hidden /><span className="text-sm font-medium truncate">{d.name}</span></span>
+                                                <span className="text-right shrink-0"><span className="num text-sm font-semibold">{fmt(d.value)}</span><span className="num text-xs text-fg-muted ml-2">{allocTotal > 0 ? ((d.value / allocTotal) * 100).toFixed(1) : "0.0"}%</span></span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : chartView === "perf" ? (
+                            perfData.length === 0 ? (
+                                <div className="card-empty h-[240px] flex items-center justify-center text-sm text-fg-muted px-4 text-center">{pricesLoading ? "Loading live prices…" : "No priced holdings to compare yet."}</div>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={Math.max(220, perfData.length * 36 + 40)}>
+                                    <BarChart data={perfData} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} horizontal={false} />
+                                        <XAxis type="number" tick={ct.tick} axisLine={false} tickLine={false} tickFormatter={(v) => compact(Number(v))} />
+                                        <YAxis type="category" dataKey="name" tick={ct.tick} axisLine={false} tickLine={false} width={76} interval={0} />
+                                        <Tooltip contentStyle={ct.tooltip} itemStyle={{ color: ct.tooltip.color }} labelStyle={{ color: ct.tooltip.color }} cursor={{ fill: ct.grid }} formatter={(v: unknown) => [signed(Number(v)), perfMetric === "day" ? "Today's P/L" : "Total P/L"]} />
+                                        <Bar dataKey="pnl" radius={4} barSize={20}>
+                                            {perfData.map(d => <Cell key={d.name} fill={d.pnl >= 0 ? ct.up : ct.down} />)}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )
+                        ) : (
+                            timelineData.length === 0 ? (
+                                <div className="card-empty h-[280px] flex items-center justify-center text-sm text-fg-muted px-4 text-center">Record trades to build your timeline.</div>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={280}>
+                                    <AreaChart data={timelineData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+                                        <defs><linearGradient id="pf-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={ct.accent} stopOpacity={0.35} /><stop offset="100%" stopColor={ct.accent} stopOpacity={0} /></linearGradient></defs>
+                                        <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} vertical={false} />
+                                        <XAxis dataKey="date" tick={ct.tick} axisLine={false} tickLine={false} minTickGap={32} />
+                                        <YAxis tick={ct.tick} axisLine={false} tickLine={false} width={60} tickFormatter={(v) => compact(Number(v))} />
+                                        <Tooltip contentStyle={ct.tooltip} itemStyle={{ color: ct.tooltip.color }} labelStyle={{ color: ct.tooltip.color }} formatter={(v: unknown) => [fmt(Number(v)), "Capital deployed"]} />
+                                        <Area type="monotone" dataKey="invested" stroke={ct.accent} strokeWidth={2} fill="url(#pf-grad)" />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            )
+                        )}
+                    </section>
                 )}
 
                 {/* Current holdings */}
                 {portTab === "holdings" && (
-                    <div className="card overflow-hidden">
-                        <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex items-center justify-between gap-2">
-                            <h2 className="text-sm font-black uppercase tracking-tighter italic">Current Holdings</h2>
-                            <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{ledgerLoading ? "Loading…" : pricesLoading ? "Pricing…" : `${rows.length} positions · ${book.updated}`}</span>
-                        </div>
+                    <section className="card p-4 sm:p-6" aria-label="Current holdings">
+                        <SectionHeader
+                            title="Current holdings"
+                            subtitle={ledgerLoading ? "Loading…" : pricesLoading ? "Pricing…" : `${rows.length} position${rows.length === 1 ? "" : "s"}${book.updated ? ` · prices ${book.updated}` : ""}`}
+                        />
                         {ledgerLoading && rows.length === 0 ? (
                             <div className="py-16 flex items-center justify-center">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
                             </div>
                         ) : rows.length === 0 ? (
-                            <div className="py-16 text-center px-4">
-                                <BarChart3 className="w-8 h-8 mx-auto mb-3 text-zinc-400" strokeWidth={1.5} />
-                                <p className="text-zinc-500 font-black uppercase tracking-widest text-[11px] mb-1">No open positions</p>
-                                <p className="text-zinc-400 text-[11px] mb-4">Add a Buy trade — stocks, crypto, forex or commodities — to start tracking P/L.</p>
-                                <button onClick={openAddTrade} className="inline-flex items-center px-2 py-2 min-h-[34px] text-[11px] font-black text-blue-500 uppercase tracking-widest border-b border-blue-500/40 hover:border-blue-500">+ Add your first trade</button>
+                            <div className="card-empty py-12 px-4 flex flex-col items-center text-center gap-3">
+                                <BarChart3 className="w-8 h-8 text-fg-subtle" strokeWidth={1.5} aria-hidden />
+                                <p className="text-sm font-semibold text-fg-2">No open positions</p>
+                                <p className="page-subtitle max-w-xs">Add a buy (stocks, crypto, forex or commodities) to start tracking profit and loss.</p>
+                                <button type="button" onClick={openAddTrade} className="btn btn-primary btn-lg"><Plus className="w-4 h-4" aria-hidden /> Add your first trade</button>
                             </div>
                         ) : (
                             <>
-                                {/* Phones: stacked cards. A row of numeric columns can't fit
-                            under ~390px, and side-scrolling a table hides the P/L
-                            that matters most. Cards show more, not less. */}
-                                <div className="sm:hidden p-3 space-y-3">
-                                    {rows.map(r => (
-                                        <div key={`${r.assetType}:${r.symbol}:${r.currency}`} className="card-inset p-4 space-y-3 transition-all duration-200 hover:border-blue-500/30 hover:shadow-lg hover:shadow-blue-500/5">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <span className={`text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shrink-0 ${typeBadge(r.assetType)}`}>{r.assetType}</span>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-black tracking-tight truncate">{r.symbol}</div>
-                                                        <div className="text-[10px] text-zinc-400 font-bold truncate">{r.name || "—"}</div>
-                                                    </div>
-                                                </div>
-                                                <div className="text-right shrink-0">
-                                                    <div className={`text-sm font-black font-mono tabular-nums leading-none ${r.current == null ? "text-zinc-400" : r.current >= r.avgCost ? "text-green-500" : "text-red-500"}`}>
-                                                        {fmt(r.current, r.currency)}
-                                                    </div>
-                                                    {/* Today's move on one share — the amount as
-                                                well as the percentage, so it reads the
-                                                same way as the P/L figures below. */}
-                                                    {r.dayPct != null && (
-                                                        <div className={`text-[10px] font-black font-mono tabular-nums mt-0.5 ${r.dayPct >= 0 ? "text-green-500" : "text-red-500"}`}>
-                                                            {r.dayPerShare != null && <span className="mr-1">{signed(r.dayPerShare, r.currency)}</span>}
-                                                            {r.dayPct >= 0 ? "▲" : "▼"} {Math.abs(r.dayPct).toFixed(2)}%
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <div className="grid grid-cols-2 gap-3 border-y border-zinc-200 dark:border-white/10 py-3">
-                                                <div className="min-w-0">
-                                                    <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1">Current value</p>
-                                                    <FitText className="text-base font-black font-mono tabular-nums text-zinc-900 dark:text-white">{fmt(r.value, r.currency)}</FitText>
-                                                </div>
-                                                <div className="min-w-0 border-l border-zinc-200 dark:border-white/10 pl-3">
-                                                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Invested</p>
-                                                    <FitText className="text-base font-black font-mono tabular-nums text-zinc-700 dark:text-zinc-200">{fmt(r.invested, r.currency)}</FitText>
-                                                </div>
-                                            </div>
-
-                                            <div className="space-y-1.5">
-                                                <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-widest">
-                                                    <span className="text-zinc-400">Value vs invested</span>
-                                                    <span className={r.pnl == null ? "text-zinc-400" : r.pnl >= 0 ? "text-green-500" : "text-red-500"}>
-                                                        {r.pnlPct == null ? (pricesLoading ? "Pricing…" : "Pricing unavailable") : `${r.pnlPct >= 0 ? "+" : ""}${r.pnlPct.toFixed(2)}%`}
+                                {/* Phones: compact rows; tap to expand details + actions. */}
+                                <ul className="sm:hidden -mx-4 divide-y divide-zinc-100 dark:divide-white/5 border-t border-zinc-100 dark:border-white/5">
+                                    {rows.map(r => {
+                                        const key = holdKey(r);
+                                        const open = expandedKey === key;
+                                        return (
+                                            <li key={key}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setExpandedKey(open ? null : key)}
+                                                    aria-expanded={open}
+                                                    aria-controls={`hold-${key}`}
+                                                    className="w-full min-h-14 px-4 py-3 flex items-center justify-between gap-3 text-left active:bg-zinc-50 dark:active:bg-white/[0.03]"
+                                                >
+                                                    <span className="flex items-center gap-2 min-w-0">
+                                                        {assetBadge(r.assetType)}
+                                                        <span className="min-w-0">
+                                                            <span className="block text-sm font-semibold truncate">{r.symbol}</span>
+                                                            <span className="block text-xs text-fg-muted truncate">{r.name || "—"}</span>
+                                                        </span>
                                                     </span>
-                                                </div>
-                                                <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-white/10 overflow-hidden" aria-label={r.pnlPct == null ? "Value comparison unavailable" : `Current value is ${r.pnlPct.toFixed(2)} percent relative to invested cost`}>
-                                                    <div className={`h-full rounded-full transition-all duration-300 ${r.pnl == null ? "bg-zinc-300 dark:bg-white/20" : r.pnl >= 0 ? "bg-green-500" : "bg-red-500"}`} style={{ width: `${r.value != null && r.invested > 0 ? Math.min(100, Math.max(4, (r.value / r.invested) * 100)) : 4}%` }} />
-                                                </div>
-                                            </div>
-
-                                            <div className="rounded-xl bg-white/70 dark:bg-black/10 border border-zinc-200 dark:border-white/5 px-3 py-2">
-                                                <div className="flex items-stretch gap-2">
-                                                    {[
-                                                        { label: "Buy Rate", val: fmt(r.avgCost, r.currency), tone: "" },
-                                                        { label: "Units", val: r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 }), tone: "" },
-                                                    ].map((m, i) => (
-                                                        <div key={m.label} className="contents">
-                                                            {i > 0 && <div className="w-px bg-zinc-200 dark:bg-white/10 shrink-0" />}
-                                                            <div className="min-w-0 flex-1">
-                                                                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-0.5">{m.label}</p>
-                                                                <FitText className={`text-[11px] font-black font-mono tabular-nums ${m.tone}`}>{m.val}</FitText>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-
-                                                <div className="h-px bg-zinc-200 dark:bg-white/10 my-2" />
-
-                                                <div className="flex items-stretch gap-2">
-                                                    {[
-                                                        { label: "Day P/L", val: r.dayPnl, pct: r.dayPct },
-                                                        { label: "Total P/L", val: r.pnl, pct: r.pnlPct },
-                                                    ].map((m, i) => {
-                                                        const up = (m.val ?? 0) >= 0;
-                                                        const tone = m.val == null ? "text-zinc-400" : up ? "text-green-500" : "text-red-500";
-                                                        return (
-                                                            <div key={m.label} className="contents">
-                                                                {i > 0 && <div className="w-px bg-zinc-200 dark:bg-white/10 shrink-0" />}
-                                                                <div className="min-w-0 flex-1">
-                                                                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-0.5">{m.label}</p>
-                                                                    <FitText className={`text-xs font-black font-mono tabular-nums ${tone}`}>
-                                                                        {signed(m.val, r.currency)}
-                                                                        {m.pct != null && (
-                                                                            <span className="text-[10px] ml-1.5">
-                                                                                {m.pct >= 0 ? "▲" : "▼"} {Math.abs(m.pct).toFixed(2)}%
-                                                                            </span>
-                                                                        )}
-                                                                    </FitText>
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-
-                                            {r.current != null && (
-                                                <div className="flex items-baseline justify-between gap-2 min-w-0">
-                                                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest shrink-0">Gain per unit</span>
-                                                    <span className={`text-[11px] font-mono font-black tabular-nums truncate ${r.current - r.avgCost >= 0 ? "text-green-500" : "text-red-500"}`}>
-                                                        {signed(r.current - r.avgCost, r.currency)}
+                                                    <span className="flex items-center gap-2 shrink-0">
+                                                        <span className="text-right">
+                                                            <span className="block num text-sm font-semibold">{fmt(r.value, r.currency)}</span>
+                                                            <span className="block text-xs">{r.pnl == null ? <span className="text-fg-muted">{pricesLoading ? "Pricing…" : "No price"}</span> : <ChangeBadge value={r.pnl} format={absMoney(r.currency)} showArrow={false} />}</span>
+                                                        </span>
+                                                        <ChevronDown className={`w-4 h-4 text-fg-subtle transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
                                                     </span>
-                                                </div>
-                                            )}
-                                            <div className="flex gap-2">
-                                                <button onClick={() => startSell(r)} className="flex-1 min-h-10 inline-flex items-center justify-center gap-2 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 text-[11px] font-black uppercase tracking-widest" title={`Sell ${r.symbol}`}>
-                                                    <ArrowDownToLine className="w-4 h-4" strokeWidth={2.5} /> Sell
                                                 </button>
-                                                <button onClick={() => viewTrades(r)} className="min-h-10 min-w-10 px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 text-[11px] font-black uppercase tracking-widest" aria-label={`Edit or delete ${r.symbol} trades`} title="Edit / delete trades">
-                                                    <Pencil className="w-4 h-4" strokeWidth={2.5} /> Trades
-                                                </button>
-                                                <button onClick={() => removeStock(r)} className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl bg-zinc-500/10 text-zinc-500 hover:text-red-500 hover:bg-red-500/10" aria-label={`Remove ${r.symbol} from portfolio`} title="Remove stock">
-                                                    <Trash2 className="w-4 h-4" strokeWidth={2.5} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
+                                                {open && (
+                                                    <div id={`hold-${key}`} className="px-4 pb-4 space-y-3">
+                                                        <dl className="card-inset p-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                                                            <div><dt className="eyebrow">Units</dt><dd className="num text-sm mt-0.5">{r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</dd></div>
+                                                            <div><dt className="eyebrow">Avg cost</dt><dd className="num text-sm mt-0.5">{fmt(r.avgCost, r.currency)}</dd></div>
+                                                            <div><dt className="eyebrow">Price</dt><dd className="num text-sm mt-0.5">{fmt(r.current, r.currency)}</dd>{r.dayPct != null && <dd className="text-xs mt-0.5"><ChangeBadge value={r.dayPct} /></dd>}</div>
+                                                            <div><dt className="eyebrow">Invested</dt><dd className="num text-sm mt-0.5">{fmt(r.invested, r.currency)}</dd></div>
+                                                            <div><dt className="eyebrow">Today</dt><dd className="text-sm mt-0.5">{r.dayPnl == null ? "—" : <ChangeBadge value={r.dayPnl} format={absMoney(r.currency)} showArrow={false} />}</dd></div>
+                                                            <div><dt className="eyebrow">Unrealized</dt><dd className="text-sm mt-0.5">{r.pnlPct == null ? "—" : <ChangeBadge value={r.pnlPct} />}</dd></div>
+                                                        </dl>
+                                                        <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                                                            <button type="button" onClick={() => startSell(r)} className="btn btn-secondary btn-lg" title={`Sell ${r.symbol}`}>
+                                                                <ArrowDownToLine className="w-4 h-4" aria-hidden /> Sell
+                                                            </button>
+                                                            <button type="button" onClick={() => viewTrades(r)} className="btn btn-secondary btn-lg" aria-label={`Edit or delete ${r.symbol} trades`} title="Edit / delete trades">
+                                                                <Pencil className="w-4 h-4" aria-hidden /> Trades
+                                                            </button>
+                                                            <button type="button" onClick={() => removeStock(r)} className="btn btn-ghost btn-lg px-0 min-w-11 hover:text-red-600" aria-label={`Remove ${r.symbol} from portfolio`} title="Remove stock">
+                                                                <Trash2 className="w-4 h-4" aria-hidden />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
 
-                                <div className="hidden sm:block overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                <div className="hidden sm:block table-scroll -mx-6">
+                                    <table className="data-table">
                                         <thead>
-                                            <tr className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5">
-                                                <th className="px-2 sm:px-6 py-3">Asset</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden sm:table-cell">Qty</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden lg:table-cell">Avg Cost</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden md:table-cell">Current</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden lg:table-cell">Invested</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right">Value</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden md:table-cell">Day P/L</th>
-                                                <th className="px-2 sm:px-6 py-3 text-right">Total P/L</th>
-                                                <th className="px-2 sm:px-6 py-3 text-right">Action</th>
+                                            <tr>
+                                                <th>Asset</th>
+                                                <th className="num">Qty</th>
+                                                <th className="num hidden lg:table-cell">Avg cost</th>
+                                                <th className="num hidden md:table-cell">Price</th>
+                                                <th className="num hidden lg:table-cell">Invested</th>
+                                                <th className="num">Value</th>
+                                                <th className="num hidden md:table-cell">Today</th>
+                                                <th className="num">Unrealized P/L</th>
+                                                <th className="text-right"><span className="sr-only">Actions</span></th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        <tbody>
                                             {rows.map(r => (
-                                                <tr key={`${r.assetType}:${r.symbol}:${r.currency}`} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
-                                                    <td className="px-2 sm:px-6 py-3">
+                                                <tr key={holdKey(r)}>
+                                                    <td>
                                                         <div className="flex items-center gap-2">
-                                                            <span className={`text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${typeBadge(r.assetType)}`}>{r.assetType}</span>
+                                                            {assetBadge(r.assetType)}
                                                             <div className="min-w-0">
-                                                                <div className="text-xs font-black tracking-tight truncate">{r.symbol}</div>
-                                                                <div className="text-[10px] text-zinc-400 font-bold truncate max-w-[88px] sm:max-w-[160px]">{r.name || "—"}</div>
+                                                                <div className="font-semibold truncate">{r.symbol}</div>
+                                                                <div className="text-xs text-fg-muted truncate max-w-[160px]">{r.name || "—"}</div>
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums hidden sm:table-cell">{r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500 hidden lg:table-cell">{fmt(r.avgCost, r.currency)}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right hidden md:table-cell">
-                                                        <div className="font-mono text-xs tabular-nums">{fmt(r.current, r.currency)}</div>
-                                                        {/* Today's move on one share, amount and
-                                                    percentage — the Day P/L column beside
-                                                    it is the same move on the whole
-                                                    position. */}
-                                                        {r.dayPct != null && (
-                                                            <div className={`text-[10px] font-black font-mono tabular-nums ${r.dayPct >= 0 ? "text-green-500" : "text-red-500"}`}>
-                                                                {r.dayPerShare != null && <span className="mr-1">{signed(r.dayPerShare, r.currency)}</span>}
-                                                                {r.dayPct >= 0 ? "▲" : "▼"} {Math.abs(r.dayPct).toFixed(2)}%
-                                                            </div>
-                                                        )}
+                                                    <td className="num">{r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
+                                                    <td className="num text-fg-muted hidden lg:table-cell">{fmt(r.avgCost, r.currency)}</td>
+                                                    <td className="num hidden md:table-cell">
+                                                        <div>{fmt(r.current, r.currency)}</div>
+                                                        {/* Today's move on one unit; the Today column is the whole position. */}
+                                                        {r.dayPct != null && <div className="text-xs"><ChangeBadge value={r.dayPct} /></div>}
                                                     </td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500 hidden lg:table-cell">{fmt(r.invested, r.currency)}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums font-black">{fmt(r.value, r.currency)}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right hidden md:table-cell">
-                                                        <div className={`font-mono text-xs font-black tabular-nums ${r.dayPnl == null ? "text-zinc-400" : r.dayPnl >= 0 ? "text-green-500" : "text-red-500"}`}>{signed(r.dayPnl, r.currency)}</div>
-                                                        {r.dayPct != null && <div className={`text-[10px] font-black ${r.dayPct >= 0 ? "text-green-500" : "text-red-500"}`}>{r.dayPct >= 0 ? "▲" : "▼"} {Math.abs(r.dayPct).toFixed(2)}%</div>}
+                                                    <td className="num text-fg-muted hidden lg:table-cell">{fmt(r.invested, r.currency)}</td>
+                                                    <td className="num font-semibold">{fmt(r.value, r.currency)}</td>
+                                                    <td className="num hidden md:table-cell whitespace-nowrap">{r.dayPnl == null ? <span className="text-fg-subtle">—</span> : <ChangeBadge value={r.dayPnl} format={absMoney(r.currency)} showArrow={false} />}</td>
+                                                    <td className="num whitespace-nowrap">
+                                                        {r.pnl == null ? <span className="text-fg-subtle">—</span> : <div><ChangeBadge value={r.pnl} format={absMoney(r.currency)} showArrow={false} /></div>}
+                                                        {r.pnlPct != null && <div className="text-xs"><ChangeBadge value={r.pnlPct} /></div>}
                                                     </td>
-                                                    <td className="px-2 sm:px-6 py-3 text-right">
-                                                        <div className={`font-mono text-xs font-black tabular-nums ${r.pnl == null ? "text-zinc-400" : r.pnl >= 0 ? "text-green-500" : "text-red-500"}`}>{signed(r.pnl, r.currency)}</div>
-                                                        {r.pnlPct != null && <div className={`text-[10px] font-black ${r.pnlPct >= 0 ? "text-green-500" : "text-red-500"}`}>{r.pnlPct >= 0 ? "▲" : "▼"} {Math.abs(r.pnlPct).toFixed(2)}%</div>}
-                                                    </td>
-                                                    <td className="px-2 sm:px-6 py-3 text-right whitespace-nowrap">
-                                                        <div className="inline-flex items-center gap-1.5">
-                                                            <button onClick={() => startSell(r)} className="inline-flex items-center justify-center gap-1.5 min-h-9 px-3 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 text-[10px] font-black uppercase tracking-widest" title={`Sell ${r.symbol}`}>
-                                                                <ArrowDownToLine className="w-3.5 h-3.5" strokeWidth={2.5} /> Sell
+                                                    <td className="text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-0.5">
+                                                            <button type="button" onClick={() => startSell(r)} className="btn-icon" aria-label={`Sell ${r.symbol}`} title={`Sell ${r.symbol}`}>
+                                                                <ArrowDownToLine aria-hidden />
                                                             </button>
-                                                            <button onClick={() => viewTrades(r)} className="inline-flex items-center justify-center gap-1.5 min-h-9 px-3 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 text-[10px] font-black uppercase tracking-widest" aria-label={`Edit or delete ${r.symbol} trades`} title="Edit / delete trades">
-                                                                <Pencil className="w-3.5 h-3.5" strokeWidth={2.5} /> Trades
+                                                            <button type="button" onClick={() => viewTrades(r)} className="btn-icon" aria-label={`Edit or delete ${r.symbol} trades`} title="View, edit or delete trades">
+                                                                <History aria-hidden />
                                                             </button>
-                                                            <button onClick={() => removeStock(r)} className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10" aria-label={`Remove ${r.symbol} from portfolio`} title="Remove stock">
-                                                                <Trash2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                                                            <button type="button" onClick={() => removeStock(r)} className="btn-icon hover:!text-red-600 hover:!bg-red-500/10" aria-label={`Remove ${r.symbol} from portfolio`} title={`Remove ${r.symbol}`}>
+                                                                <Trash2 aria-hidden />
                                                             </button>
                                                         </div>
                                                     </td>
@@ -1347,109 +1165,93 @@ export default function PortfolioPage() {
                                 </div>
                             </>
                         )}
-                    </div>
+                    </section>
                 )}
 
-                {/* Trade ledger (previous trading) with date filter */}
+                {/* Trade ledger with date filter */}
                 {portTab === "history" && (
-                    <div className="card overflow-hidden">
-                        <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                <h2 className="text-sm font-black uppercase tracking-tighter italic">Trade History <span className="text-zinc-400">· {ledger.length}</span></h2>
-                                {symbolFilter && (
-                                    <button type="button" onClick={() => setSymbolFilter(null)} className="min-h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-blue-600 text-white text-xs font-bold" aria-label={`Showing only ${symbolFilter.symbol}. Clear filter`}>
-                                        {symbolFilter.symbol} only <X className="w-3.5 h-3.5" strokeWidth={2.5} />
-                                    </button>
-                                )}
+                    <section className="card p-4 sm:p-6" aria-label="Trade history">
+                        <SectionHeader
+                            title="Trade history"
+                            icon={<History />}
+                            subtitle={`${ledger.length} trade${ledger.length === 1 ? "" : "s"}`}
+                            right={symbolFilter ? (
+                                <button type="button" onClick={() => setSymbolFilter(null)} className="btn btn-secondary btn-sm min-h-11 sm:min-h-9 shrink-0" aria-label={`Showing only ${symbolFilter.symbol}. Clear filter`}>
+                                    {symbolFilter.symbol} only <X className="w-4 h-4" aria-hidden />
+                                </button>
+                            ) : undefined}
+                        />
+                        <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_auto] gap-3 items-end mb-4">
+                            <div className="min-w-0">
+                                <label htmlFor="hist-from" className={fieldLabelCls}>From</label>
+                                <input id="hist-from" type="date" value={from} onChange={e => setFrom(e.target.value)} className="field" />
                             </div>
-                            {/* One row on phones: two native date inputs plus both word
-                            labels overrun the card, so the labels give way to a compact
-                            arrow and the inputs share the remaining width. */}
-                            <div className="flex items-center gap-2 w-full sm:w-auto">
-                                <span className="hidden sm:inline text-[10px] font-black text-zinc-400 uppercase tracking-widest shrink-0">From</span>
-                                <input
-                                    type="date"
-                                    value={from}
-                                    onChange={e => setFrom(e.target.value)}
-                                    aria-label="From date"
-                                    className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto px-2 py-1.5 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                                <span className="shrink-0 text-[11px] font-black text-zinc-400 sm:hidden">→</span>
-                                <span className="hidden sm:inline text-[10px] font-black text-zinc-400 uppercase tracking-widest shrink-0">To</span>
-                                <input
-                                    type="date"
-                                    value={to}
-                                    onChange={e => setTo(e.target.value)}
-                                    aria-label="To date"
-                                    className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto px-2 py-1.5 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                                {(from || to) && (
-                                    <button
-                                        onClick={() => { setFrom(""); setTo(""); }}
-                                        aria-label="Clear date filter"
-                                        className="shrink-0 px-1.5 h-9 text-[10px] font-black text-blue-500 uppercase tracking-widest hover:underline"
-                                    >
-                                        Clear
-                                    </button>
-                                )}
+                            <div className="min-w-0">
+                                <label htmlFor="hist-to" className={fieldLabelCls}>To</label>
+                                <input id="hist-to" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} className="field" />
                             </div>
+                            {(from || to) && (
+                                <button type="button" onClick={() => { setFrom(""); setTo(""); }} aria-label="Clear date filter" className="btn btn-ghost btn-sm min-h-11 col-span-2 sm:col-span-1 justify-self-start">
+                                    Clear dates
+                                </button>
+                            )}
                         </div>
                         {ledger.length === 0 ? (
-                            <div className="py-14 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">No trades {from || to ? "in this date range" : "yet"}</div>
+                            <div className="card-empty py-12 text-center text-sm text-fg-muted">No trades {from || to ? "in this date range" : "yet"}</div>
                         ) : (
                             <>
-                                {/* Phones: same card treatment as Holdings — the table was
-                            within 2px of overflowing at 320px. */}
-                                <div className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5">
+                                <ul className="sm:hidden -mx-4 divide-y divide-zinc-100 dark:divide-white/5 border-t border-zinc-100 dark:border-white/5">
                                     {ledger.map(t => (
-                                        <div key={t.id} className="p-4 flex items-start justify-between gap-3">
+                                        <li key={t.id} className="pl-4 pr-2 py-3 flex items-center justify-between gap-2">
                                             <div className="min-w-0">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${t.type === "BUY" ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}>{t.type}</span>
-                                                    <span className="text-xs font-black tracking-tight truncate">{t.symbol}</span>
-                                                    <span className={`text-[7px] font-black uppercase px-1 py-0.5 rounded ${typeBadge(t.assetType)}`}>{t.assetType}</span>
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    {typeChip(t.type)}
+                                                    <span className="text-sm font-semibold truncate">{t.symbol}</span>
+                                                    {assetBadge(t.assetType)}
                                                 </div>
-                                                <p className="text-[10px] font-mono text-zinc-400 tabular-nums mt-1 truncate">
-                                                    {t.date} · {t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })} @ {fmt(t.price, t.currency)} · Fee {fmt(brokerageAmount(t), t.currency)}
+                                                <p className="text-xs text-fg-muted mt-1 truncate">
+                                                    <span className="num">{t.date}</span> · <span className="num">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</span> @ <span className="num">{fmt(t.price, t.currency)}</span>
                                                 </p>
                                             </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <span className="font-mono text-xs font-black tabular-nums" title={t.type === "BUY" ? "Cost including brokerage" : "Proceeds after brokerage"}>{fmt(tradeTotal(t), t.currency)}</span>
-                                                <button onClick={() => startEdit(t)} className="inline-flex items-center justify-center min-w-10 min-h-10 -m-2 text-zinc-400 hover:text-blue-500" title="Edit" aria-label="Edit transaction"><Pencil className="w-3.5 h-3.5" strokeWidth={2.5} /></button>
-                                                <button onClick={() => remove(t)} className="inline-flex items-center justify-center min-w-10 min-h-10 -m-2 text-zinc-400 hover:text-red-500 text-sm" title="Delete" aria-label="Delete transaction"><X className="w-3.5 h-3.5" strokeWidth={2.5} /></button>
+                                            <div className="flex items-center shrink-0">
+                                                <span className="num text-sm font-semibold mr-1" title={t.type === "BUY" ? "Cost including brokerage" : "Proceeds after brokerage"}>{fmt(tradeTotal(t), t.currency)}</span>
+                                                <button type="button" onClick={() => startEdit(t)} className="btn-icon" title="Edit trade" aria-label={`Edit ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Pencil aria-hidden /></button>
+                                                <button type="button" onClick={() => remove(t)} className="btn-icon hover:!text-red-600 hover:!bg-red-500/10" title="Delete trade" aria-label={`Delete ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Trash2 aria-hidden /></button>
                                             </div>
-                                        </div>
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
 
-                                <div className="hidden sm:block overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                <div className="hidden sm:block table-scroll -mx-6">
+                                    <table className="data-table">
                                         <thead>
-                                            <tr className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5">
-                                                <th className="px-2 sm:px-6 py-3 hidden sm:table-cell">Date</th>
-                                                <th className="px-2 sm:px-4 py-3">Type</th>
-                                                <th className="px-2 sm:px-4 py-3">Asset</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden md:table-cell">Qty</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden sm:table-cell">Price</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right hidden lg:table-cell">Brokerage</th>
-                                                <th className="px-2 sm:px-4 py-3 text-right">Net total</th>
-                                                <th className="px-2 sm:px-6 py-3"></th>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Type</th>
+                                                <th>Asset</th>
+                                                <th className="num hidden md:table-cell">Qty</th>
+                                                <th className="num">Price</th>
+                                                <th className="num hidden lg:table-cell">Brokerage</th>
+                                                <th className="num">Net total</th>
+                                                <th><span className="sr-only">Actions</span></th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
+                                        <tbody>
                                             {ledger.map(t => (
-                                                <tr key={t.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
-                                                    <td className="px-2 sm:px-6 py-3 font-mono text-[11px] tabular-nums text-zinc-500 hidden sm:table-cell">{t.date}</td>
-                                                    <td className="px-2 sm:px-4 py-3"><span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${t.type === "BUY" ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}>{t.type}</span></td>
-                                                    <td className="px-2 sm:px-4 py-3">
-                                                        <span className="text-xs font-black">{t.symbol}</span> <span className={`text-[7px] font-black uppercase px-1 py-0.5 rounded ${typeBadge(t.assetType)}`}>{t.assetType}</span>
-                                                        <span className="sm:hidden block text-[10px] font-mono text-zinc-400 tabular-nums mt-0.5">{t.date}</span>
+                                                <tr key={t.id}>
+                                                    <td className="num !text-left text-fg-muted whitespace-nowrap">{t.date}</td>
+                                                    <td>{typeChip(t.type)}</td>
+                                                    <td><span className="inline-flex items-center gap-2"><span className="font-semibold">{t.symbol}</span>{assetBadge(t.assetType)}</span></td>
+                                                    <td className="num hidden md:table-cell">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
+                                                    <td className="num">{fmt(t.price, t.currency)}</td>
+                                                    <td className="num text-fg-muted hidden lg:table-cell">{fmt(brokerageAmount(t), t.currency)}</td>
+                                                    <td className="num font-semibold" title={t.type === "BUY" ? "Cost including brokerage" : "Proceeds after brokerage"}>{fmt(tradeTotal(t), t.currency)}</td>
+                                                    <td className="text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-0.5">
+                                                            <button type="button" onClick={() => startEdit(t)} className="btn-icon" title="Edit trade" aria-label={`Edit ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Pencil aria-hidden /></button>
+                                                            <button type="button" onClick={() => remove(t)} className="btn-icon hover:!text-red-600 hover:!bg-red-500/10" title="Delete trade" aria-label={`Delete ${t.type === "BUY" ? "buy" : "sell"} of ${t.symbol} on ${t.date}`}><Trash2 aria-hidden /></button>
+                                                        </div>
                                                     </td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums hidden md:table-cell">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums hidden sm:table-cell">{fmt(t.price, t.currency)}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500 hidden lg:table-cell">{fmt(brokerageAmount(t), t.currency)}</td>
-                                                    <td className="px-2 sm:px-4 py-3 text-right font-mono text-xs tabular-nums font-black" title={t.type === "BUY" ? "Cost including brokerage" : "Proceeds after brokerage"}>{fmt(tradeTotal(t), t.currency)}</td>
-                                                    <td className="px-2 sm:px-6 py-3 text-right whitespace-nowrap"><button onClick={() => startEdit(t)} className="inline-flex items-center justify-center min-w-10 min-h-10 text-zinc-400 hover:text-blue-500" title="Edit" aria-label="Edit transaction"><Pencil className="w-3.5 h-3.5" strokeWidth={2.5} /></button><button onClick={() => remove(t)} className="inline-flex items-center justify-center min-w-10 min-h-10 text-zinc-400 hover:text-red-500 text-sm" title="Delete" aria-label="Delete transaction"><X className="w-3.5 h-3.5" strokeWidth={2.5} /></button></td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -1458,14 +1260,15 @@ export default function PortfolioPage() {
                             </>
                         )}
                         {ledger.length > 0 && (
-                            <div className="px-4 sm:px-6 py-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-[11px] font-black uppercase tracking-widest">
-                                <span className="text-zinc-400">Bought <span className="text-green-500">{fmt(ledger.filter(t => t.type === "BUY").reduce((a, t) => a + convert(t.quantity * t.price, t.currency, displayCur), 0))}</span></span>
-                                <span className="text-zinc-400">Sold <span className="text-red-500">{fmt(ledger.filter(t => t.type === "SELL").reduce((a, t) => a + convert(t.quantity * t.price, t.currency, displayCur), 0))}</span></span>
-                                <span className="text-zinc-400">Fees <span className="text-amber-500">{fmt(ledger.reduce((a, t) => a + convert(brokerageAmount(t), t.currency, displayCur), 0))}</span></span>
-                            </div>
+                            <dl className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
+                                <div className="flex gap-1.5"><dt className="text-fg-muted">Bought</dt><dd className="num font-semibold">{fmt(ledger.filter(t => t.type === "BUY").reduce((a, t) => a + convert(t.quantity * t.price, t.currency, displayCur), 0))}</dd></div>
+                                <div className="flex gap-1.5"><dt className="text-fg-muted">Sold</dt><dd className="num font-semibold">{fmt(ledger.filter(t => t.type === "SELL").reduce((a, t) => a + convert(t.quantity * t.price, t.currency, displayCur), 0))}</dd></div>
+                                <div className="flex gap-1.5"><dt className="text-fg-muted">Fees</dt><dd className="num font-semibold">{fmt(ledger.reduce((a, t) => a + convert(brokerageAmount(t), t.currency, displayCur), 0))}</dd></div>
+                            </dl>
                         )}
-                    </div>
+                    </section>
                 )}
+                </div>
             </main>
         </div>
     );

@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Users, ShieldCheck, Search, X, Star, Briefcase, Globe, Layers,
-    CalendarDays, Clock, Mail, Phone, ArrowUpDown,
+    CalendarDays, Clock, Mail, Phone, ChevronRight, Eye,
 } from "lucide-react";
 import PageSkeleton from "../../components/PageSkeleton";
+import PageHeader from "../../components/PageHeader";
+import StatStrip from "../../components/StatStrip";
 import { useBackHandler } from "../../lib/backStack";
 import { useToast } from "../../context/ToastContext";
 import { useAuth } from "../../context/AuthContext";
@@ -170,212 +172,237 @@ export default function AdminUsersPage() {
 
     if (loading) return <PageSkeleton variant="table" />;
 
-    const labelCls = "text-[10px] font-black text-zinc-400 uppercase tracking-widest";
     const avatar = (u: { image: string | null; name: string }, size: string) =>
         u.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={u.image} alt="" referrerPolicy="no-referrer" className={`${size} shrink-0 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700`} />
         ) : (
-            <div className={`${size} shrink-0 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center`}>
-                <span className="text-white font-black text-[11px] leading-none">{initials(u.name)}</span>
+            <div className={`${size} shrink-0 rounded-xl bg-accent flex items-center justify-center`} aria-hidden>
+                <span className="text-white font-bold text-[11px] leading-none">{initials(u.name)}</span>
             </div>
         );
+    const pill = "inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
+    const roleBadge = (role: "admin" | "user") => (
+        <span className={`${pill} capitalize ${role === "admin" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
+            {role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} aria-hidden />} {role}
+        </span>
+    );
+    const youBadge = <span className={`${pill} bg-accent/10 text-accent`}>You</span>;
 
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white">
-            <div className="fixed inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/5 dark:bg-blue-600/10 blur-[120px] rounded-full" />
-            </div>
-
-            <header className="safe-top sticky top-0 z-50 bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-3 sm:py-6 flex flex-col sm:flex-row sm:flex-wrap justify-between items-start sm:items-center gap-3">
-                    <div className="min-w-0 sm:shrink-0">
-                        <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase leading-none flex items-center gap-2">
-                            <Users className="w-6 h-6 sm:w-7 sm:h-7 text-blue-500 shrink-0" strokeWidth={2} /> User <span className="text-blue-500">Management</span>
-                        </h1>
-                        <p className="text-zinc-500 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.2em] mt-1">Registered Accounts · Roles · Activity</p>
+        <div className="min-h-screen text-fg">
+            <PageHeader title="Users" icon={<Users />} subtitle="Registered accounts, roles and activity">
+                <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0 sm:max-w-sm">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" strokeWidth={2} aria-hidden />
+                        <input
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder="Search users"
+                            type="search"
+                            aria-label="Search users by name or email"
+                            className="field !pl-9"
+                        />
                     </div>
-                    <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:min-w-[280px]">
-                        <div className="relative flex-1 sm:min-w-0">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400 pointer-events-none" strokeWidth={2.5} />
-                            <input
-                                value={query}
-                                onChange={e => setQuery(e.target.value)}
-                                placeholder="Search name or email…"
-                                className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-                        </div>
-                        <select
-                            value={sortKey}
-                            onChange={e => setSortKey(e.target.value as SortKey)}
-                            title="Sort by"
-                            className="px-3 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-black outline-none focus:ring-2 focus:ring-blue-500 shrink-0"
-                        >
-                            <option value="createdAt">Newest</option>
-                            <option value="lastLoginAt">Recently active</option>
-                            <option value="name">Name</option>
-                            <option value="trades">Most trades</option>
-                        </select>
-                    </div>
+                    <select
+                        value={sortKey}
+                        onChange={e => setSortKey(e.target.value as SortKey)}
+                        title="Sort by"
+                        aria-label="Sort by"
+                        className="field !w-auto shrink-0"
+                    >
+                        <option value="createdAt">Newest</option>
+                        <option value="lastLoginAt">Recently active</option>
+                        <option value="name">Name</option>
+                        <option value="trades">Most trades</option>
+                    </select>
                 </div>
-            </header>
+            </PageHeader>
 
-            <main className="page-shell mx-auto p-4 sm:p-8 relative z-10 space-y-6">
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-4 sm:space-y-6">
                 {/* Summary */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                    {[
-                        { label: "Registered Users", val: summary.total },
-                        { label: "Administrators", val: summary.admins },
-                        { label: "Google Linked", val: summary.withGoogle },
-                    ].map(c => (
-                        <div key={c.label} className="card p-4 sm:p-5">
-                            <p className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">{c.label}</p>
-                            <p className="text-xl sm:text-2xl font-black font-mono tabular-nums tracking-tighter">{c.val}</p>
-                        </div>
-                    ))}
-                </div>
+                <StatStrip
+                    cols="sm:grid-cols-3"
+                    items={[
+                        { label: "Users", value: summary.total, icon: Users },
+                        { label: "Admins", value: summary.admins, icon: ShieldCheck },
+                        { label: "Google linked", value: summary.withGoogle, icon: Globe },
+                    ]}
+                />
 
                 {/* Directory */}
-                <div className="card overflow-hidden">
-                    <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex items-center justify-between gap-2">
-                        <h2 className="text-sm font-black uppercase tracking-tighter italic">All Users <span className="text-zinc-400">· {visible.length}</span></h2>
+                <section className="card overflow-hidden">
+                    <div className="px-4 sm:px-6 py-4 border-b border-zinc-100 dark:border-white/5">
+                        <h2 className="section-title text-fg">All users <span className="num text-fg-muted font-medium">· {visible.length}</span></h2>
                     </div>
 
                     {visible.length === 0 ? (
-                        <div className="py-16 text-center text-[11px] font-black text-zinc-400 uppercase tracking-widest">No users match “{query}”</div>
+                        <div className="m-4 card-empty py-12 px-6 text-center page-subtitle">No users match “{query}”</div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="text-[10px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-white/5">
-                                        <th className="px-3 sm:px-6 py-3">User</th>
-                                        <th className="px-3 sm:px-4 py-3">Role</th>
-                                        <th className="px-3 sm:px-4 py-3 hidden lg:table-cell">Sign-in</th>
-                                        <th className="px-3 sm:px-4 py-3 text-right hidden md:table-cell">Watchlists</th>
-                                        <th className="px-3 sm:px-4 py-3 text-right hidden md:table-cell">Symbols</th>
-                                        <th className="px-3 sm:px-4 py-3 text-right">Trades</th>
-                                        <th className="px-3 sm:px-4 py-3 hidden sm:table-cell">Joined</th>
-                                        <th className="px-3 sm:px-6 py-3 hidden lg:table-cell">Last Active</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                                    {visible.map(u => (
-                                        <tr
-                                            key={u.id}
+                        <>
+                            {/* Phones: one tappable card per user */}
+                            <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5">
+                                {visible.map(u => (
+                                    <li key={u.id}>
+                                        <button
+                                            type="button"
                                             onClick={() => setSelectedId(u.id)}
-                                            className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] cursor-pointer"
+                                            className="w-full text-left px-4 py-3 flex items-center gap-3 min-h-14 hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
                                         >
-                                            <td className="px-3 sm:px-6 py-3">
-                                                <div className="flex items-center gap-2.5">
-                                                    {avatar(u, "w-8 h-8")}
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-black tracking-tight truncate flex items-center gap-1">
-                                                            {u.name}
-                                                            {me?.id === u.id && <span className="text-[7px] font-black uppercase tracking-widest px-1 py-0.5 rounded bg-blue-500/10 text-blue-500">You</span>}
-                                                        </div>
-                                                        <div className="text-[11px] text-zinc-400 font-bold truncate max-w-[200px]">{u.email}</div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="px-3 sm:px-4 py-3">
-                                                <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${u.role === "admin" ? "bg-blue-500/10 text-blue-500" : "bg-zinc-500/10 text-zinc-500"}`}>
-                                                    {u.role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} />} {u.role}
+                                            {avatar(u, "w-10 h-10")}
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex items-center gap-1.5 min-w-0">
+                                                    <span className="text-sm font-semibold truncate">{u.name}</span>
+                                                    {me?.id === u.id && youBadge}
                                                 </span>
-                                            </td>
-                                            <td className="px-3 sm:px-4 py-3 hidden lg:table-cell">
-                                                <div className="flex gap-1">
-                                                    {u.providers.map(p => (
-                                                        <span key={p} className="text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500">
-                                                            {p === "credentials" ? "Password" : "Google"}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </td>
-                                            <td className="px-3 sm:px-4 py-3 text-right font-mono text-xs tabular-nums hidden md:table-cell">{u.watchlists}</td>
-                                            <td className="px-3 sm:px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500 hidden md:table-cell">{u.trackedSymbols}</td>
-                                            <td className="px-3 sm:px-4 py-3 text-right font-mono text-xs tabular-nums font-black">{u.trades}</td>
-                                            <td className="px-3 sm:px-4 py-3 font-mono text-[11px] tabular-nums text-zinc-500 hidden sm:table-cell">{fmtDate(u.createdAt)}</td>
-                                            <td className="px-3 sm:px-6 py-3 font-mono text-[11px] tabular-nums text-zinc-500 hidden lg:table-cell">{fmtDateTime(u.lastLoginAt)}</td>
+                                                <span className="block text-xs text-fg-muted truncate">{u.email}</span>
+                                                <span className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-muted min-w-0">
+                                                    {roleBadge(u.role)}
+                                                    <span><span className="num">{u.trades}</span> trades</span>
+                                                    <span aria-hidden>·</span>
+                                                    <span className="truncate">Joined {fmtDate(u.createdAt)}</span>
+                                                </span>
+                                            </span>
+                                            <ChevronRight className="w-4 h-4 text-fg-subtle shrink-0" aria-hidden />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            {/* sm and up: table */}
+                            <div className="hidden sm:block table-scroll">
+                                <table className="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">User</th>
+                                            <th scope="col">Role</th>
+                                            <th scope="col" className="hidden lg:table-cell">Sign-in</th>
+                                            <th scope="col" className="num hidden md:table-cell">Watchlists</th>
+                                            <th scope="col" className="num hidden md:table-cell">Symbols</th>
+                                            <th scope="col" className="num">Trades</th>
+                                            <th scope="col">Joined</th>
+                                            <th scope="col" className="hidden lg:table-cell">Last active</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        {visible.map(u => (
+                                            <tr
+                                                key={u.id}
+                                                onClick={() => setSelectedId(u.id)}
+                                                className="cursor-pointer"
+                                            >
+                                                <td>
+                                                    <div className="flex items-center gap-2.5">
+                                                        {avatar(u, "w-8 h-8")}
+                                                        <div className="min-w-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={e => { e.stopPropagation(); setSelectedId(u.id); }}
+                                                                className="text-sm font-semibold truncate flex items-center gap-1.5 text-left hover:underline underline-offset-2"
+                                                            >
+                                                                {u.name}
+                                                                {me?.id === u.id && youBadge}
+                                                            </button>
+                                                            <div className="text-xs text-fg-muted truncate max-w-[220px]">{u.email}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>{roleBadge(u.role)}</td>
+                                                <td className="hidden lg:table-cell">
+                                                    <div className="flex gap-1">
+                                                        {u.providers.map(p => (
+                                                            <span key={p} className={`${pill} bg-zinc-500/10 text-fg-2`}>
+                                                                {p === "credentials" ? "Password" : "Google"}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </td>
+                                                <td className="num hidden md:table-cell">{u.watchlists}</td>
+                                                <td className="num hidden md:table-cell">{u.trackedSymbols}</td>
+                                                <td className="num">{u.trades}</td>
+                                                <td className="whitespace-nowrap text-fg-muted">{fmtDate(u.createdAt)}</td>
+                                                <td className="whitespace-nowrap text-fg-muted hidden lg:table-cell">{fmtDateTime(u.lastLoginAt)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
                     )}
-                </div>
+                </section>
             </main>
 
             {/* Detail drawer */}
             {selectedId && (
                 <>
                     <div onClick={() => setSelectedId(null)} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[110]" />
-                    <aside role="dialog" aria-modal="true" aria-label="User details" className="fixed right-0 top-0 h-screen h-dvh w-[min(30rem,100vw)] bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl z-[115] overflow-y-auto">
-                        <div className="sticky top-0 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-5 py-4 pt-[calc(1rem_+_var(--sa-top))] flex items-center justify-between gap-2">
-                            <h2 className="text-sm font-black uppercase tracking-tighter italic">User Details</h2>
-                            <button onClick={() => setSelectedId(null)} aria-label="Close" className="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                                <X className="w-4 h-4" strokeWidth={2.5} />
+                    <aside role="dialog" aria-modal="true" aria-label="User details" className="fixed right-0 top-0 h-screen h-dvh w-[min(30rem,100vw)] glass-chrome !bg-[var(--glass-float)] border-l border-[var(--glass-card-border)] shadow-2xl z-[115] overflow-y-auto">
+                        <div className="sticky top-0 glass-chrome border-b border-[var(--glass-card-border)] px-5 py-3 pt-[calc(0.75rem_+_var(--sa-top))] flex items-center justify-between gap-2">
+                            <h2 className="section-title">User details</h2>
+                            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close" title="Close" className="btn-icon">
+                                <X strokeWidth={2} aria-hidden />
                             </button>
                         </div>
 
                         {detailLoading || !detail ? (
                             <div className="py-20 flex items-center justify-center">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
                             </div>
                         ) : (
                             <div className="p-5 space-y-6">
                                 <div className="flex items-center gap-4">
                                     {avatar(detail, "w-16 h-16 !rounded-2xl")}
                                     <div className="min-w-0">
-                                        <p className="text-lg font-black tracking-tighter italic uppercase truncate">{detail.name}</p>
-                                        <p className="text-[11px] font-bold text-zinc-500 flex items-center gap-1.5 truncate"><Mail className="w-3 h-3 shrink-0" strokeWidth={2.5} /> {detail.email}</p>
-                                        <p className="text-[11px] font-bold text-zinc-500 flex items-center gap-1.5 truncate"><Phone className="w-3 h-3 shrink-0" strokeWidth={2.5} /> {detail.phone || "No phone number"}</p>
+                                        <p className="section-title break-words">{detail.name}</p>
+                                        <p className="text-sm text-fg-muted flex items-center gap-1.5 truncate"><Mail className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> {detail.email}</p>
+                                        <p className="text-sm text-fg-muted flex items-center gap-1.5 truncate"><Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> {detail.phone || "No phone number"}</p>
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
-                                    <div className="bg-zinc-50 dark:bg-white/5 rounded-xl px-3 py-2.5 border border-zinc-200 dark:border-white/5">
-                                        <p className={`${labelCls} flex items-center gap-1 mb-0.5`}><CalendarDays className="w-3 h-3" strokeWidth={2.5} /> Joined</p>
-                                        <p className="text-xs font-black">{fmtDate(detail.createdAt)}</p>
+                                    <div className="card-inset px-3 py-2.5">
+                                        <p className="eyebrow flex items-center gap-1 mb-1"><CalendarDays className="w-3 h-3" strokeWidth={2.5} aria-hidden /> Joined</p>
+                                        <p className="text-sm font-semibold">{fmtDate(detail.createdAt)}</p>
                                     </div>
-                                    <div className="bg-zinc-50 dark:bg-white/5 rounded-xl px-3 py-2.5 border border-zinc-200 dark:border-white/5">
-                                        <p className={`${labelCls} flex items-center gap-1 mb-0.5`}><Clock className="w-3 h-3" strokeWidth={2.5} /> Last sign-in</p>
-                                        <p className="text-xs font-black">{fmtDateTime(detail.lastLoginAt)}</p>
+                                    <div className="card-inset px-3 py-2.5">
+                                        <p className="eyebrow flex items-center gap-1 mb-1"><Clock className="w-3 h-3" strokeWidth={2.5} aria-hidden /> Last sign-in</p>
+                                        <p className="text-sm font-semibold">{fmtDateTime(detail.lastLoginAt)}</p>
                                     </div>
                                 </div>
 
                                 <div>
-                                    <p className={`${labelCls} mb-2`}>Activity</p>
+                                    <p className="eyebrow mb-2">Activity</p>
                                     <div className="grid grid-cols-2 gap-3">
                                         {[
                                             { label: "Watchlists", val: detail.stats.watchlists, icon: Star },
-                                            { label: "Symbols Tracked", val: detail.stats.trackedSymbols, icon: Layers },
-                                            { label: "Trades Recorded", val: detail.stats.trades, icon: Briefcase },
-                                            { label: "Assets Watched", val: detail.watching, icon: Globe },
+                                            { label: "Symbols tracked", val: detail.stats.trackedSymbols, icon: Layers },
+                                            { label: "Trades recorded", val: detail.stats.trades, icon: Briefcase },
+                                            { label: "Assets watched", val: detail.watching, icon: Eye },
                                         ].map(s => (
-                                            <div key={s.label} className="bg-zinc-50 dark:bg-white/5 rounded-xl px-3 py-2.5 border border-zinc-200 dark:border-white/5">
-                                                <s.icon className="w-3.5 h-3.5 text-blue-500 mb-1" strokeWidth={2} />
-                                                <p className="text-lg font-black font-mono tabular-nums leading-none">{s.val}</p>
-                                                <p className={`${labelCls} mt-1`}>{s.label}</p>
+                                            <div key={s.label} className="card-inset px-3 py-2.5">
+                                                <s.icon className="w-4 h-4 text-accent mb-1.5" strokeWidth={2} aria-hidden />
+                                                <p className="num text-lg font-bold leading-none">{s.val}</p>
+                                                <p className="eyebrow mt-1">{s.label}</p>
                                             </div>
                                         ))}
                                     </div>
                                     {detail.stats.trades > 0 && (
-                                        <p className={`${labelCls} mt-2`}>Trading {fmtDate(detail.stats.firstTrade)} → {fmtDate(detail.stats.lastTrade)}</p>
+                                        <p className="page-subtitle mt-2">Trading {fmtDate(detail.stats.firstTrade)} → {fmtDate(detail.stats.lastTrade)}</p>
                                     )}
                                 </div>
 
                                 <div>
-                                    <p className={`${labelCls} mb-2`}>Watchlists</p>
+                                    <p className="eyebrow mb-2">Watchlists</p>
                                     {detail.watchlists.length === 0 ? (
-                                        <p className="text-[11px] font-bold text-zinc-400">No watchlists yet.</p>
+                                        <p className="page-subtitle">No watchlists yet.</p>
                                     ) : (
                                         <div className="space-y-1.5">
                                             {detail.watchlists.map(l => (
-                                                <div key={l.id} className="flex items-center justify-between gap-2 bg-zinc-50 dark:bg-white/5 rounded-xl px-3 py-2 border border-zinc-200 dark:border-white/5">
-                                                    <span className="text-xs font-black truncate">{l.name}</span>
+                                                <div key={l.id} className="card-inset flex items-center justify-between gap-2 px-3 py-2">
+                                                    <span className="text-sm font-semibold truncate">{l.name}</span>
                                                     <span className="flex items-center gap-2 shrink-0">
-                                                        <span className="text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500">{l.type}</span>
-                                                        <span className="text-[11px] font-black text-zinc-400 tabular-nums">{l.symbols}</span>
+                                                        <span className={`${pill} bg-accent/10 text-accent`}>{l.type}</span>
+                                                        <span className="num text-xs text-fg-muted">{l.symbols}</span>
                                                     </span>
                                                 </div>
                                             ))}
@@ -385,20 +412,22 @@ export default function AdminUsersPage() {
 
                                 {/* Role management */}
                                 <div className="border-t border-zinc-200 dark:border-zinc-800 pt-5">
-                                    <p className={`${labelCls} mb-2`}>Role</p>
-                                    <div className="flex bg-zinc-100 dark:bg-white/5 p-1 rounded-xl border border-zinc-200 dark:border-white/10">
+                                    <p id="role-label" className="eyebrow mb-2">Role</p>
+                                    <div className="segmented w-full" role="group" aria-labelledby="role-label">
                                         {(["user", "admin"] as const).map(r => (
                                             <button
                                                 key={r}
+                                                type="button"
+                                                aria-pressed={detail.role === r}
                                                 onClick={() => detail.role !== r && changeRole(detail.id, r)}
                                                 disabled={savingRole || detail.role === r}
-                                                className={`flex-1 px-3 py-2 text-[11px] font-black uppercase tracking-widest rounded-lg transition-all disabled:cursor-default ${detail.role === r ? "bg-white dark:bg-zinc-800 text-blue-600 shadow" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"}`}
+                                                className="flex-1 capitalize disabled:cursor-default"
                                             >
                                                 {r}
                                             </button>
                                         ))}
                                     </div>
-                                    <p className="text-[11px] text-zinc-400 font-bold mt-2 leading-relaxed">
+                                    <p className="page-subtitle mt-2">
                                         {me?.id === detail.id
                                             ? "This is your own account — you can't remove your administrator access."
                                             : "Administrators can view this directory and manage roles. A user's watchlists and portfolio stay private either way."}

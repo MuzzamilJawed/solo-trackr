@@ -35,7 +35,12 @@ interface Row {
 
 interface PriceInfo { price: number; day: number }
 
-const pct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`;
+// No sign on a move that rounds to zero at the shown precision (never "+0.0%").
+const pct = (v: number) => {
+    const a = Math.abs(v);
+    if (a < 0.05) return "0.0%";
+    return `${v > 0 ? "+" : "−"}${a.toFixed(1)}%`;
+};
 
 const loadShown = (): Set<string> => {
     try {
@@ -59,6 +64,8 @@ export default function HoldingNotifier() {
     const [actions, setActions] = useState<CorporateAction[]>([]);
     const [banner, setBanner] = useState<Row[] | null>(null);
     const [bannerIn, setBannerIn] = useState(false);
+    // Phones show a one-line toast; tapping it opens the full list.
+    const [expanded, setExpanded] = useState(false);
     const [mounted, setMounted] = useState(false);
     const shown = useRef<Set<string> | null>(null);
     const seenNews = useRef<Set<string> | null>(null);
@@ -180,11 +187,11 @@ export default function HoldingNotifier() {
         // A short timeout (not requestAnimationFrame, which pauses in background tabs).
         const enter = setTimeout(() => setBannerIn(true), 30);
         const t = setTimeout(() => setBannerIn(false), BANNER_MS);
-        const gone = setTimeout(() => setBanner(null), BANNER_MS + 400);
+        const gone = setTimeout(() => { setBanner(null); setExpanded(false); }, BANNER_MS + 400);
         return () => { clearTimeout(enter); clearTimeout(t); clearTimeout(gone); };
     }, [banner]);
 
-    const dismiss = () => { setBannerIn(false); setTimeout(() => setBanner(null), 300); };
+    const dismiss = () => { setBannerIn(false); setTimeout(() => { setBanner(null); setExpanded(false); }, 300); };
 
     if (!mounted || !banner || banner.length === 0) return null;
 
@@ -196,47 +203,83 @@ export default function HoldingNotifier() {
         : `${banner.length} update${banner.length === 1 ? "" : "s"} on your holdings`;
 
     const icon = (k: Row["kind"]) =>
-        k === "stop" || k === "day-down" ? <TrendingDown className="w-4 h-4 text-red-500" aria-hidden />
-            : k === "target" ? <TrendingUp className="w-4 h-4 text-emerald-500" aria-hidden />
+        k === "stop" || k === "day-down" ? <TrendingDown className="w-4 h-4 text-down" aria-hidden />
+            : k === "target" ? <TrendingUp className="w-4 h-4 text-up" aria-hidden />
                 : k === "day-up" ? <Zap className="w-4 h-4 text-amber-500" aria-hidden />
-                    : k === "news" ? <Newspaper className="w-4 h-4 text-blue-500" aria-hidden />
+                    : k === "news" ? <Newspaper className="w-4 h-4 text-accent" aria-hidden />
                         : <CalendarClock className="w-4 h-4 text-violet-500" aria-hidden />;
 
+    const first = banner[0];
+    // Anything beyond the first row's one-liner? Then a tap expands instead of navigating.
+    const hasMore = banner.length > 1 || !!first.sub;
+
+    const rowLink = (r: Row, cls: string, body: React.ReactNode) => r.external
+        ? <a href={r.href} target="_blank" rel="noopener noreferrer" onClick={dismiss} className={cls}>{body}</a>
+        : <Link href={r.href} onClick={dismiss} className={cls}>{body}</Link>;
+
+    const dismissBtn = (
+        <button type="button" onClick={dismiss} aria-label="Dismiss notification" className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl text-fg-muted hover:text-zinc-700 dark:hover:text-zinc-200">
+            <X className="w-4 h-4" strokeWidth={2.5} />
+        </button>
+    );
+
+    // Phones: a single-line toast just above the bottom tab bar. From sm up: the
+    // full card, bottom-right, so it never covers the page header or KPI row.
     return createPortal(
         <div
             role="status"
             aria-live="polite"
-            className={`fixed z-[180] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 top-[calc(0.75rem+var(--sa-top))] transition-all duration-300 motion-reduce:transition-none ${bannerIn ? "translate-y-0 opacity-100" : "-translate-y-4 opacity-0 pointer-events-none"}`}
+            className={`fixed z-[180] left-3 right-3 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm bottom-[calc(max(var(--tabbar-h),var(--sa-bottom))+0.75rem)] lg:bottom-[calc(1rem+var(--sa-bottom))] lg:right-6 transition-all duration-300 motion-reduce:transition-none ${bannerIn ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0 pointer-events-none"}`}
         >
-            <div className="card-float overflow-hidden">
-                <div className="flex items-center gap-3 pl-3 pr-1.5 pt-2.5">
-                    <span className="shrink-0 w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><BellRing className="w-4 h-4" aria-hidden /></span>
-                    <p className="flex-1 min-w-0 text-sm font-black text-zinc-900 dark:text-white truncate">{title}</p>
-                    <button type="button" onClick={dismiss} aria-label="Dismiss notification" className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
-                        <X className="w-4 h-4" strokeWidth={2.5} />
-                    </button>
-                </div>
-                <ul className="px-2 pb-2">
-                    {shownRows.map(r => {
+            {/* Compact toast (phones, collapsed) */}
+            <div className={`card-float overflow-hidden ${expanded ? "hidden" : "sm:hidden"}`}>
+                <div className="flex items-center gap-1 pl-1">
+                    {(() => {
                         const body = (
                             <>
-                                <span className="shrink-0 mt-0.5">{icon(r.kind)}</span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug"><span className="font-black">{r.symbol}</span> · <span className={r.kind === "news" ? "" : "tabular-nums"}>{r.text}</span></span>
-                                    {r.sub && <span className="block text-xs text-zinc-500">{r.sub}</span>}
+                                <span className="shrink-0">{icon(first.kind)}</span>
+                                <span className="min-w-0 flex-1 truncate text-sm text-fg">
+                                    <span className="font-semibold">{first.symbol}</span>
+                                    {" · "}
+                                    <span className={first.kind === "news" ? "" : "num"}>{first.text}</span>
                                 </span>
+                                {banner.length > 1 && (
+                                    <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">+{banner.length - 1}</span>
+                                )}
                             </>
                         );
-                        const cls = "flex items-start gap-2.5 rounded-xl px-2.5 py-2 hover:bg-zinc-100 dark:hover:bg-white/5";
-                        return (
-                            <li key={r.id}>
-                                {r.external
-                                    ? <a href={r.href} target="_blank" rel="noopener noreferrer" onClick={dismiss} className={cls}>{body}</a>
-                                    : <Link href={r.href} onClick={dismiss} className={cls}>{body}</Link>}
-                            </li>
-                        );
-                    })}
-                    {more > 0 && <li><Link href="/portfolio" onClick={dismiss} className="block px-2.5 py-2 text-xs font-bold text-blue-600 dark:text-blue-400">+{more} more — open portfolio</Link></li>}
+                        const cls = "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left";
+                        return hasMore
+                            ? <button type="button" onClick={() => setExpanded(true)} aria-expanded={false} aria-label={`${title}. Show details`} className={cls}>{body}</button>
+                            : rowLink(first, cls, body);
+                    })()}
+                    {dismissBtn}
+                </div>
+                <div className="h-0.5 bg-amber-500/20"><div className="alert-countdown h-full bg-amber-500 origin-left" style={{ animation: bannerIn ? `alert-shrink ${BANNER_MS}ms linear forwards` : "none" }} /></div>
+            </div>
+
+            {/* Full card (sm and up, or expanded on phones) */}
+            <div className={`card-float overflow-hidden ${expanded ? "" : "hidden sm:block"}`}>
+                <div className="flex items-center gap-3 pl-3 pr-1.5 pt-1.5">
+                    <span className="shrink-0 w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><BellRing className="w-4 h-4" aria-hidden /></span>
+                    <p className="flex-1 min-w-0 text-sm font-semibold text-fg truncate">{title}</p>
+                    {dismissBtn}
+                </div>
+                <ul className="px-2 pb-2">
+                    {shownRows.map(r => (
+                        <li key={r.id}>
+                            {rowLink(r, "flex items-start gap-2.5 rounded-xl px-2.5 py-2 hover:bg-zinc-100 dark:hover:bg-white/5", (
+                                <>
+                                    <span className="shrink-0 mt-0.5">{icon(r.kind)}</span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-sm text-fg leading-snug line-clamp-2"><span className="font-semibold">{r.symbol}</span> · <span className={r.kind === "news" ? "" : "num"}>{r.text}</span></span>
+                                        {r.sub && <span className="block text-xs text-fg-muted truncate">{r.sub}</span>}
+                                    </span>
+                                </>
+                            ))}
+                        </li>
+                    ))}
+                    {more > 0 && <li><Link href="/portfolio" onClick={dismiss} className="flex items-center min-h-11 px-2.5 text-xs font-semibold text-accent">+{more} more — open portfolio</Link></li>}
                 </ul>
                 {/* Time left before it hides */}
                 <div className="h-0.5 bg-amber-500/20"><div className="alert-countdown h-full bg-amber-500 origin-left" style={{ animation: bannerIn ? `alert-shrink ${BANNER_MS}ms linear forwards` : "none" }} /></div>

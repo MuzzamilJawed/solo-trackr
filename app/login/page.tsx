@@ -77,31 +77,32 @@ function LoginScreen() {
         setConfirmPassword("");
     };
 
-    const inputCls = "w-full pl-10 pr-3 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500 transition-all";
+    const inputCls = "field !pl-10 !pr-3 placeholder:text-fg-subtle";
     // Extra right padding so the text never runs under the show/hide button.
-    const passwordCls = inputCls.replace("pr-3", "pr-11");
-    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none";
+    const passwordCls = inputCls.replace("!pr-3", "!pr-11");
+    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none";
 
     return (
-        <div className="min-h-screen h-dvh bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white overflow-y-auto">
+        <div className="min-h-screen h-dvh text-fg overflow-y-auto">
             {/* Backdrop: masked grid + two slowly drifting glows + a floor fade, so
                 the card sits in a scene instead of on a flat slab. */}
             <div className="fixed inset-0 overflow-hidden pointer-events-none">
                 <div className="absolute inset-0 auth-bg-grid" />
-                <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-blue-600/15 blur-[130px] rounded-full" />
+                <div className="auth-blob-a absolute top-[-22%] left-[-15%] w-[58%] h-[58%] bg-accent/15 blur-[130px] rounded-full" />
                 <div className="auth-blob-b absolute bottom-[-22%] right-[-15%] w-[58%] h-[58%] bg-indigo-600/15 blur-[130px] rounded-full" />
-                <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-zinc-50 dark:from-[#050505] to-transparent" />
+                {/* Fade to the page canvas itself, so there's no lighter band at the foot. */}
+                <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-app-light dark:from-app-dark to-transparent" />
             </div>
 
             {/* One elevated card centred on the page. Splitting the whole viewport
                 left both halves floating in dead space and forced the form to a
                 width no one wants to type into. */}
-            <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6 lg:py-8 [@media(max-height:760px)]:py-4">
+            <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6 md:py-8 [@media(max-height:760px)]:py-4">
                 {/* No min-height: the card sizes to its content, and the spacing below
                     tightens on short viewports so a 720p laptop never has to scroll. */}
-                <div className="w-full max-w-[430px] lg:max-w-[min(1100px,92vw)] xl:max-w-[min(1240px,88vw)] lg:grid lg:grid-cols-2 lg:rounded-[2rem] lg:overflow-hidden lg:border lg:border-zinc-200 lg:dark:border-white/10 lg:bg-white lg:dark:bg-zinc-900/70 lg:backdrop-blur-sm lg:shadow-2xl">
-                    {/* Showcase panel — desktop only; a phone needs the form, not the art. */}
-                    <aside className="hidden lg:flex flex-col justify-between gap-6 2xl:gap-9 p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:p-7 [@media(max-height:800px)]:gap-5 bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 text-white relative overflow-hidden">
+                <div className="w-full max-w-[430px] md:max-w-[min(1100px,92vw)] xl:max-w-[min(1240px,88vw)] md:grid md:grid-cols-2 md:rounded-[2rem] md:overflow-hidden md:border md:border-zinc-200 md:dark:border-white/10 md:bg-white md:dark:bg-zinc-900/70 md:backdrop-blur-sm md:shadow-2xl">
+                    {/* Showcase panel — tablet and desktop; a phone needs the form, not the art. */}
+                    <aside className="hidden md:flex flex-col justify-between gap-6 2xl:gap-9 p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:p-7 [@media(max-height:800px)]:gap-5 bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 text-white relative overflow-hidden">
                         <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-3xl pointer-events-none" />
 
                         <div className="relative">
@@ -113,16 +114,16 @@ function LoginScreen() {
                                     <p className="text-base font-black tracking-tighter italic uppercase leading-none">
                                         Solo<span className="text-blue-200">Trackr</span>
                                     </p>
-                                    <p className="text-blue-200/80 text-[10px] font-black uppercase tracking-[0.25em] mt-1">
-                                        All Markets · One Place
+                                    <p className="text-blue-100/85 text-xs font-medium mt-1">
+                                        All markets, one place
                                     </p>
                                 </div>
                             </div>
 
-                            <h2 className="text-3xl xl:text-[2.5rem] font-black italic uppercase tracking-tighter leading-[0.95]">
+                            <h2 className="text-3xl xl:text-[2.5rem] font-bold tracking-tight leading-[1.1]">
                                 Every market,<br />one dashboard
                             </h2>
-                            <p className="text-blue-100/85 text-[13px] font-semibold leading-relaxed mt-4 max-w-[34ch]">
+                            <p className="text-blue-100/90 text-sm font-medium leading-relaxed mt-4 max-w-[36ch]">
                                 PSX and NASDAQ equities, forex, crypto, gold and energy — tracked live, with your own watchlists, targets and portfolio.
                             </p>
                         </div>
@@ -133,7 +134,7 @@ function LoginScreen() {
 
                         <div className="relative grid grid-cols-2 gap-x-5 gap-y-2.5">
                             {["Live prices", "Price targets", "Portfolio P&L", "Research reports"].map(f => (
-                                <span key={f} className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-blue-100/90">
+                                <span key={f} className="flex items-center gap-2 text-sm font-medium text-blue-50">
                                     <Check className="w-3.5 h-3.5 shrink-0 text-white" strokeWidth={3} /> {f}
                                 </span>
                             ))}
@@ -141,47 +142,45 @@ function LoginScreen() {
                     </aside>
 
                     {/* Form panel */}
-                    <main className="flex flex-col justify-center p-0 lg:p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:lg:p-7">
+                    <main className="flex flex-col justify-center p-0 md:p-8 xl:p-10 2xl:p-14 [@media(max-height:800px)]:md:p-7">
                         {/* Card grows with the viewport, the form does not — inputs stay
                             at a width that is comfortable to type into. */}
-                        <div className="w-full lg:max-w-[420px] lg:mx-auto">
+                        <div className="w-full md:max-w-[420px] md:mx-auto">
                         {/* Brand — the aside carries this on desktop */}
-                        <div className="flex flex-col items-center mb-7 lg:hidden">
-                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/25 mb-4">
+                        <div className="flex flex-col items-center mb-7 md:hidden">
+                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent to-indigo-600 flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
                                 <span className="text-white font-black text-3xl italic leading-none">S</span>
                             </div>
                             <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
                                 Solo<span className="text-blue-500">Trackr</span>
                             </h1>
-                            <p className="text-zinc-500 text-[10px] font-black uppercase tracking-[0.25em] mt-2">
-                                All Markets · One Place
+                            <p className="page-subtitle mt-2">
+                                All markets, one place
                             </p>
                         </div>
 
-                        <div className="hidden lg:block mb-6">
-                            <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
+                        <div className="hidden md:block mb-6">
+                            <h1 className="page-title text-fg">
                                 {mode === "signin" ? "Welcome back" : "Create your account"}
                             </h1>
-                            <p className="text-zinc-500 text-[11px] font-black uppercase tracking-widest mt-2">
+                            <p className="page-subtitle mt-1.5">
                                 {mode === "signin" ? "Sign in to pick up where you left off" : "Free — takes less than a minute"}
                             </p>
                         </div>
 
                         {/* Its own card on a phone; inside the split card on desktop it
                             drops the chrome so the two don't nest. */}
-                        <div className="card backdrop-blur-sm p-6 sm:p-7 lg:bg-transparent lg:dark:bg-transparent lg:border-0 lg:shadow-none lg:p-0 lg:backdrop-blur-none">
+                        <div className="card backdrop-blur-sm p-6 sm:p-7 md:bg-transparent md:dark:bg-transparent md:border-0 md:shadow-none md:p-0 md:backdrop-blur-none">
                     {/* Sign in / Sign up switch */}
-                    <div role="tablist" aria-label="Sign in or create an account" className="flex bg-zinc-100 dark:bg-white/5 p-1 rounded-xl border border-zinc-200 dark:border-white/10 mb-6">
-                        {([["signin", "Sign In"], ["signup", "Create Account"]] as const).map(([value, label]) => (
+                    <div role="tablist" aria-label="Sign in or create an account" className="segmented w-full mb-6">
+                        {([["signin", "Sign in"], ["signup", "Create account"]] as const).map(([value, label]) => (
                             <button
                                 key={value}
                                 type="button"
                                 role="tab"
                                 aria-selected={mode === value}
                                 onClick={() => switchMode(value)}
-                                className={`flex-1 px-3 py-2 text-[11px] font-black uppercase tracking-widest rounded-lg transition-all ${mode === value
-                                    ? "bg-white dark:bg-zinc-800 text-blue-600 shadow"
-                                    : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"}`}
+                                className="flex-1"
                             >
                                 {label}
                             </button>
@@ -251,7 +250,7 @@ function LoginScreen() {
                             <div className="flex justify-end">
                                 <Link
                                     href="/forgot-password"
-                                    className="text-[11px] font-black uppercase tracking-widest text-zinc-500 hover:text-blue-600 transition-colors"
+                                    className="inline-flex items-center min-h-11 -my-1 text-sm font-medium text-fg-muted hover:text-accent transition-colors"
                                 >
                                     Forgot password?
                                 </Link>
@@ -271,7 +270,7 @@ function LoginScreen() {
                                 />
                                 {/* Live feedback, so a mismatch isn't only found on submit. */}
                                 {confirmPassword.length > 0 && (
-                                    <p role="status" className={`text-[11px] font-black uppercase tracking-widest flex items-center gap-1 ${password === confirmPassword ? "text-emerald-500" : "text-amber-500"}`}>
+                                    <p role="status" className={`text-xs font-medium flex items-center gap-1 ${password === confirmPassword ? "text-up" : "text-amber-600 dark:text-amber-400"}`}>
                                         {password === confirmPassword
                                             ? <><Check className="w-3 h-3" strokeWidth={3} /> Passwords match</>
                                             : <>Passwords don&apos;t match yet</>}
@@ -281,13 +280,13 @@ function LoginScreen() {
                         )}
 
                         {notice && !error && (
-                            <p role="status" className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
+                            <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
                                 {notice}
                             </p>
                         )}
 
                         {error && (
-                            <p role="alert" className="text-[11px] font-bold text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                            <p role="alert" className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
                                 {error}
                             </p>
                         )}
@@ -295,10 +294,10 @@ function LoginScreen() {
                         <button
                             type="submit"
                             disabled={busy}
-                            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-[0.98]"
+                            className="btn btn-primary btn-lg w-full"
                         >
                             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={3} />}
-                            {mode === "signin" ? "Sign In" : "Create Account"}
+                            {mode === "signin" ? "Sign in" : "Create account"}
                         </button>
                     </form>
 
@@ -306,7 +305,7 @@ function LoginScreen() {
                         <>
                             <div className="flex items-center gap-3 my-5">
                                 <span className="flex-1 h-px bg-zinc-200 dark:bg-white/10" />
-                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">or</span>
+                                <span className="text-xs font-medium text-fg-muted">or continue with</span>
                                 <span className="flex-1 h-px bg-zinc-200 dark:bg-white/10" />
                             </div>
                             <GoogleSignInButton
@@ -341,8 +340,8 @@ export default function LoginPage() {
     return (
         <Suspense
             fallback={
-                <div className="min-h-screen h-dvh flex items-center justify-center bg-zinc-50 dark:bg-app-dark">
-                    <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-blue-600" />
+                <div className="min-h-screen h-dvh flex items-center justify-center">
+                    <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-accent" />
                 </div>
             }
         >

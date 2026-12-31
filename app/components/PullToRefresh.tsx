@@ -82,7 +82,7 @@ export default function PullToRefresh() {
             className="fixed left-1/2 z-[250] pointer-events-none -translate-x-1/2"
             style={{ top: `calc(var(--sa-top) + ${refreshing ? 12 : Math.max(0, pull - 28)}px)` }}
         >
-            <div className="w-10 h-10 rounded-full bg-white dark:bg-zinc-800 shadow-lg border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-blue-600">
+            <div className="w-10 h-10 rounded-full bg-white dark:bg-zinc-800 shadow-lg border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-accent">
                 <RefreshCw
                     className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`}
                     style={refreshing ? undefined : { transform: `rotate(${progress * 270}deg)`, opacity: 0.4 + progress * 0.6 }}

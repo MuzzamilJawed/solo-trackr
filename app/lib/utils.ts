@@ -1,6 +1,6 @@
 // Utility functions for the app
 
-export function formatPrice(price: number, currency: string = "Rs."): string {
+export function formatPrice(price: number, currency: string = "Rs"): string {
   return `${currency} ${price.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

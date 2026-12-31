@@ -50,14 +50,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // dashboard must not flash its data before the redirect to /login.
     if (authLoading || !user) {
         return (
-            <div className="min-h-screen h-dvh flex items-center justify-center bg-zinc-50 dark:bg-app-dark">
-                <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-blue-600" />
+            <div className="min-h-screen h-dvh flex items-center justify-center">
+                <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-accent" />
             </div>
         );
     }
 
     return (
-        <div className="flex bg-zinc-50 dark:bg-app-dark">
+        <div className="flex">
             <Sidebar />
             <BottomNav />
             <PullToRefresh />
@@ -66,12 +66,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 className={`flex-1 min-w-0 overflow-x-clip transition-[margin] duration-300 ease-in-out pb-[max(env(safe-area-inset-bottom),var(--tabbar-h))] ${collapsed ? "lg:ml-20" : "lg:ml-64"}`}
             >
                 {blocked || forbidden ? (
-                    <div className="min-h-screen flex items-center justify-center px-6 text-center">
-                        <div>
-                            <p className="text-zinc-900 dark:text-white font-black uppercase text-sm tracking-widest mb-2">
-                                {forbidden ? "Administrators only" : "Module hidden"}
+                    <div className="min-h-screen flex items-center justify-center px-6">
+                        <div className="card-empty p-8 text-center max-w-sm w-full" role="status">
+                            <p className="section-title text-fg mb-1">
+                                {forbidden ? "Administrators only" : "This section is hidden"}
                             </p>
-                            <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest">Redirecting to dashboard…</p>
+                            <p className="page-subtitle">Taking you to the dashboard…</p>
                         </div>
                     </div>
                 ) : children}

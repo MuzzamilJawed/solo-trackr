@@ -34,29 +34,30 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
                     className="w-9 h-9 shrink-0 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700"
                 />
             ) : (
-                <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow shadow-blue-600/25">
-                    <span className="text-white font-black text-xs leading-none">{initials(user.name)}</span>
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-accent flex items-center justify-center" aria-hidden>
+                    <span className="text-white font-bold text-xs leading-none">{initials(user.name)}</span>
                 </div>
             )}
 
             <div className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
-                <p className="text-xs font-black tracking-tight truncate text-zinc-900 dark:text-white flex items-center gap-1">
+                <p className="text-sm font-semibold truncate text-fg flex items-center gap-1">
                     {user.name}
                     {user.role === "admin" && (
-                        <ShieldCheck className="w-3 h-3 text-blue-500 shrink-0" strokeWidth={2.5} aria-label="Administrator" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-accent shrink-0" strokeWidth={2.5} aria-label="Administrator" />
                     )}
                 </p>
-                <p className="text-[11px] text-zinc-500 font-bold truncate">{user.email}</p>
+                <p className="text-xs text-fg-muted truncate">{user.email}</p>
             </div>
 
             <button
+                type="button"
                 onClick={handleSignOut}
                 disabled={busy}
                 title="Sign out"
                 aria-label="Sign out"
-                className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-zinc-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 transition-all"
+                className="btn-icon shrink-0 hover:!text-down hover:!bg-down/10 disabled:opacity-50"
             >
-                <LogOut className="w-4 h-4" strokeWidth={2} />
+                <LogOut className="w-4 h-4" strokeWidth={2} aria-hidden />
             </button>
         </div>
     );

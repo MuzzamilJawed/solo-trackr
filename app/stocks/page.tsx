@@ -1,21 +1,20 @@
 "use client";
 
-import { CandlestickChart, Gauge, LayoutGrid, Table, Grid3x3, Search, SearchX, Folder, Scale, Download, RotateCcw, X, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { CandlestickChart, LayoutGrid, Table, Grid3x3, Search, SearchX, Folder, Scale, Download, RotateCcw, X, SlidersHorizontal, ChevronDown, ArrowUpDown, ArrowUp, ArrowDown, Plus } from "lucide-react";
+import PageHeader from "../components/PageHeader";
+import SectionHeader from "../components/SectionHeader";
+import ChangeBadge from "../components/ChangeBadge";
 
 import StockCard from "../components/StockCard";
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettings } from "../context/SettingsContext";
 import { useToast } from "../context/ToastContext";
-import dynamic from 'next/dynamic';
-const TradingChart = dynamic(() => import('../components/TradingChart'), { ssr: false });
-import { LineChart, Line, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import SectorHeatmap from "../components/SectorHeatmap";
 import CompareTray from "../components/CompareTray";
 import PageSkeleton from "../components/PageSkeleton";
 import { usePullRefresh } from "../lib/pullRefresh";
 import LoadErrorBanner from "../components/LoadErrorBanner";
-import FitText from "../components/FitText";
 import { dayRangePosition, parseVolume } from "../lib/stockSignals";
 import { rollLeaders } from "../lib/stockPrefs";
 
@@ -349,7 +348,7 @@ function StocksContent() {
     // What's actually narrowing the list right now — surfaced as chips so the
     // collapsed panel still says what you're looking at.
     const VIEW_LABELS: Record<string, string> = {
-        gainers: 'Top Performers', active: 'High Liquidity', losers: 'Market Decliners',
+        gainers: 'Top gainers', active: 'Most active', losers: 'Top losers',
     };
     const activeFilters: string[] = [
         indexFilter && indexFilter !== 'all' ? indexFilter : null,
@@ -357,7 +356,7 @@ function StocksContent() {
         categoryFilter !== 'all' ? (VIEW_LABELS[categoryFilter] || categoryFilter) : null,
         activeWatchlistId ? (watchlists.find(w => w._id === activeWatchlistId)?.name || 'Watchlist') : null,
         searchTerm.trim() ? `"${searchTerm.trim()}"` : null,
-        compareMode ? 'Compare On' : null,
+        compareMode ? 'Compare on' : null,
     ].filter(Boolean) as string[];
 
     const exportCSV = () => {
@@ -515,429 +514,397 @@ function StocksContent() {
 
     const SortIcon = ({ column }: { column: keyof Stock }) => {
         const isActive = sortConfig?.key === column;
-        const isAsc = sortConfig?.direction === 'asc';
-        return (
-            <span className="inline-flex flex-col ml-2 -space-y-1.5 align-middle">
-                <span className={`text-[7px] transition-colors ${isActive && isAsc ? 'text-blue-500' : 'text-zinc-300 dark:text-zinc-700'}`}>▲</span>
-                <span className={`text-[7px] transition-colors ${isActive && !isAsc ? 'text-blue-500' : 'text-zinc-300 dark:text-zinc-700'}`}>▼</span>
-            </span>
-        );
+        const Icon = !isActive ? ArrowUpDown : sortConfig?.direction === 'asc' ? ArrowUp : ArrowDown;
+        return <Icon aria-hidden className={`inline w-3.5 h-3.5 ml-1 align-[-2px] ${isActive ? 'text-accent' : 'text-fg-subtle'}`} strokeWidth={2.5} />;
     };
+    const ariaSort = (column: keyof Stock): 'ascending' | 'descending' | 'none' =>
+        sortConfig?.key === column ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+    const sortableTh = "cursor-pointer select-none hover:text-accent transition-colors";
+    const fmtPrice = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const resetFilters = () => { setFilter('all'); setCategoryFilter('all'); setIndexFilter('all'); setSelectedIndex(null); setSearchTerm(""); };
 
     if (loading && stocks.length === 0) return <PageSkeleton variant="explorer" />;
 
+    const loadMoreStatus = (
+        visibleCount < filteredStocks.length ? (
+            <>
+                <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
+                <p className="text-xs text-fg-muted">Loading more · <span className="num">{Math.min(visibleCount, filteredStocks.length)} / {filteredStocks.length}</span></p>
+            </>
+        ) : (
+            <p className="text-xs text-fg-muted">All <span className="num">{filteredStocks.length}</span> stocks shown</p>
+        )
+    );
+
+    const emptyState = (
+        <div className="flex flex-col items-center gap-3">
+            <SearchX className="w-10 h-10 text-fg-subtle" strokeWidth={1.5} aria-hidden />
+            <p className="text-sm text-fg-muted">No stocks match these filters</p>
+            <button type="button" onClick={resetFilters} className="btn btn-secondary btn-sm">Reset filters</button>
+        </div>
+    );
+
     return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-app-dark text-zinc-900 dark:text-white selection:bg-blue-500/30">
+        <div className="min-h-screen text-fg selection:bg-accent/30">
             {loading && (
-                <div className="fixed top-[var(--sa-top)] left-0 w-full h-1 z-[100] bg-blue-600/10">
-                    <div className="h-full bg-blue-600 animate-[loading_2s_infinite]"></div>
+                <div className="fixed top-[var(--sa-top)] left-0 w-full h-1 z-[100] bg-accent/10">
+                    <div className="h-full bg-accent animate-[loading_2s_infinite]"></div>
                 </div>
             )}
 
-            {/* Header + Market Pulse pin as one block. They used to stick separately
-                with the strip offset by a hardcoded 65px, which never matched the real
-                header height — leaving a slit that page content scrolled through. */}
-            <div className="sticky top-0 z-40">
-                <header className="safe-top bg-white/80 dark:bg-black/50 backdrop-blur-md border-b border-zinc-200 dark:border-white/5">
-                    <div className="page-shell mx-auto pl-16 pr-4 sm:pr-8 lg:pl-8 py-4 sm:py-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sm:gap-6">
-                        <div>
-                            <h1 className="text-xl sm:text-3xl font-black tracking-tighter italic uppercase text-zinc-900 dark:text-white leading-none flex items-center gap-2.5">
-                                <CandlestickChart className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400 shrink-0" strokeWidth={2} /> Market <span className="text-blue-500">Explorer</span>
-                            </h1>
-                            <p className="hidden sm:block text-zinc-500 text-[11px] font-black uppercase tracking-[0.2em] mt-1">Real-Time Terminal</p>
-                        </div>
-                    </div>
-                </header>
-
-                <div className="page-shell mx-auto w-full px-4 sm:px-8 lg:px-10 2xl:px-12">
-                    <div className="card relative overflow-visible shadow-black/5 dark:shadow-black/20">
-                        {indices.length > 0 && (
-                            <div className="py-2.5 sm:py-3 bg-white dark:bg-app-dark">
-                                <div className="px-3 sm:px-5 lg:px-7 flex items-center gap-2 sm:gap-5 lg:gap-8 2xl:gap-12">
-                                    <div className="relative min-w-0 flex-1 flex items-baseline gap-2 sm:gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => setIndexMenuOpen(open => !open)}
-                                            aria-label="Choose market index"
-                                            aria-expanded={indexMenuOpen}
-                                            title="Choose market index"
-                                            className={`min-w-0 max-w-[55%] inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-left transition-colors ${indexMenuOpen ? "bg-blue-600/10 text-blue-600 dark:text-blue-400" : "text-zinc-900 dark:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-white/10"}`}
-                                        >
-                                            <span className="min-w-0 truncate text-[11px] sm:text-xs lg:text-sm 2xl:text-base font-black uppercase tracking-widest">{activeIndex?.name || "Index"}</span>
-                                            <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${indexMenuOpen ? "rotate-180" : ""}`} strokeWidth={2.5} />
-                                        </button>
-                                        {activeIndex && (
-                                            <span className="shrink-0 text-sm sm:text-base lg:text-lg 2xl:text-xl font-black font-mono text-zinc-900 dark:text-zinc-50">{activeIndex.value.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                                        )}
-                                        {indexMenuOpen && (
-                                            <div className="absolute left-0 top-11 z-50 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-1.5 shadow-2xl">
-                                                {indices.map(index => (
-                                                    <button
-                                                        key={index.name}
-                                                        type="button"
-                                                        onClick={() => { setSelectedIndex(index); setIndexFilter(index.name); setIndexMenuOpen(false); }}
-                                                        className={`w-full min-h-10 flex items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[10px] font-black uppercase tracking-widest transition-colors ${activeIndex?.name === index.name ? "bg-blue-600/10 text-blue-600 dark:text-blue-400" : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10"}`}
-                                                    >
-                                                        <span className="truncate">{index.name}</span>
-                                                        <span className={`shrink-0 font-mono ${index.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
-                                                            {index.changePercent >= 0 ? "+" : "-"}{Math.abs(index.changePercent).toFixed(1)}%
-                                                        </span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                    {activeIndex && (
-                                        <div className="flex items-baseline gap-2 sm:gap-4 shrink-0">
-                                            <span className={`text-[11px] sm:text-xs lg:text-sm 2xl:text-base font-black font-mono ${activeIndex.changePercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                                {activeIndex.change >= 0 ? '+' : '-'}{Math.abs(activeIndex.change).toFixed(2)} ({activeIndex.changePercent >= 0 ? '+' : '-'}{Math.abs(activeIndex.changePercent).toFixed(2)}%)
-                                            </span>
-                                            <span className="hidden sm:inline text-[10px] sm:text-xs lg:text-sm 2xl:text-base font-black font-mono text-zinc-500 dark:text-zinc-400">
-                                                H {indexDayRange.high != null ? indexDayRange.high.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}
-                                                <span className="mx-1 text-zinc-300 dark:text-zinc-700">/</span>
-                                                L {indexDayRange.low != null ? indexDayRange.low.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {marketStats && (
-                            <div className="border-t border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-zinc-900">
-                                <div className="px-3 sm:px-5 lg:px-7">
-                                    <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-white/10">
-                                        <div className="flex-1 py-3 sm:py-4 md:pr-8 flex items-center justify-between">
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span className={`w-2 h-2 rounded-full ${marketStats?.status?.toLowerCase().includes('open') ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
-                                                    <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">Exchange {marketStats?.status || '—'}</p>
-                                                </div>
-                                                {/* Phones get abbreviated figures — 25,369,263,260 is
-                                        eleven digits of precision nobody reads on a list screen. */}
-                                                <div className="flex flex-wrap items-baseline gap-3 sm:gap-4">
-                                                    <div>
-                                                        <p className="text-[10px] font-bold text-zinc-400 uppercase">Volume</p>
-                                                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tighter">
-                                                            <span className="sm:hidden">{abbreviateCount(marketStats.volume)}</span>
-                                                            <span className="hidden sm:inline">{marketStats.volume}</span>
-                                                        </p>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-[10px] font-bold text-zinc-400 uppercase">Value (PKR)</p>
-                                                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tighter">
-                                                            <span className="sm:hidden">{abbreviateCount(marketStats.value)}</span>
-                                                            <span className="hidden sm:inline">{marketStats.value}</span>
-                                                        </p>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-[10px] font-bold text-zinc-400 uppercase">Trades</p>
-                                                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tighter">
-                                                            <span className="sm:hidden">{abbreviateCount(marketStats.trades)}</span>
-                                                            <span className="hidden sm:inline">{marketStats.trades}</span>
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex-1 py-3 sm:py-4 md:pl-8 flex items-center justify-between">
-                                            <div className="space-y-1 w-full">
-                                                <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest mb-2">
-                                                    {/* "Breadth" was jargon; the long explainer was worse.
-                                            Two words, same meaning. */}
-                                                    Gainers &amp; Losers
-                                                </p>
-
-                                                {/* Phone: one advance/decline bar instead of four chips. */}
-                                                <div className="sm:hidden">
-                                                    <div className="flex items-baseline justify-between text-[11px] font-black mb-1.5">
-                                                        <span className="text-green-600">▲ {marketStats.advanced}</span>
-                                                        <span className="text-zinc-400 text-[10px] uppercase tracking-widest">{marketStats.unchanged} unch</span>
-                                                        <span className="text-red-600">{marketStats.declined} ▼</span>
-                                                    </div>
-                                                    <div className="flex h-1.5 rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800">
-                                                        <div className="bg-green-500" style={{ width: `${breadthSplit.adv}%` }} />
-                                                        <div className="bg-zinc-400 dark:bg-zinc-600" style={{ width: `${breadthSplit.unch}%` }} />
-                                                        <div className="bg-red-500" style={{ width: `${breadthSplit.dec}%` }} />
-                                                    </div>
-                                                </div>
-
-                                                <div className="hidden sm:grid grid-cols-4 gap-1.5 sm:gap-2">
-                                                    <div className="bg-green-50/50 dark:bg-green-900/10 border border-green-100/50 dark:border-green-800/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-center">
-                                                        <p className="text-[7px] sm:text-[10px] font-black text-green-600/80 uppercase mb-0.5">Adv</p>
-                                                        <p className="text-xs sm:text-sm font-black text-green-600 leading-none">{marketStats.advanced}</p>
-                                                    </div>
-                                                    <div className="bg-red-50/50 dark:bg-red-900/10 border border-red-100/50 dark:border-red-800/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-center">
-                                                        <p className="text-[7px] sm:text-[10px] font-black text-red-600/80 uppercase mb-0.5">Dec</p>
-                                                        <p className="text-xs sm:text-sm font-black text-red-600 leading-none">{marketStats.declined}</p>
-                                                    </div>
-                                                    <div className="bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100/50 dark:border-blue-800/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-center">
-                                                        <p className="text-[7px] sm:text-[10px] font-black text-blue-600/80 uppercase mb-0.5">Unch</p>
-                                                        <p className="text-xs sm:text-sm font-black text-blue-600 leading-none">{marketStats.unchanged}</p>
-                                                    </div>
-                                                    <div className="bg-zinc-100/50 dark:bg-zinc-800/50 border border-zinc-200/50 dark:border-zinc-700/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-center">
-                                                        <p className="text-[7px] sm:text-[10px] font-black text-zinc-500 uppercase mb-0.5">Total</p>
-                                                        <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-zinc-50 leading-none">{marketStats.total}</p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            <div className={`px-4 sm:px-8 py-5 sm:py-10 page-shell mx-auto w-full space-y-5 sm:space-y-10 ${compareStocks.length > 0 ? 'pb-64' : ''}`}>
-                {loadError && <LoadErrorBanner hasData={stocks.length > 0} what="PSX stocks" onRetry={() => load(true)} />}
-                {/* Unified Market Control Ribbon */}
-                {/* gap-* rather than space-y-*: the filter panels below collapse to
-                    display:none on phones, and space-y still reserved their margin,
-                    leaving dead space under the Filters button. */}
-                <div className={`card backdrop-blur-3xl animate-in fade-in slide-in-from-bottom-6 duration-700 transition-all ${analysisOpen ? 'p-4 sm:p-8 flex flex-col gap-4 sm:gap-8' : 'px-4 sm:px-8 py-3.5 sm:py-5'}`}>
-                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-8">
-                        <div className={`flex-1 w-full ${analysisOpen ? 'flex flex-col gap-4 sm:gap-6' : ''}`}>
-                            {/* flex-wrap: between sm and lg the title and the control
-                                group together are wider than the row, which squeezed
-                                the heading into a 2-line, 100px-wide column. Now the
-                                controls drop to their own line instead. */}
-                            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-                                <div className="space-y-1 min-w-0 sm:shrink-0">
+            {/* Header + market strip pin as one block: the strip rides in the
+                PageHeader's sticky children row so nothing scrolls through a gap. */}
+            <PageHeader
+                title="PSX stocks"
+                icon={<CandlestickChart />}
+                subtitle={<span className="hidden sm:inline">Every listed company on the Pakistan Stock Exchange, live through the session.</span>}
+            >
+                <div className="card relative overflow-visible">
+                    {indices.length > 0 && (
+                        <div className="py-2 sm:py-2.5">
+                            <div className="px-3 sm:px-5 flex items-center gap-2 sm:gap-5">
+                                <div className="relative min-w-0 flex-1 flex items-center gap-2 sm:gap-3">
                                     <button
-                                        onClick={toggleAnalysis}
-                                        aria-expanded={analysisOpen}
-                                        aria-controls="market-analysis-body"
-                                        title={analysisOpen ? 'Collapse panel' : 'Expand panel'}
-                                        className="flex items-center gap-2 group"
+                                        type="button"
+                                        onClick={() => setIndexMenuOpen(open => !open)}
+                                        aria-label="Choose market index"
+                                        aria-expanded={indexMenuOpen}
+                                        title="Choose market index"
+                                        className={`min-w-0 max-w-[55%] min-h-11 inline-flex items-center gap-1 rounded-lg px-2 text-left text-sm font-semibold transition-colors ${indexMenuOpen ? "bg-accent/10 text-accent" : "text-fg hover:bg-zinc-100 dark:hover:bg-white/10"}`}
                                     >
-                                        <h2 className="text-lg sm:text-2xl font-black italic uppercase tracking-tighter text-zinc-900 dark:text-white leading-none whitespace-nowrap group-hover:text-blue-600 transition-colors">Market Analysis</h2>
-                                        <ChevronDown
-                                            className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-zinc-400 group-hover:text-blue-600 transition-all duration-300 ${analysisOpen ? '' : '-rotate-90'}`}
-                                            strokeWidth={3}
-                                        />
+                                        <span className="min-w-0 truncate">{activeIndex?.name || "Index"}</span>
+                                        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${indexMenuOpen ? "rotate-180" : ""}`} strokeWidth={2.5} aria-hidden />
                                     </button>
-                                    <p className="text-[10px] sm:text-[11px] font-black text-zinc-400 uppercase tracking-widest flex items-center gap-2 whitespace-nowrap">
-                                        <span className="w-1.5 h-1.5 bg-blue-600 rounded-full shrink-0 animate-pulse"></span>
-                                        <span className="sm:hidden">{filteredStocks.length} assets</span>
-                                        <span className="hidden sm:inline">Monitoring {filteredStocks.length} Real-Time Assets</span>
-                                    </p>
-                                    {/* Collapsed: keep the active filters visible so the list is never unexplained */}
-                                    {!analysisOpen && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                                            {activeFilters.length === 0 ? (
-                                                <span className="text-[10px] sm:text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-400">All Market</span>
-                                            ) : activeFilters.map(f => (
-                                                <span key={f} className="text-[10px] sm:text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 max-w-[160px] truncate">{f}</span>
+                                    {activeIndex && (
+                                        <span className="num shrink-0 text-base sm:text-lg font-bold text-fg">{activeIndex.value.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                    )}
+                                    {indexMenuOpen && (
+                                        <div className="card-float absolute left-0 top-12 z-50 w-56 max-w-[calc(100vw-2rem)] p-1.5">
+                                            {indices.map(index => (
+                                                <button
+                                                    key={index.name}
+                                                    type="button"
+                                                    onClick={() => { setSelectedIndex(index); setIndexFilter(index.name); setIndexMenuOpen(false); }}
+                                                    className={`w-full min-h-11 flex items-center justify-between gap-2 rounded-lg px-2.5 text-left text-sm font-medium transition-colors ${activeIndex?.name === index.name ? "bg-accent/10 text-accent" : "text-fg-2 hover:bg-zinc-100 dark:hover:bg-white/10"}`}
+                                                >
+                                                    <span className="truncate">{index.name}</span>
+                                                    <ChangeBadge value={index.changePercent} className="shrink-0 text-xs" />
+                                                </button>
                                             ))}
                                         </div>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-2 w-full sm:w-auto">
-                                    {/* Search lives on this row in every state — there is no second
-                                        row below it. Desktop shows a real field; phones show an icon
-                                        that grows into one on tap, and the view toggle drops its
-                                        labels while it is open so the input has room. */}
-                                    <div className={`relative transition-[flex-grow,width] duration-300 ease-out sm:flex-none sm:w-56 lg:w-64 ${searchExpanded ? 'flex-1' : 'w-9'}`}>
-                                        <Search className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" strokeWidth={3} />
-                                        <input
-                                            ref={searchInputRef}
-                                            type="text"
-                                            value={searchTerm}
-                                            onChange={(e) => setSearchTerm(e.target.value)}
-                                            onFocus={() => setSearchFocused(true)}
-                                            onBlur={() => setSearchFocused(false)}
-                                            placeholder="Search symbol..."
-                                            aria-label="Search symbols"
-                                            title="Search symbols"
-                                            // Collapsed on a phone the field is only 36px wide, so the
-                                            // placeholder's first letter poked out beside the icon —
-                                            // hide it until the field actually opens. Desktop (sm+)
-                                            // always shows a real field, so it keeps its placeholder.
-                                            className={`w-full h-9 sm:h-11 rounded-xl sm:rounded-2xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-black uppercase tracking-widest outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-600/40 pl-8 sm:pl-11 sm:placeholder:text-zinc-500 ${searchExpanded ? 'pr-8 cursor-text placeholder:text-zinc-500' : 'pr-0 cursor-pointer placeholder:text-transparent'} sm:pr-9 sm:cursor-text`}
-                                        />
-                                        {searchTerm && (
-                                            <button
-                                                onMouseDown={(e) => e.preventDefault()}
-                                                onClick={() => { setSearchTerm(""); searchInputRef.current?.focus(); }}
-                                                aria-label="Clear search"
-                                                className={`absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 w-6 h-6 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 ${searchExpanded ? 'flex' : 'hidden sm:flex'}`}
-                                            >
-                                                <X className="w-3.5 h-3.5" strokeWidth={3} />
-                                            </button>
+                                {activeIndex && (
+                                    <div className="flex items-center gap-2 sm:gap-4 shrink-0 text-xs sm:text-sm">
+                                        <span className="hidden sm:inline">
+                                            <ChangeBadge value={activeIndex.change} showArrow={false} format={(v) => v.toFixed(2)} />
+                                        </span>
+                                        <ChangeBadge value={activeIndex.changePercent} variant="pill" />
+                                        {/* Only when the session range is known — "H — / L —" reads as broken. */}
+                                        {(indexDayRange.high != null || indexDayRange.low != null) && (
+                                            <span className="hidden md:inline num text-fg-muted whitespace-nowrap">
+                                                <span className="text-fg-subtle">H</span> {indexDayRange.high != null ? indexDayRange.high.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}
+                                                <span className="mx-1.5 text-fg-subtle">/</span>
+                                                <span className="text-fg-subtle">L</span> {indexDayRange.low != null ? indexDayRange.low.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}
+                                            </span>
                                         )}
                                     </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
-                                    {/* Filters toggle rides the same row on phones; desktop always
-                                        shows the dropdowns so it has no button. */}
-                                    {analysisOpen && (
-                                        <button
-                                            onClick={() => setShowFilters(v => !v)}
-                                            aria-label="Toggle filters"
-                                            aria-expanded={showFilters}
-                                            title="Filters"
-                                            className={`lg:hidden shrink-0 w-9 h-9 flex items-center justify-center rounded-xl border transition-all ${showFilters ? 'bg-blue-600 text-white border-blue-600' : 'bg-zinc-100 dark:bg-white/5 border-zinc-200 dark:border-white/10 text-zinc-500'}`}
+                    {marketStats && (
+                        <div className="border-t border-zinc-200 dark:border-white/10">
+                            <div className="px-3 sm:px-5">
+                                <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-white/10">
+                                    <div className="flex-1 py-2.5 sm:py-3 md:pr-6 space-y-1.5">
+                                        <div className="flex items-center gap-2">
+                                            <span aria-hidden className={`w-2 h-2 rounded-full ${marketStats?.status?.toLowerCase().includes('open') ? 'bg-up animate-pulse' : 'bg-zinc-400 dark:bg-zinc-600'}`}></span>
+                                            <p className="eyebrow">Exchange {marketStats?.status || '—'}</p>
+                                        </div>
+                                        {/* Phones get abbreviated figures — 25,369,263,260 is
+                                            eleven digits of precision nobody reads on a list screen. */}
+                                        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                                            {([
+                                                ["Volume", marketStats.volume],
+                                                ["Value (PKR)", marketStats.value],
+                                                ["Trades", marketStats.trades],
+                                            ] as const).map(([label, v]) => (
+                                                <div key={label}>
+                                                    <dt className="eyebrow">{label}</dt>
+                                                    <dd className="num text-sm font-semibold text-fg">
+                                                        <span className="sm:hidden">{abbreviateCount(v)}</span>
+                                                        <span className="hidden sm:inline">{v}</span>
+                                                    </dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </div>
+                                    <div className="flex-1 py-2.5 sm:py-3 md:pl-6">
+                                        <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                                            <p className="eyebrow">Gainers &amp; losers</p>
+                                            <p className="eyebrow num">{marketStats.total} traded</p>
+                                        </div>
+                                        {/* One stacked advance / unchanged / decline bar on every size. */}
+                                        <div className="flex items-baseline justify-between text-xs font-semibold mb-1.5">
+                                            <span className="text-up num">▲ {marketStats.advanced} <span className="font-normal text-fg-muted hidden sm:inline">up</span></span>
+                                            <span className="text-flat num">{marketStats.unchanged} <span className="font-normal">unchanged</span></span>
+                                            <span className="text-down num"><span className="font-normal text-fg-muted hidden sm:inline">down</span> {marketStats.declined} ▼</span>
+                                        </div>
+                                        <div
+                                            className="flex h-2 rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800"
+                                            role="img"
+                                            aria-label={`${marketStats.advanced} advancing, ${marketStats.unchanged} unchanged, ${marketStats.declined} declining`}
                                         >
-                                            <SlidersHorizontal className="w-4 h-4" strokeWidth={2.5} />
-                                        </button>
-                                    )}
-
-                                    <div className={`flex h-fit bg-zinc-100 dark:bg-white/5 p-1 rounded-xl sm:rounded-2xl border border-zinc-200 dark:border-white/10 ${searchExpanded ? 'shrink-0' : 'flex-1 sm:flex-none'}`}>
-                                        <button
-                                            onClick={() => setViewType('card')}
-                                            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-widest transition-all duration-300 ${viewType === 'card' ? 'bg-white dark:bg-zinc-800 text-blue-600 shadow-xl' : 'text-zinc-400 hover:text-zinc-600'}`}
-                                        >
-                                            <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                                            <span className={labelWhenSearching}>Card</span>
-                                        </button>
-                                        <button
-                                            onClick={() => setViewType('table')}
-                                            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-widest transition-all duration-300 ${viewType === 'table' ? 'bg-white dark:bg-zinc-800 text-blue-600 shadow-xl' : 'text-zinc-400 hover:text-zinc-600'}`}
-                                        >
-                                            <Table className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                                            <span className={labelWhenSearching}>Table</span>
-                                        </button>
-                                        {/* Heatmap needs width to be legible — desktop only. */}
-                                        <button
-                                            onClick={() => setViewType('heatmap')}
-                                            className={`hidden sm:flex flex-1 sm:flex-none items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-widest transition-all duration-300 ${viewType === 'heatmap' ? 'bg-white dark:bg-zinc-800 text-blue-600 shadow-xl' : 'text-zinc-400 hover:text-zinc-600'}`}
-                                        >
-                                            <Grid3x3 className="w-3.5 h-3.5" strokeWidth={2.5} /> Heatmap
-                                        </button>
+                                            <div className="bg-up" style={{ width: `${breadthSplit.adv}%` }} />
+                                            <div className="bg-flat/50" style={{ width: `${breadthSplit.unch}%` }} />
+                                            <div className="bg-down" style={{ width: `${breadthSplit.dec}%` }} />
+                                        </div>
                                     </div>
                                 </div>
                             </div>
+                        </div>
+                    )}
+                </div>
+            </PageHeader>
 
-                            {/* Filter dropdowns — collapsible on mobile, always shown on desktop */}
-                            {/* One column on phones: two 150px columns clipped the option
-                                text ("Sectors: Global…") halfway through. */}
-                            <div id="market-analysis-body" className={`${analysisOpen ? (showFilters ? 'grid' : 'hidden') : 'hidden'} ${analysisOpen ? 'lg:grid' : ''} grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4`}>
-                                <div className="relative group">
-                                    <select
-                                        value={indexFilter || "all"}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            setIndexFilter(val);
-                                            const idxObj = indices.find(i => i.name === val);
-                                            setSelectedIndex(idxObj || null);
-                                        }}
-                                        className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-2xl pl-4 sm:pl-6 pr-10 py-3 sm:py-4 text-[11px] sm:text-xs font-black uppercase tracking-widest truncate appearance-none outline-none focus:ring-2 focus:ring-blue-600 transition-all cursor-pointer"
-                                    >
-                                        <option value="all">Index: All Market</option>
-                                        {indices.map(idx => (
-                                            <option key={idx.name} value={idx.name}>{idx.name}</option>
+            <main className={`px-4 sm:px-8 py-5 sm:py-8 page-shell mx-auto w-full space-y-5 sm:space-y-8 ${compareStocks.length > 0 ? 'pb-64' : ''}`}>
+                {loadError && <LoadErrorBanner hasData={stocks.length > 0} what="PSX stocks" onRetry={() => load(true)} />}
+                {/* gap-* rather than space-y-*: the filter panels below collapse to
+                    display:none on phones, and space-y still reserved their margin,
+                    leaving dead space under the Filters button. */}
+                <div className={`card transition-all ${analysisOpen ? 'p-4 sm:p-6 flex flex-col gap-4 sm:gap-6' : 'px-4 sm:px-6 py-3.5 sm:py-5'}`}>
+                    <div className={`w-full ${analysisOpen ? 'flex flex-col gap-4 sm:gap-5' : ''}`}>
+                        {/* flex-wrap: between sm and lg the title and the control
+                            group together are wider than the row; the controls drop
+                            to their own line instead of squeezing the heading. */}
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+                            <div className="min-w-0 sm:shrink-0 [&>div:first-child]:mb-0">
+                                <SectionHeader
+                                    title={
+                                        <button
+                                            type="button"
+                                            onClick={toggleAnalysis}
+                                            aria-expanded={analysisOpen}
+                                            aria-controls="market-analysis-body"
+                                            title={analysisOpen ? 'Hide filters' : 'Show filters'}
+                                            className="inline-flex items-center gap-1.5 min-h-11 hover:text-accent transition-colors"
+                                        >
+                                            Browse stocks
+                                            <ChevronDown aria-hidden className={`w-4 h-4 shrink-0 text-fg-subtle transition-transform duration-300 ${analysisOpen ? '' : '-rotate-90'}`} strokeWidth={2.5} />
+                                        </button>
+                                    }
+                                    subtitle={<span className="num">{filteredStocks.length} stocks</span>}
+                                />
+                                {/* Collapsed: keep the active filters visible so the list is never unexplained */}
+                                {!analysisOpen && (
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                                        {activeFilters.length === 0 ? (
+                                            <span className="text-xs font-medium px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 text-fg-muted">All stocks</span>
+                                        ) : activeFilters.map(f => (
+                                            <span key={f} className="text-xs font-medium px-2 py-1 rounded-lg bg-accent/10 text-accent max-w-[160px] truncate">{f}</span>
                                         ))}
-                                    </select>
-                                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400 text-[11px]">▼</div>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                                {/* Search lives on this row in every state. Desktop shows a
+                                    real field; phones show an icon that grows into one on tap,
+                                    and the view toggle drops its labels while it is open. */}
+                                <div className={`relative transition-[flex-grow,width] duration-300 ease-out sm:flex-none sm:w-56 lg:w-64 ${searchExpanded ? 'flex-1' : 'w-11'}`}>
+                                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" strokeWidth={2.5} aria-hidden />
+                                    <input
+                                        ref={searchInputRef}
+                                        type="text"
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        onFocus={() => setSearchFocused(true)}
+                                        onBlur={() => setSearchFocused(false)}
+                                        placeholder="Search symbol…"
+                                        aria-label="Search symbols"
+                                        title="Search symbols"
+                                        // Collapsed on a phone the field is only 44px wide, so the
+                                        // placeholder would poke out beside the icon — hide it
+                                        // until the field actually opens.
+                                        className={`field pl-10 sm:placeholder:text-fg-subtle ${searchExpanded ? 'pr-10 cursor-text placeholder:text-fg-subtle' : 'pr-0 cursor-pointer placeholder:text-transparent'} sm:pr-10 sm:cursor-text`}
+                                    />
+                                    {searchTerm && (
+                                        <button
+                                            type="button"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => { setSearchTerm(""); searchInputRef.current?.focus(); }}
+                                            aria-label="Clear search"
+                                            className={`absolute right-0.5 top-1/2 -translate-y-1/2 w-10 h-10 items-center justify-center rounded-lg text-fg-subtle hover:text-fg-2 ${searchExpanded ? 'flex' : 'hidden sm:flex'}`}
+                                        >
+                                            <X className="w-4 h-4" strokeWidth={2.5} />
+                                        </button>
+                                    )}
                                 </div>
 
-                                <div className="relative group">
-                                    <select
-                                        value={filter}
-                                        onChange={(e) => setFilter(e.target.value)}
-                                        className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-2xl pl-4 sm:pl-6 pr-10 py-3 sm:py-4 text-[11px] sm:text-xs font-black uppercase tracking-widest truncate appearance-none outline-none focus:ring-2 focus:ring-blue-600 transition-all cursor-pointer"
+                                {/* Filters toggle rides the same row on phones; desktop always
+                                    shows the dropdowns so it has no button. */}
+                                {analysisOpen && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowFilters(v => !v)}
+                                        aria-label="Toggle filters"
+                                        aria-expanded={showFilters}
+                                        title="Filters"
+                                        className={`lg:hidden shrink-0 w-11 h-11 flex items-center justify-center rounded-xl border transition-colors ${showFilters ? 'bg-accent text-white border-transparent' : 'bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10 text-fg-muted'}`}
                                     >
-                                        <option value="all">Sectors: Global</option>
-                                        {sectors.filter(s => s !== 'All').map(s => <option key={s} value={s}>{s}</option>)}
-                                    </select>
-                                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400 text-[11px]">▼</div>
-                                </div>
+                                        <SlidersHorizontal className="w-4 h-4" strokeWidth={2.5} />
+                                    </button>
+                                )}
 
-                                {/* Span must track the column count — a hard col-span-2 in a
-                                    one-column grid spawns an implicit column and collapses
-                                    its siblings to zero width. */}
-                                <div className="relative group col-span-1 sm:col-span-2 lg:col-span-1">
-                                    <select
-                                        value={categoryFilter}
-                                        onChange={(e) => setCategoryFilter(e.target.value)}
-                                        className="w-full bg-zinc-50 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-2xl pl-4 sm:pl-6 pr-10 py-3 sm:py-4 text-[11px] sm:text-xs font-black uppercase tracking-widest truncate appearance-none outline-none focus:ring-2 focus:ring-blue-600 transition-all cursor-pointer"
-                                    >
-                                        <option value="all">Market View: General</option>
-                                        <option value="gainers">Top Performers</option>
-                                        <option value="active">High Liquidity</option>
-                                        <option value="losers">Market Decliners</option>
-                                    </select>
-                                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400 text-[11px]">▼</div>
+                                <div className={`segmented ${searchExpanded ? 'shrink-0' : 'flex-1 sm:flex-none'}`} role="group" aria-label="View">
+                                    <button type="button" aria-pressed={viewType === 'card'} onClick={() => setViewType('card')} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 max-sm:min-h-10">
+                                        <LayoutGrid className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden />
+                                        <span className={labelWhenSearching}>Cards</span>
+                                    </button>
+                                    <button type="button" aria-pressed={viewType === 'table'} onClick={() => setViewType('table')} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 max-sm:min-h-10">
+                                        <Table className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden />
+                                        <span className={labelWhenSearching}>Table</span>
+                                    </button>
+                                    {/* Heatmap needs width to be legible — desktop only. */}
+                                    <button type="button" aria-pressed={viewType === 'heatmap'} onClick={() => setViewType('heatmap')} className="hidden sm:inline-flex items-center justify-center gap-1.5">
+                                        <Grid3x3 className="w-4 h-4" strokeWidth={2} aria-hidden /> Heatmap
+                                    </button>
                                 </div>
                             </div>
+                        </div>
+
+                        {/* Filter dropdowns — collapsible on mobile, always shown on desktop.
+                            One column on phones so option text isn't clipped. */}
+                        <div id="market-analysis-body" className={`${analysisOpen ? (showFilters ? 'grid' : 'hidden') : 'hidden'} ${analysisOpen ? 'lg:grid' : ''} grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4`}>
+                            <label className="block">
+                                <span className="eyebrow block mb-1.5">Index</span>
+                                <select
+                                    value={indexFilter || "all"}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setIndexFilter(val);
+                                        const idxObj = indices.find(i => i.name === val);
+                                        setSelectedIndex(idxObj || null);
+                                    }}
+                                    className="field truncate cursor-pointer"
+                                >
+                                    <option value="all">All stocks</option>
+                                    {indices.map(idx => (
+                                        <option key={idx.name} value={idx.name}>{idx.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+
+                            <label className="block">
+                                <span className="eyebrow block mb-1.5">Sector</span>
+                                <select
+                                    value={filter}
+                                    onChange={(e) => setFilter(e.target.value)}
+                                    className="field truncate cursor-pointer"
+                                >
+                                    <option value="all">All sectors</option>
+                                    {sectors.filter(s => s !== 'All').map(s => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                            </label>
+
+                            {/* Span must track the column count — a hard col-span-2 in a
+                                one-column grid spawns an implicit column. */}
+                            <label className="block col-span-1 sm:col-span-2 lg:col-span-1">
+                                <span className="eyebrow block mb-1.5">Show</span>
+                                <select
+                                    value={categoryFilter}
+                                    onChange={(e) => setCategoryFilter(e.target.value)}
+                                    className="field truncate cursor-pointer"
+                                >
+                                    <option value="all">All</option>
+                                    <option value="gainers">Top gainers</option>
+                                    <option value="active">Most active</option>
+                                    <option value="losers">Top losers</option>
+                                </select>
+                            </label>
                         </div>
                     </div>
 
-                    <div className={`${analysisOpen ? (showFilters ? 'flex' : 'hidden') : 'hidden'} ${analysisOpen ? 'lg:flex' : ''} flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-6 pt-4 sm:pt-6 border-t border-zinc-100 dark:border-white/5`}>
+                    <div className={`${analysisOpen ? (showFilters ? 'flex' : 'hidden') : 'hidden'} ${analysisOpen ? 'lg:flex' : ''} flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-6 pt-4 border-t border-zinc-100 dark:border-white/5`}>
                         <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar py-1 -mx-1 px-1 w-full lg:w-auto">
-                            <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] whitespace-nowrap shrink-0">
-                                <span className="sm:hidden">Watchlist:</span>
-                                <span className="hidden sm:inline">Watchlist Monitor:</span>
-                            </span>
-                            <button
-                                onClick={() => setActiveWatchlistId(null)}
-                                className={`shrink-0 whitespace-nowrap px-4 sm:px-5 py-2 min-h-[34px] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${!activeWatchlistId ? 'bg-blue-600 text-white shadow-lg' : 'bg-zinc-100 dark:bg-white/5 text-zinc-500 hover:text-zinc-300'}`}
-                            >
-                                Total Market
-                            </button>
-                            {watchlists.map(wl => (
-                                <button
-                                    key={wl._id}
-                                    onClick={() => setActiveWatchlistId(wl._id)}
-                                    className={`shrink-0 px-4 sm:px-5 py-2 min-h-[34px] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap flex items-center gap-2 ${activeWatchlistId === wl._id ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'bg-zinc-100 dark:bg-white/5 text-zinc-500 hover:text-zinc-300'}`}
-                                >
-                                    <Folder className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} /> <span className="max-w-[9rem] truncate">{wl.name}</span>
+                            <span className="eyebrow whitespace-nowrap shrink-0">Watchlist</span>
+                            <div className="segmented shrink-0" role="group" aria-label="Watchlist">
+                                <button type="button" aria-pressed={!activeWatchlistId} onClick={() => setActiveWatchlistId(null)} className="max-sm:min-h-10">
+                                    All stocks
                                 </button>
-                            ))}
+                                {watchlists.map(wl => (
+                                    <button
+                                        type="button"
+                                        key={wl._id}
+                                        aria-pressed={activeWatchlistId === wl._id}
+                                        onClick={() => setActiveWatchlistId(wl._id)}
+                                        className="inline-flex items-center gap-1.5 max-sm:min-h-10"
+                                    >
+                                        <Folder className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden /> <span className="max-w-[9rem] truncate">{wl.name}</span>
+                                    </button>
+                                ))}
+                            </div>
                             <button
+                                type="button"
                                 onClick={() => setIsCreatingWatchlist(!isCreatingWatchlist)}
-                                className="shrink-0 whitespace-nowrap px-4 sm:px-5 py-2 min-h-[34px] rounded-xl text-[10px] font-black uppercase tracking-widest border border-dashed border-zinc-300 dark:border-white/10 text-zinc-400 hover:border-blue-500 hover:text-blue-500 transition-all"
+                                aria-expanded={isCreatingWatchlist}
+                                className="btn btn-ghost btn-sm shrink-0 max-sm:min-h-11"
                             >
-                                + Create New
+                                <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden /> New list
                             </button>
                         </div>
 
-                        {/* Chips rather than bare 9px labels — these were well under a
-                            comfortable tap target and read as static text. */}
-                        <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 sm:gap-4 shrink-0 w-full sm:w-auto">
+                        <div className="flex items-center justify-end gap-1 shrink-0 w-full sm:w-auto">
                             <button
+                                type="button"
                                 onClick={() => { setCompareMode(m => !m); if (compareMode) setCompareSymbols([]); }}
-                                className={`inline-flex items-center justify-center gap-1 px-2 py-2 min-h-[36px] rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors bg-zinc-100 dark:bg-white/5 sm:bg-transparent sm:dark:bg-transparent sm:px-0 sm:py-0 sm:min-h-0 ${compareMode ? 'text-blue-600' : 'text-zinc-400 hover:text-blue-600'}`}
+                                aria-pressed={compareMode}
+                                className={`btn btn-sm max-sm:min-h-11 mr-auto sm:mr-1 ${compareMode ? 'btn-secondary text-accent' : 'btn-ghost'}`}
                                 title="Select cards to compare side by side"
                             >
-                                <Scale className="w-3 h-3 shrink-0" strokeWidth={2.5} /> Compare{compareMode ? ' On' : ''}
+                                <Scale className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden /> Compare
                             </button>
                             <button
+                                type="button"
                                 onClick={exportCSV}
-                                className="inline-flex items-center justify-center gap-1 px-2 py-2 min-h-[36px] rounded-xl text-[10px] font-black text-zinc-400 hover:text-blue-600 uppercase tracking-widest transition-colors bg-zinc-100 dark:bg-white/5 sm:bg-transparent sm:dark:bg-transparent sm:px-0 sm:py-0 sm:min-h-0"
-                                title="Export the current filtered view to CSV"
+                                className="btn-icon"
+                                aria-label="Export the current view to CSV"
+                                title="Export CSV"
                             >
-                                <Download className="w-3 h-3 shrink-0" strokeWidth={2.5} /> <span className="sm:hidden">CSV</span><span className="hidden sm:inline">Export CSV</span>
+                                <Download aria-hidden />
                             </button>
                             <button
-                                onClick={() => { setFilter('all'); setCategoryFilter('all'); setIndexFilter('all'); setSelectedIndex(null); setSearchTerm(""); }}
-                                className="inline-flex items-center justify-center gap-1 px-2 py-2 min-h-[36px] rounded-xl text-[10px] font-black text-blue-600 hover:text-red-500 uppercase tracking-widest transition-colors bg-zinc-100 dark:bg-white/5 sm:bg-transparent sm:dark:bg-transparent sm:px-0 sm:py-0 sm:min-h-0"
-                                title="Clear all filters"
+                                type="button"
+                                onClick={resetFilters}
+                                className="btn-icon"
+                                aria-label="Reset filters"
+                                title="Reset filters"
                             >
-                                <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2.5} /> <span className="sm:hidden">Reset</span><span className="hidden sm:inline">Reset Pipeline</span>
+                                <RotateCcw aria-hidden />
                             </button>
                         </div>
                     </div>
 
                     {analysisOpen && isCreatingWatchlist && (
-                        <div className="flex gap-2 p-3 bg-blue-600 text-white rounded-2xl animate-in zoom-in-95 duration-200">
+                        <div className="card-inset flex flex-wrap sm:flex-nowrap gap-2 p-3 animate-in zoom-in-95 duration-200">
                             <input
                                 type="text"
-                                placeholder="Snapshot Name..."
+                                placeholder="List name"
+                                aria-label="New watchlist name"
                                 value={newWatchlistName}
                                 onChange={(e) => setNewWatchlistName(e.target.value)}
-                                className="flex-1 bg-white/20 border-none rounded-xl px-4 py-2 text-xs font-black placeholder:text-white/50 focus:ring-0 outline-none"
+                                className="field flex-1 min-w-0"
                                 onKeyPress={(e) => e.key === 'Enter' && handleCreateWatchlist()}
                             />
-                            <button onClick={handleCreateWatchlist} className="bg-white text-blue-600 px-6 py-2 rounded-xl text-xs font-black hover:bg-zinc-100 transition-all uppercase">Save</button>
-                            <button onClick={() => setIsCreatingWatchlist(false)} className="px-4 py-2 text-white/80 hover:text-white"><X className="w-4 h-4" strokeWidth={2.5} /></button>
+                            <button type="button" onClick={handleCreateWatchlist} className="btn btn-primary btn-lg">Save</button>
+                            <button type="button" onClick={() => setIsCreatingWatchlist(false)} aria-label="Cancel" className="btn btn-ghost btn-lg px-3"><X className="w-4 h-4" strokeWidth={2.5} /></button>
                         </div>
                     )}
                 </div>
 
-                {/* Explorer Results Area */}
-                <div className="space-y-6 sm:space-y-12 min-h-[400px] sm:min-h-[800px]">
+                {/* Results */}
+                <div className="space-y-6 sm:space-y-8 min-h-[400px] sm:min-h-[800px]">
                     {viewType === 'heatmap' ? (
                         <SectorHeatmap
                             stocks={filteredStocks}
@@ -946,7 +913,7 @@ function StocksContent() {
                         />
                     ) : viewType === 'card' ? (
                         <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-500">
-                            <div className="card-grid gap-2 sm:gap-6 px-1">
+                            <div className="card-grid gap-2 sm:gap-6">
                                 {paginatedStocks.map((stock) => (
                                     <StockCard
                                         key={stock.symbol}
@@ -965,91 +932,75 @@ function StocksContent() {
                                     />
                                 ))}
                                 {filteredStocks.length === 0 && (
-                                    <div className="card-empty col-span-full py-48 text-center">
-                                        <SearchX className="w-10 h-10 mx-auto mb-4 text-zinc-400" strokeWidth={1.5} />
-                                        <p className="text-zinc-500 font-black uppercase tracking-widest text-[11px]">No matching scripts found</p>
-                                    </div>
+                                    <div className="card-empty col-span-full py-24 sm:py-40 text-center">{emptyState}</div>
                                 )}
                             </div>
 
                             {/* Infinite scroll sentinel + counter */}
                             {filteredStocks.length > 0 && (
-                                <div ref={loadMoreRef} className="pt-6 flex flex-col items-center gap-2">
-                                    {visibleCount < filteredStocks.length ? (
-                                        <>
-                                            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                                            <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">Loading more · {Math.min(visibleCount, filteredStocks.length)} / {filteredStocks.length}</p>
-                                        </>
-                                    ) : (
-                                        <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">All {filteredStocks.length} assets loaded</p>
-                                    )}
-                                </div>
+                                <div ref={loadMoreRef} className="pt-4 flex flex-col items-center gap-2">{loadMoreStatus}</div>
                             )}
                         </div>
                     ) : (
-                        <div className="bg-white dark:bg-app-dark rounded-[2.5rem] border border-zinc-200 dark:border-white/5 overflow-hidden shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-                            <div className="overflow-x-auto custom-scrollbar">
-                                <table className="w-full text-left text-[11px] border-collapse">
+                        <div className="card overflow-hidden animate-in fade-in duration-500">
+                            <div className="table-scroll">
+                                <table className="data-table">
                                     <thead>
-                                        <tr className="bg-zinc-50 dark:bg-white/5 text-zinc-500">
-                                            {/* Company and Signal are gone: the name now sits under the
-                                                symbol, and the freed width goes to today's Low/High,
-                                                which show from tablet up. */}
-                                            <th onClick={() => requestSort('symbol')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors">Symbol <SortIcon column="symbol" /></th>
-                                            <th onClick={() => requestSort('currentPrice')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors text-right">Price <SortIcon column="currentPrice" /></th>
-                                            <th onClick={() => requestSort('changePercent')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors text-right">Change <SortIcon column="changePercent" /></th>
-                                            <th onClick={() => requestSort('low')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors text-right hidden sm:table-cell">Low <SortIcon column="low" /></th>
-                                            <th onClick={() => requestSort('high')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors text-right hidden sm:table-cell">High <SortIcon column="high" /></th>
-                                            <th className="p-3 sm:p-6 font-black uppercase tracking-widest text-center hidden lg:table-cell">Day Range</th>
-                                            <th onClick={() => requestSort('volume')} className="p-3 sm:p-6 font-black uppercase tracking-widest cursor-pointer hover:text-blue-500 transition-colors text-right hidden md:table-cell">Volume <SortIcon column="volume" /></th>
-                                            <th className="p-3 sm:p-6 font-black uppercase tracking-widest text-right hidden lg:table-cell">Action</th>
+                                        <tr>
+                                            {/* Company sits under the symbol; the width goes to
+                                                today's Low/High, which show from tablet up. */}
+                                            <th onClick={() => requestSort('symbol')} aria-sort={ariaSort('symbol')} className={sortableTh}>Symbol <SortIcon column="symbol" /></th>
+                                            <th onClick={() => requestSort('currentPrice')} aria-sort={ariaSort('currentPrice')} className={`num ${sortableTh}`}>Price <SortIcon column="currentPrice" /></th>
+                                            <th onClick={() => requestSort('changePercent')} aria-sort={ariaSort('changePercent')} className={`num ${sortableTh}`}>Change <SortIcon column="changePercent" /></th>
+                                            <th onClick={() => requestSort('low')} aria-sort={ariaSort('low')} className={`num ${sortableTh} hidden sm:table-cell`}>Low <SortIcon column="low" /></th>
+                                            <th onClick={() => requestSort('high')} aria-sort={ariaSort('high')} className={`num ${sortableTh} hidden sm:table-cell`}>High <SortIcon column="high" /></th>
+                                            <th className="text-center hidden lg:table-cell">Day range</th>
+                                            <th onClick={() => requestSort('volume')} aria-sort={ariaSort('volume')} className={`num ${sortableTh} hidden md:table-cell`}>Volume <SortIcon column="volume" /></th>
+                                            <th className="num hidden lg:table-cell"><span className="sr-only">Action</span></th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
+                                    <tbody>
                                         {paginatedStocks.map((stock) => (
-                                            <tr key={stock.symbol} onClick={() => router.push(`/stocks/${stock.symbol.toLowerCase()}`)} className="hover:bg-blue-500/5 transition-all group cursor-pointer">
-                                                <td className="p-3 sm:p-6">
-                                                    <div className="flex flex-col gap-1 min-w-0">
-                                                        <span className="w-fit px-2.5 py-1 sm:px-3 sm:py-1.5 bg-zinc-100 dark:bg-white/10 rounded-lg font-black group-hover:bg-blue-600 group-hover:text-white transition-all duration-300">{stock.symbol}</span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-tight truncate max-w-[130px] sm:max-w-[190px]">{stock.name}</span>
+                                            <tr key={stock.symbol} onClick={() => router.push(`/stocks/${stock.symbol.toLowerCase()}`)} className="group cursor-pointer">
+                                                <td>
+                                                    <div className="flex flex-col gap-0.5 min-w-0">
+                                                        <span className="font-semibold text-fg group-hover:text-accent transition-colors">{stock.symbol}</span>
+                                                        <span className="text-xs text-fg-muted truncate max-w-[130px] sm:max-w-[200px]">{stock.name}</span>
                                                     </div>
                                                 </td>
-                                                <td className="p-3 sm:p-6 font-mono font-black text-right text-sm">{stock.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                <td className={`p-3 sm:p-6 font-black text-right text-sm ${stock.changePercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                    {stock.changePercent >= 0 ? '▲' : '▼'}{Math.abs(stock.changePercent).toFixed(2)}%
+                                                <td className="num font-semibold text-sm whitespace-nowrap">
+                                                    <span className="text-xs font-normal text-fg-subtle mr-1">Rs</span>{fmtPrice(stock.currentPrice)}
                                                 </td>
-                                                <td className="p-3 sm:p-6 font-mono text-right text-sm text-red-500/80 hidden sm:table-cell tabular-nums">
-                                                    {stock.low > 0 ? stock.low.toLocaleString(undefined, { minimumFractionDigits: 2 }) : '—'}
+                                                <td className="num"><ChangeBadge value={stock.changePercent} className="text-sm" /></td>
+                                                <td className="num text-fg-muted hidden sm:table-cell">
+                                                    {stock.low > 0 ? fmtPrice(stock.low) : '—'}
                                                 </td>
-                                                <td className="p-3 sm:p-6 font-mono text-right text-sm text-green-500/80 hidden sm:table-cell tabular-nums">
-                                                    {stock.high > 0 ? stock.high.toLocaleString(undefined, { minimumFractionDigits: 2 }) : '—'}
+                                                <td className="num text-fg-muted hidden sm:table-cell">
+                                                    {stock.high > 0 ? fmtPrice(stock.high) : '—'}
                                                 </td>
-                                                <td className="p-3 sm:p-6 hidden lg:table-cell">
+                                                <td className="hidden lg:table-cell">
                                                     {(() => {
                                                         const pos = dayRangePosition(stock.low, stock.high, stock.currentPrice);
-                                                        if (pos == null) return <div className="text-center text-zinc-300 dark:text-zinc-700">—</div>;
+                                                        if (pos == null) return <div className="text-center text-fg-subtle">—</div>;
                                                         return (
                                                             <div className="min-w-[90px]" title={`${pos.toFixed(0)}% of today's range`}>
-                                                                <div className="relative h-1.5 rounded-full bg-gradient-to-r from-red-500/30 via-zinc-300 dark:via-zinc-700 to-green-500/30">
-                                                                    <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-blue-600 border-2 border-white dark:border-zinc-900" style={{ left: `${pos}%` }}></div>
+                                                                <div className="relative h-1.5 rounded-full bg-gradient-to-r from-down/30 via-zinc-300 dark:via-zinc-700 to-up/30">
+                                                                    <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-accent border-2 border-white dark:border-zinc-900" style={{ left: `${pos}%` }}></div>
                                                                 </div>
-                                                                <div className="text-[10px] font-bold text-zinc-400 text-center mt-1 tabular-nums">{pos.toFixed(0)}%</div>
+                                                                <div className="num text-[11px] text-fg-muted text-center mt-1">{pos.toFixed(0)}%</div>
                                                             </div>
                                                         );
                                                     })()}
                                                 </td>
-                                                <td className="p-3 sm:p-6 font-mono text-zinc-500 dark:text-zinc-500 text-right group-hover:text-zinc-300 hidden md:table-cell">{stock.volume}</td>
-                                                <td className="p-3 sm:p-6 text-right hidden lg:table-cell">
-                                                    <button onClick={(e) => { e.stopPropagation(); router.push(`/stocks/${stock.symbol.toLowerCase()}`); }} className="text-[11px] font-black uppercase bg-blue-600 text-white px-5 py-2.5 rounded-xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-blue-600/20">Analyze</button>
+                                                <td className="num text-fg-muted hidden md:table-cell">{stock.volume}</td>
+                                                <td className="num hidden lg:table-cell">
+                                                    <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/stocks/${stock.symbol.toLowerCase()}`); }} className="btn btn-secondary btn-sm">View</button>
                                                 </td>
                                             </tr>
                                         ))}
                                         {filteredStocks.length === 0 && (
                                             <tr>
-                                                <td colSpan={8} className="py-24 text-center">
-                                                    <SearchX className="w-10 h-10 mx-auto mb-4 text-zinc-400" strokeWidth={1.5} />
-                                                    <p className="text-zinc-500 font-black uppercase tracking-widest text-[11px]">No matching scripts found</p>
-                                                </td>
+                                                <td colSpan={8} className="py-20 text-center">{emptyState}</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -1058,21 +1009,12 @@ function StocksContent() {
 
                             {/* Infinite scroll sentinel + counter */}
                             {filteredStocks.length > 0 && (
-                                <div ref={loadMoreRef} className="px-4 sm:px-8 py-6 bg-zinc-50 dark:bg-[#080808] border-t border-zinc-200 dark:border-white/5 flex flex-col items-center gap-2">
-                                    {visibleCount < filteredStocks.length ? (
-                                        <>
-                                            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                                            <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">Loading more · {Math.min(visibleCount, filteredStocks.length)} / {filteredStocks.length}</p>
-                                        </>
-                                    ) : (
-                                        <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">All {filteredStocks.length} assets loaded</p>
-                                    )}
-                                </div>
+                                <div ref={loadMoreRef} className="card-inset m-3 sm:m-4 px-4 py-5 flex flex-col items-center gap-2">{loadMoreStatus}</div>
                             )}
                         </div>
                     )}
                 </div>
-            </div>
+            </main>
 
             {compareMode && (
                 <CompareTray
@@ -1087,15 +1029,6 @@ function StocksContent() {
                 @keyframes loading {
                     0% { transform: translateX(-100%); }
                     100% { transform: translateX(100%); }
-                }
-                .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-                .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-                .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: rgba(0, 0, 0, 0.1);
-                    border-radius: 10px;
-                }
-                .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: rgba(255, 255, 255, 0.05);
                 }
                 .no-scrollbar::-webkit-scrollbar { display: none; }
                 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

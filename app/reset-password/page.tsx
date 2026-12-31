@@ -85,14 +85,14 @@ function ResetPasswordForm() {
         }
     };
 
-    const inputCls = "w-full pl-10 pr-11 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white placeholder-zinc-400 outline-none focus:ring-2 focus:ring-blue-500 transition-all";
-    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none";
+    const inputCls = "field pl-10 pr-11 placeholder:text-fg-subtle";
+    const iconCls = "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none";
 
     if (state.kind === "checking") {
         return (
             <AuthCard title="Checking your link" subtitle="One moment">
                 <div className="py-8 flex justify-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
                 </div>
             </AuthCard>
         );
@@ -101,12 +101,12 @@ function ResetPasswordForm() {
     if (state.kind === "invalid") {
         return (
             <AuthCard title="Link expired" subtitle="Reset links are single-use and short-lived">
-                <p className="flex items-start gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2.5 mb-4">
+                <p className="flex items-start gap-2 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2.5 mb-4">
                     <TriangleAlert className="w-4 h-4 shrink-0 mt-px" strokeWidth={2.5} /> {state.error}
                 </p>
                 <Link
                     href="/forgot-password"
-                    className="w-full flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-[0.98]"
+                    className="btn btn-primary btn-lg w-full"
                 >
                     Request a new code
                 </Link>
@@ -118,15 +118,15 @@ function ResetPasswordForm() {
         return (
             <AuthCard title="Password updated" subtitle="Taking you to sign in…">
                 <div className="py-4 flex flex-col items-center text-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 flex items-center justify-center">
-                        <Check className="w-6 h-6 text-emerald-500" strokeWidth={3} />
+                    <div className="w-12 h-12 rounded-2xl bg-up/15 flex items-center justify-center">
+                        <Check className="w-6 h-6 text-up" strokeWidth={3} aria-hidden />
                     </div>
-                    <p className="text-[11px] font-bold text-zinc-500">
+                    <p className="text-sm text-fg-muted">
                         Sign in with your new password. The reset link has been used up.
                     </p>
                     <Link
                         href="/login?reset=1"
-                        className="w-full flex items-center justify-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-[0.98]"
+                        className="btn btn-primary btn-lg w-full"
                     >
                         Go to sign in
                     </Link>
@@ -138,19 +138,25 @@ function ResetPasswordForm() {
     return (
         <AuthCard title="Set a new password" subtitle={`For ${state.email}`}>
             <form onSubmit={onSubmit} className="space-y-3">
+                <label htmlFor="reset-password" className="block text-sm font-medium text-fg-2">
+                    New password
+                </label>
                 <PasswordField
+                    id="reset-password"
                     value={password}
                     onChange={setPassword}
-                    ariaLabel="New password, at least 8 characters"
                     placeholder="At least 8 characters"
                     autoComplete="new-password"
                     className={inputCls}
                     leading={<Lock className={iconCls} strokeWidth={2.5} />}
                 />
+                <label htmlFor="reset-password-confirm" className="block text-sm font-medium text-fg-2">
+                    Confirm new password
+                </label>
                 <PasswordField
+                    id="reset-password-confirm"
                     value={confirmPassword}
                     onChange={setConfirmPassword}
-                    ariaLabel="Confirm new password"
                     placeholder="Verify password"
                     autoComplete="new-password"
                     className={inputCls}
@@ -158,15 +164,15 @@ function ResetPasswordForm() {
                 />
 
                 {confirmPassword.length > 0 && (
-                    <p role="status" className={`text-[11px] font-black uppercase tracking-widest flex items-center gap-1 ${password === confirmPassword ? "text-emerald-500" : "text-amber-500"}`}>
+                    <p role="status" className={`text-xs font-medium flex items-center gap-1 ${password === confirmPassword ? "text-up" : "text-down"}`}>
                         {password === confirmPassword
-                            ? <><Check className="w-3 h-3" strokeWidth={3} /> Passwords match</>
+                            ? <><Check className="w-3.5 h-3.5" strokeWidth={3} /> Passwords match</>
                             : <>Passwords don&apos;t match yet</>}
                     </p>
                 )}
 
                 {error && (
-                    <p role="alert" className="text-[11px] font-bold text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                    <p role="alert" className="text-xs font-medium text-down bg-down/10 border border-down/20 rounded-xl px-3 py-2">
                         {error}
                     </p>
                 )}
@@ -174,9 +180,9 @@ function ResetPasswordForm() {
                 <button
                     type="submit"
                     disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-widest rounded-xl transition-all active:scale-[0.98]"
+                    className="btn btn-primary btn-lg w-full"
                 >
-                    {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={3} />}
+                    {busy && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2.5} />}
                     Reset password
                 </button>
             </form>
@@ -191,7 +197,7 @@ export default function ResetPasswordPage() {
             fallback={
                 <AuthCard title="Checking your link" subtitle="One moment">
                     <div className="py-8 flex justify-center">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
                     </div>
                 </AuthCard>
             }

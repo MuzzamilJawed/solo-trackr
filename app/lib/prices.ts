@@ -113,7 +113,7 @@ export function priceInAny(
 export const convert = (amt: number, from: "PKR" | "USD", to: "PKR" | "USD", rate: number): number =>
     from === to ? amt : from === "USD" ? amt * rate : amt / rate;
 
-export const curSymbol = (c: "PKR" | "USD") => (c === "PKR" ? "Rs." : "$");
+export const curSymbol = (c: "PKR" | "USD") => (c === "PKR" ? "Rs " : "$");
 
 // Suggested symbols per asset type (for the add-holding helper).
 export const COMMODITY_SYMBOLS = ["GOLD", "SILVER", "WTI", "BRENT"];
