@@ -20,6 +20,7 @@ import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
 import BenchmarkCard from "../components/BenchmarkCard";
 import SymbolPicker from "../components/SymbolPicker";
+import Dialog from "../components/Dialog";
 import {
     fetchTxns, addTxn, updateTxn, deleteTxn, clearTxns, computeHoldings, valueHoldings, computePortfolioTotals, brokerageAmount, tradeTotal, txnsToCsv, importTxns, newTradesOnly, type BrokerageMode, type Txn,
 } from "../lib/portfolio";
@@ -224,7 +225,8 @@ export default function PortfolioPage() {
     useEffect(() => {
         setFormErrors({});
     }, [form]);
-    const scrollToForm = () => window.setTimeout(() => document.getElementById("record-trade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    // The form is a dialog now, so nothing to scroll to; kept so callers stay simple.
+    const scrollToForm = () => {};
 
     const reload = useCallback(async () => {
         setLedgerLoading(true);
@@ -831,8 +833,9 @@ export default function PortfolioPage() {
                 </section>
 
                 {/* Add / edit transaction */}
-                {showAdd && (
-                    <section id="record-trade" aria-labelledby="record-trade-title" className="card p-4 sm:p-6 scroll-mt-44 animate-in fade-in slide-in-from-top-2">
+                {/* Add / edit / sell: a dialog (bottom sheet on phones) over the page. */}
+                <Dialog open={showAdd} onClose={closeForm} labelledBy="record-trade-title">
+                    <section id="record-trade" aria-labelledby="record-trade-title" className="p-4 sm:p-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
                             <div className="min-w-0">
                                 <h2 id="record-trade-title" className="section-title text-fg">
@@ -965,7 +968,8 @@ export default function PortfolioPage() {
                             )}
                         </div>
 
-                        <div className="mt-5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                        {/* Pinned to the bottom of the dialog, so Save is always in reach on phones. */}
+                        <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 mt-5 px-4 sm:px-6 py-3 sm:py-4 bg-[var(--glass-float)] backdrop-blur-xl border-t border-zinc-100 dark:border-white/5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                             {lastSaved && (
                                 <p role="status" className="sm:mr-auto flex items-start gap-2 text-sm font-medium text-up">
                                     <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {lastSaved}
@@ -979,7 +983,7 @@ export default function PortfolioPage() {
                             </button>
                         </div>
                     </section>
-                )}
+                </Dialog>
 
                 <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${portTab}`} className="space-y-6">
                 {portTab === "benchmark" && (
@@ -1153,7 +1157,12 @@ export default function PortfolioPage() {
                                                         {assetBadge(r.assetType)}
                                                         <span className="min-w-0">
                                                             <span className="block text-sm font-semibold truncate">{r.symbol}</span>
-                                                            <span className="block text-xs text-fg-muted truncate">{r.name || "—"}</span>
+                                                            {/* Price and today's move, the numbers that change during the day,
+                                                                stay visible without expanding; the company name moves inside. */}
+                                                            <span className="flex items-center gap-1.5 text-xs whitespace-nowrap" title={r.name || undefined}>
+                                                                <span className="num text-fg-muted">{r.current == null ? (pricesLoading ? "Pricing…" : "No price") : fmt(r.current, r.currency)}</span>
+                                                                {r.dayPct != null && <ChangeBadge value={r.dayPct} />}
+                                                            </span>
                                                         </span>
                                                     </span>
                                                     <span className="flex items-center gap-2 shrink-0">
@@ -1166,6 +1175,7 @@ export default function PortfolioPage() {
                                                 </button>
                                                 {open && (
                                                     <div id={`hold-${key}`} className="px-4 pb-4 space-y-3">
+                                                        {r.name && <p className="text-xs text-fg-muted -mt-1">{r.name}</p>}
                                                         <dl className="card-inset p-3 grid grid-cols-2 gap-x-4 gap-y-3">
                                                             <div><dt className="eyebrow">Units</dt><dd className="num text-sm mt-0.5">{r.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</dd></div>
                                                             <div><dt className="eyebrow">Avg cost</dt><dd className="num text-sm mt-0.5">{fmt(r.avgCost, r.currency)}</dd></div>

@@ -68,7 +68,7 @@ export default function SymbolPicker({ value, onChange, options, placeholder, cl
         if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive(a => Math.min(matches.length - 1, a + 1)); }
         else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
         else if (e.key === "Enter" && open && matches[active]) { e.preventDefault(); pick(matches[active].symbol); }
-        else if (e.key === "Escape") setOpen(false);
+        else if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); }
     };
 
     return (
