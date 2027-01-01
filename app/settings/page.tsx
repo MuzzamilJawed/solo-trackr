@@ -3,10 +3,11 @@
 import HoldingAlertThresholds from "../components/HoldingAlertThresholds";
 import {
   Check, Settings, SlidersHorizontal, Coins, Bell, LayoutGrid, ShieldCheck,
-  Sun, Moon, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel, Star, Briefcase, Wallet, RotateCcw, Volume2,
+  Sun, Moon, BellRing, ChevronRight, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel, Star, Briefcase, Wallet, RotateCcw, Volume2,
   type LucideIcon,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
+import Link from "next/link";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTheme } from "next-themes";
@@ -47,19 +48,16 @@ function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle:
   );
 }
 
-/** One setting: label + help text on the left, control on the right. */
+/** One setting row: icon + label on the left, control on the right (phones too). */
 function Row({ label, help, htmlFor, icon: Icon, children }: { label: string; help?: string; htmlFor?: string; icon?: LucideIcon; children: React.ReactNode }) {
   const Label = htmlFor ? "label" : "p";
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 py-4 first:pt-0 last:pb-0 border-b last:border-b-0 border-zinc-100 dark:border-white/5">
-      <div className="flex items-start gap-3 min-w-0">
-        {Icon && <Icon className="w-[18px] h-[18px] mt-0.5 text-fg-muted shrink-0" aria-hidden />}
-        <div className="min-w-0">
-          <Label {...(htmlFor ? { htmlFor } : {})} title={help} className="block text-sm font-semibold text-fg">{label}</Label>
-        </div>
+    <div className="flex items-center justify-between gap-4 min-h-14 py-2 border-b last:border-b-0 border-zinc-100 dark:border-white/5">
+      <div className="flex items-center gap-3 min-w-0">
+        {Icon && <span className="w-9 h-9 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0" aria-hidden><Icon className="w-[18px] h-[18px]" /></span>}
+        <Label {...(htmlFor ? { htmlFor } : {})} title={help} className="block text-sm font-semibold text-fg truncate">{label}</Label>
       </div>
-      {/* Phones: the control sits under the text column, not under the icon. */}
-      <div className={`sm:shrink-0 ${Icon ? "pl-[30px] sm:pl-0" : ""}`}>{children}</div>
+      <div className="shrink-0 flex items-center">{children}</div>
     </div>
   );
 }
@@ -160,7 +158,7 @@ export default function SettingsPage() {
         }
       >
         {/* Phone / tablet: icon tabs in the sticky header. */}
-        <div className="segmented w-full overflow-x-auto no-scrollbar" role="tablist" aria-label="Settings sections">
+        <div className="segmented !flex w-full !p-1 gap-0.5" role="tablist" aria-label="Settings sections">
           {TABS.map(t => (
             <button
               key={t.id}
@@ -172,11 +170,11 @@ export default function SettingsPage() {
               aria-label={t.label}
               title={t.label}
               onClick={() => setTab(t.id)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5"
+              className="flex-1 min-w-0 !px-0.5 sm:!px-3 !h-auto !py-1.5 sm:!py-0 sm:!h-9 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5"
             >
-              <t.icon className="w-4 h-4 shrink-0" aria-hidden />
-              {/* Phones: label on the selected tab only, icons for the rest. */}
-              <span className={tab === t.id ? "inline" : "hidden sm:inline"}>{t.label.replace(" & reset", "")}</span>
+              <t.icon className="w-[18px] h-[18px] sm:w-4 sm:h-4 shrink-0" aria-hidden />
+              {/* Phones: icon over a short label on every tab. */}
+              <span className="text-[11px] sm:text-sm leading-tight whitespace-nowrap">{t.label.replace(" & reset", "")}</span>
             </button>
           ))}
         </div>
@@ -211,8 +209,8 @@ export default function SettingsPage() {
             </div>
           </nav>
 
-          <section id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="card p-4 sm:p-6 min-w-0">
-            <div className="flex items-center gap-3 pb-4 mb-4 sm:pb-5 sm:mb-5 border-b border-zinc-100 dark:border-white/5">
+          <section id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="card px-4 py-2 sm:px-6 sm:py-3 lg:p-6 min-w-0">
+            <div className="hidden lg:flex items-center gap-3 pb-5 mb-5 border-b border-zinc-100 dark:border-white/5">
               <span className="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0" aria-hidden>
                 <current.icon className="w-5 h-5" />
               </span>
@@ -234,14 +232,14 @@ export default function SettingsPage() {
                   </div>
                 </Row>
                 <Row label="Auto-refresh" help="How often live prices update. 30 seconds or more keeps long sessions light." htmlFor="set-refresh" icon={RotateCcw}>
-                  <select id="set-refresh" value={settings.refreshInterval} onChange={(e) => updateSettings({ refreshInterval: parseInt(e.target.value) })} className="field sm:!w-auto sm:min-w-[12rem]">
-                    <option value="1">Every second</option>
-                    <option value="5">Every 5 seconds</option>
-                    <option value="10">Every 10 seconds</option>
-                    <option value="30">Every 30 seconds</option>
-                    <option value="60">Every minute</option>
-                    <option value="120">Every 2 minutes</option>
-                    <option value="300">Every 5 minutes</option>
+                  <select id="set-refresh" value={settings.refreshInterval} onChange={(e) => updateSettings({ refreshInterval: parseInt(e.target.value) })} className="field !w-auto !min-h-11 sm:!min-h-10 !text-sm !pl-3 !pr-8 max-w-[10.5rem] sm:max-w-none sm:min-w-[12rem]">
+                    <option value="1">1 second</option>
+                    <option value="5">5 seconds</option>
+                    <option value="10">10 seconds</option>
+                    <option value="30">30 seconds</option>
+                    <option value="60">1 minute</option>
+                    <option value="120">2 minutes</option>
+                    <option value="300">5 minutes</option>
                   </select>
                 </Row>
               </div>
@@ -249,8 +247,8 @@ export default function SettingsPage() {
 
             {tab === "currency" && (
               <div>
-                <div className="pb-4 border-b border-zinc-100 dark:border-white/5">
-                  <p id="set-currencies" className="text-sm font-semibold text-fg">Display currencies</p>
+                <div className="pt-3 lg:pt-0 pb-4 border-b border-zinc-100 dark:border-white/5">
+                  <p id="set-currencies" className="text-sm font-semibold text-fg mb-3">Display currencies</p>
                   {/* A grid of check chips: a wrapping segmented bar read as one
                       ragged control and hid which currencies were on. */}
                   <div role="group" aria-labelledby="set-currencies" className="grid grid-cols-2 min-[420px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
@@ -282,10 +280,10 @@ export default function SettingsPage() {
                     })}
                   </div>
                 </div>
-                <Row label="Default currency" help="Screens open in this currency" htmlFor="set-default-currency" icon={Coins}>
-                  <select id="set-default-currency" value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value })} className="field sm:!w-auto sm:min-w-[12rem]">
+                <Row label="Opens in" help="Screens open in this currency" htmlFor="set-default-currency" icon={Coins}>
+                  <select id="set-default-currency" value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value })} className="field !w-auto !min-h-11 sm:!min-h-10 !text-sm !pl-3 !pr-8 max-w-[10.5rem] sm:max-w-none sm:min-w-[12rem]">
                     {enabledCurrencies.map(code => (
-                      <option key={code} value={code}>{code} — {CURRENCIES.find(c => c.code === code)?.name ?? code}</option>
+                      <option key={code} value={code}>{code}</option>
                     ))}
                   </select>
                 </Row>
@@ -294,7 +292,7 @@ export default function SettingsPage() {
 
             {tab === "alerts" && (
               <div>
-                <div>
+                <div className="border-b border-zinc-100 dark:border-white/5">
                 {([
                   { key: "notifications", label: "Notifications", desc: "In-app alerts while SoloTrackr is open", icon: Bell },
                   { key: "soundAlerts", label: "Sound", desc: "Play a sound on price events", icon: Volume2 },
@@ -308,16 +306,22 @@ export default function SettingsPage() {
                   );
                 })}
                 </div>
-                <div className="pt-5 mt-4 border-t border-zinc-100 dark:border-white/5">
-                  <HoldingAlertThresholds />
-                </div>
+                <Link href="/alerts" className="flex items-center justify-between gap-4 min-h-14 py-2 border-b border-zinc-100 dark:border-white/5 group">
+                  <span className="flex items-center gap-3">
+                    <span className="w-9 h-9 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0" aria-hidden><BellRing className="w-[18px] h-[18px]" /></span>
+                    <span className="text-sm font-semibold text-fg">Manage price alerts</span>
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-fg-muted group-hover:text-accent" aria-hidden />
+                </Link>
+                <p className="eyebrow mt-6 mb-1">Your holdings</p>
+                <HoldingAlertThresholds />
               </div>
             )}
 
             {tab === "modules" && (
               <div>
-                <p className="page-subtitle mb-4"><span className="num font-semibold text-fg">{enabledCount}</span> of {MODULES.length} on · hidden modules leave the menu and the dashboard</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <p className="page-subtitle my-3 lg:mt-0" title="Hidden modules leave the menu and the dashboard"><span className="num font-semibold text-fg">{enabledCount}</span> of {MODULES.length} on</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 pb-3 lg:pb-0">
                   {MODULES.map(({ key, label, desc }) => {
                     const on = isModuleEnabled(settings.modules, key);
                     const Icon = MODULE_ICONS[key] ?? LayoutGrid;
@@ -338,7 +342,7 @@ export default function SettingsPage() {
 
             {tab === "data" && (
               <div>
-                <ul className="space-y-3 pb-5 border-b border-zinc-100 dark:border-white/5">
+                <ul className="space-y-3 py-3 lg:pt-0 pb-4 border-b border-zinc-100 dark:border-white/5">
                   {[
                     "Settings are saved to your account and cached on this device.",
                     "Your profile, watchlists and portfolio are stored with your SoloTrackr account.",
@@ -350,11 +354,8 @@ export default function SettingsPage() {
                     </li>
                   ))}
                 </ul>
-                <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-fg">Reset to defaults</p>
-                    <p className="page-subtitle mt-0.5">Currencies, theme, refresh, alerts and modules. Portfolio and watchlists stay.</p>
-                  </div>
+                <div className="pt-4 flex items-center justify-between gap-4">
+                  <p className="text-sm font-semibold text-fg" title="Currencies, theme, refresh, alerts and modules. Portfolio and watchlists stay.">Reset to defaults</p>
                   <button type="button" onClick={handleReset} className="btn btn-secondary shrink-0">
                     <RotateCcw className="w-4 h-4" aria-hidden /> Reset
                   </button>
