@@ -21,6 +21,7 @@ import { useSettings } from "./context/SettingsContext";
 import { useCurrency } from "./context/CurrencyContext";
 import CurrencyToggle from "./components/CurrencyToggle";
 import { isModuleEnabled } from "./lib/modules";
+import BreadthCounts from "./components/BreadthCounts";
 
 export default function Home() {
   const [goldData, setGoldData] = useState<any>({ tola: { isLoading: true } });
@@ -142,14 +143,31 @@ export default function Home() {
     ? (usdRow?.pkrPrice != null ? `${pkrSym}${usdRow.pkrPrice.toFixed(2)}` : "—")
     : money(1);
 
+  // Today's move in the same units as the price: price − price ÷ (1 + pct/100),
+  // i.e. price × pct / (100 + pct). Shown as an unsigned amount; the badge adds ▲/▼.
+  // No move (0.00%) shows just the %, not "Rs 0.00 (0.00%)".
+  const frac = (pct: number | null | undefined) => (pct == null || !Number.isFinite(pct) || pct <= -100 || Math.abs(pct) < 0.005 ? null : Math.abs(pct) / (100 + pct));
+  const moveMoney = (usd: number | null | undefined, pkr: number | null | undefined, pct: number | null | undefined) => {
+    const f = frac(pct);
+    return f == null ? null : money(usd != null ? usd * f : usd, pkr != null ? pkr * f : pkr);
+  };
+  const moveWhole = (v: number | null | undefined, pct: number | null | undefined, direct?: number | null) => {
+    if (direct != null && Number.isFinite(direct)) return Math.abs(direct).toLocaleString(undefined, { maximumFractionDigits: Math.abs(direct) >= 100 ? 0 : 2 });
+    const f = frac(pct);
+    if (f == null || v == null) return null;
+    const a = v * f;
+    return a.toLocaleString(undefined, { maximumFractionDigits: a >= 100 ? 0 : 2 });
+  };
+  const usdMove = (() => { const f = frac(usdRow?.changePercent); return fxQuote === "PKR" && f != null && usdRow?.pkrPrice != null ? `${pkrSym}${(usdRow.pkrPrice * f).toFixed(2)}` : null; })();
+
   const tickers: TickerItem[] = [
-    mod("stocks") && { key: "kse", label: kse?.name ? kse.name.replace(/^KSE/, "KSE-") : "KSE-100", value: whole(kse?.value), change: kse?.changePercent ?? null, href: "/stocks" },
-    mod("nasdaq") && { key: "ixic", label: "NASDAQ", value: whole(nasdaqIdx?.value), change: nasdaqIdx?.changePercent ?? null, href: "/nasdaq" },
-    mod("forex") && { key: "usd", label: `USD / ${fxQuote}`, value: usdValue, change: usdRow?.changePercent ?? null, href: "/forex" },
-    mod("metals") && { key: "gold", label: "Gold · tola", value: money(goldData.tola24k?.usdPrice, goldData.tola24k?.pkrPrice), change: goldData.tola24k?.changePercent ?? null, href: "/metals" },
-    mod("metals") && { key: "silver", label: "Silver · oz", value: money(silverData.ounce?.usdPrice, silverData.ounce?.pkrPrice), change: silverData.ounce?.changePercent ?? null, href: "/metals" },
-    mod("oil") && { key: "brent", label: "Brent crude", value: money(oilData?.brentOil?.usdPrice ?? oilData?.brentOil?.price, oilData?.brentOil?.pkrPrice), change: oilData?.brentOil?.changePercent ?? null, href: "/oil/brentOil" },
-    mod("crypto") && cryptoData[0] && { key: "btc", label: `${String(cryptoData[0].symbol || "BTC").toUpperCase()}`, value: money(cryptoData[0].usdPrice, cryptoData[0].pkrPrice), change: cryptoData[0].changePercent ?? null, href: "/crypto" },
+    mod("stocks") && { key: "kse", label: kse?.name ? kse.name.replace(/^KSE/, "KSE-") : "KSE-100", value: whole(kse?.value), change: kse?.changePercent ?? null, amount: moveWhole(kse?.value, kse?.changePercent, kse?.change), href: "/stocks" },
+    mod("nasdaq") && { key: "ixic", label: "NASDAQ", value: whole(nasdaqIdx?.value), change: nasdaqIdx?.changePercent ?? null, amount: moveWhole(nasdaqIdx?.value, nasdaqIdx?.changePercent), href: "/nasdaq" },
+    mod("forex") && { key: "usd", label: `USD / ${fxQuote}`, value: usdValue, change: usdRow?.changePercent ?? null, amount: usdMove, href: "/forex" },
+    mod("metals") && { key: "gold", label: "Gold · tola", value: money(goldData.tola24k?.usdPrice, goldData.tola24k?.pkrPrice), change: goldData.tola24k?.changePercent ?? null, amount: moveMoney(goldData.tola24k?.usdPrice, goldData.tola24k?.pkrPrice, goldData.tola24k?.changePercent), href: "/metals" },
+    mod("metals") && { key: "silver", label: "Silver · oz", value: money(silverData.ounce?.usdPrice, silverData.ounce?.pkrPrice), change: silverData.ounce?.changePercent ?? null, amount: moveMoney(silverData.ounce?.usdPrice, silverData.ounce?.pkrPrice, silverData.ounce?.changePercent), href: "/metals" },
+    mod("oil") && { key: "brent", label: "Brent crude", value: money(oilData?.brentOil?.usdPrice ?? oilData?.brentOil?.price, oilData?.brentOil?.pkrPrice), change: oilData?.brentOil?.changePercent ?? null, amount: moveMoney(oilData?.brentOil?.usdPrice ?? oilData?.brentOil?.price, oilData?.brentOil?.pkrPrice, oilData?.brentOil?.changePercent), href: "/oil/brentOil" },
+    mod("crypto") && cryptoData[0] && { key: "btc", label: `${String(cryptoData[0].symbol || "BTC").toUpperCase()}`, value: money(cryptoData[0].usdPrice, cryptoData[0].pkrPrice), change: cryptoData[0].changePercent ?? null, amount: moveMoney(cryptoData[0].usdPrice, cryptoData[0].pkrPrice, cryptoData[0].changePercent), href: "/crypto" },
   ].filter(Boolean) as TickerItem[];
 
   const fxRows: ListRow[] = ["USD", "EUR", "GBP", "SAR", "AED"]
@@ -179,7 +197,9 @@ export default function Home() {
   ].filter(Boolean);
 
   return (
-    <div className="min-h-screen text-fg">
+    // Column filling the screen (less the phone tab bar the shell pads for), so
+    // the footer sits at the very bottom even when the content is short.
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex flex-col text-fg">
       <PageHeader
         title="Market overview"
         subtitle={<span suppressHydrationWarning>{today}</span>}
@@ -211,7 +231,7 @@ export default function Home() {
         )}
       </PageHeader>
 
-      <main className="page-shell mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-5">
+      <main className="page-shell w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-5">
         {loadFailed && (
           <LoadErrorBanner hasData={psxStocks.length > 0 || forexData.length > 0} what="market data" onRetry={() => setReloadTick(t => t + 1)} />
         )}
@@ -233,15 +253,24 @@ export default function Home() {
                     <p id="psx-title" className="eyebrow flex items-center gap-1.5">
                       <BarChart3 className="w-3.5 h-3.5 text-accent" aria-hidden /> PSX · {kse?.name ? kse.name.replace(/^KSE/, "KSE-") : "KSE-100"}
                       {marketStats?.status && (
-                        <span className={`ml-1 normal-case tracking-normal font-semibold px-1.5 py-0.5 rounded-md ${/^open$/i.test(String(marketStats.status).trim()) ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
+                        // Live-session chip: a pulsing green dot while the market is open.
+                        <span className={`ml-1 inline-flex items-center gap-1.5 normal-case tracking-normal font-semibold px-2 py-0.5 rounded-full ${/^open$/i.test(String(marketStats.status).trim()) ? "bg-up/10 text-up" : "bg-zinc-500/10 text-fg-muted"}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${/^open$/i.test(String(marketStats.status).trim()) ? "bg-up animate-pulse" : "bg-fg-subtle"}`} aria-hidden />
                           {marketStats.status}
                         </span>
                       )}
                     </p>
-                    <div className="mt-1.5 flex items-baseline gap-x-2.5 gap-y-1 flex-wrap">
-                      <span className="num text-3xl sm:text-[2.25rem] font-bold leading-none text-fg">{whole(kse?.value)}</span>
-                      <ChangeBadge value={kse?.changePercent} variant="pill" />
-                      {typeof kse?.change === "number" && <ChangeBadge value={kse.change} showArrow={false} suffix="" className="text-sm" />}
+                    {/* Index level with ONE change chip: "▲ 590.87 (0.35%)". */}
+                    <div className="mt-2 flex items-center gap-x-3 gap-y-1.5 flex-wrap">
+                      <span className="num text-3xl sm:text-[2.25rem] font-bold leading-none tracking-tight text-fg">{whole(kse?.value)}</span>
+                      <ChangeBadge
+                        value={kse?.changePercent}
+                        variant="pill"
+                        className="!text-sm !px-2.5 !py-1 font-semibold"
+                        format={typeof kse?.change === "number"
+                          ? (abs) => `${Math.abs(kse.change as number).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${abs.toFixed(2)}%)`
+                          : undefined}
+                      />
                     </div>
                   </div>
                   {marketStats && (
@@ -270,6 +299,7 @@ export default function Home() {
                     loading={loading && psxStocks.length === 0}
                     onSelect={(symbol) => router.push(`/stocks/${symbol.toLowerCase()}`)}
                     action={<Link href="/stocks" className="btn-icon" aria-label="All PSX stocks" title="All PSX stocks"><ArrowUpRight aria-hidden /></Link>}
+                    viewAllHref="/stocks"
                   />
                 </div>
               </section>
@@ -306,7 +336,7 @@ export default function Home() {
         )}
       </main>
 
-      <footer className="border-t border-zinc-200 dark:border-white/5 mt-2 py-5 px-4 sm:px-8">
+      <footer className="border-t border-zinc-200 dark:border-white/5 mt-auto py-5 px-4 sm:px-8">
         <div className="page-shell mx-auto flex flex-col md:flex-row items-center justify-between gap-2 text-center md:text-left">
           <p className="page-subtitle">© 2026 SoloTrackr</p>
           <p className="page-subtitle max-w-xl md:text-right">Market data is delayed and for information only. Nothing here is financial advice.</p>
@@ -326,7 +356,7 @@ function compact(v: string | number | null | undefined): string {
   return n.toLocaleString();
 }
 
-interface TickerItem { key: string; label: string; value: string; change: number | null; href: string }
+interface TickerItem { key: string; label: string; value: string; change: number | null; amount?: string | null; href: string }
 
 /** One card split into cells, one per market. */
 function TickerStrip({ items }: { items: TickerItem[] }) {
@@ -344,13 +374,21 @@ function TickerStrip({ items }: { items: TickerItem[] }) {
             <Link
               key={t.key}
               href={t.href}
-              className={`group relative min-w-0 px-3.5 sm:px-4 py-3 border-r border-b border-zinc-100 dark:border-white/5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors ${span2} ${spanSm} xl:col-span-1`}
+              className={`@container group relative min-w-0 px-3.5 sm:px-4 py-3 border-r border-b border-zinc-100 dark:border-white/5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors ${span2} ${spanSm} xl:col-span-1`}
             >
               <p className="eyebrow truncate group-hover:text-accent transition-colors">{t.label}</p>
               <FitText className="num mt-1 text-lg sm:text-xl font-bold leading-tight text-fg" title={`${t.label}: ${t.value}`} min={0.7}>
                 {t.value}
               </FitText>
-              <ChangeBadge value={t.change} className="mt-0.5 text-xs" />
+              {/* "▲ Rs 1,181 (3.71%)" when the tile has room; just the % when it doesn't. */}
+              {t.amount && t.change != null ? (
+                <>
+                  <ChangeBadge value={t.change} className="mt-0.5 text-xs hidden @[7.5rem]:inline-flex whitespace-nowrap" format={abs => `${t.amount} (${abs.toFixed(2)}%)`} />
+                  <ChangeBadge value={t.change} className="mt-0.5 text-xs @[7.5rem]:hidden" />
+                </>
+              ) : (
+                <ChangeBadge value={t.change} className="mt-0.5 text-xs" />
+              )}
             </Link>
           );
         })}
@@ -412,11 +450,7 @@ function BreadthBar({ up, down, flat }: { up: number; down: number; flat: number
         <div className="bg-zinc-300 dark:bg-zinc-600" style={{ width: pct(flat) }} />
         <div className="bg-down rounded-r-full" style={{ width: pct(down) }} />
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs">
-        <span className="text-up"><span className="num font-semibold">{up}</span> up</span>
-        <span className="text-fg-muted"><span className="num font-semibold">{flat}</span> unchanged</span>
-        <span className="text-down"><span className="num font-semibold">{down}</span> down</span>
-      </div>
+      <BreadthCounts up={up} flat={flat} down={down} className="mt-2" />
     </div>
   );
 }

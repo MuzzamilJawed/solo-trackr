@@ -303,7 +303,7 @@ export default function OilPage() {
           <div className="p-4 sm:p-6 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
             <SectionHeader
               title="All energy contracts"
-              subtitle={`${tableSearch ? `${visibleEnergy.length} of ${allEnergy.length}` : allEnergy.length} contracts · ${intel.advancers} up, ${intel.decliners} down today · prices in ${tableCurrency}`}
+              subtitle={`${tableSearch ? `${visibleEnergy.length} of ${allEnergy.length}` : allEnergy.length} contracts · ▲ ${intel.advancers} ▼ ${intel.decliners} today · prices in ${tableCurrency}`}
             />
             <div className="relative w-full lg:w-64 lg:mb-4">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle w-4 h-4" strokeWidth={2} aria-hidden />

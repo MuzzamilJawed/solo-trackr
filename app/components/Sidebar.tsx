@@ -8,6 +8,7 @@ import { useSettings } from "../context/SettingsContext";
 import { useAuth } from "../context/AuthContext";
 import { isModuleEnabled } from "../lib/modules";
 import { useBackHandler } from "../lib/backStack";
+import BrandMark from "./BrandMark";
 import {
   LayoutDashboard, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel,
   Briefcase, Star, Wallet, Settings, ChevronsLeft, ChevronsRight, X,
@@ -179,9 +180,7 @@ export default function Sidebar() {
 
         <div className={`pl-5 sm:pl-6 pr-2 py-6 pt-[calc(1.5rem_+_var(--sa-top))] ${collapsed ? "lg:px-0 lg:justify-center" : ""} border-b border-white/10 flex justify-between items-center gap-2`}>
           <Link className="flex items-center gap-3 min-w-0" href="/">
-            <div className={`w-9 h-9 shrink-0 rounded-xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center shadow-lg shadow-black/20`}>
-              <span className="text-white font-black text-xl italic leading-none">S</span>
-            </div>
+            <BrandMark size="sm" variant="glass" />
             <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
               <h1 className="text-base font-black tracking-tighter italic uppercase leading-none whitespace-nowrap">Solo<span className="text-sky-300">Trackr</span></h1>
               <p className="text-[11px] text-white/60 mt-1 whitespace-nowrap">All markets, one place</p>
@@ -206,7 +205,8 @@ export default function Sidebar() {
           </button>
         </div>
 
-        <nav aria-label="Main" className="p-4 pb-[calc(1rem_+_var(--sa-bottom))] space-y-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        {/* The top edge fades, so items scrolled under the search row fade out instead of being sliced. */}
+        <nav aria-label="Main" className="p-4 pb-[calc(1rem_+_var(--sa-bottom))] space-y-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden [mask-image:linear-gradient(to_bottom,transparent_0,#000_1rem)]">
           {visibleGroups.map((group, gi) => (
             <div key={group.title} className="space-y-2">
               <h2 className={`eyebrow !text-white/50 px-4 mb-2 ${collapsed ? "lg:hidden" : ""}`}>

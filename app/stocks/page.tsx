@@ -17,6 +17,7 @@ import { usePullRefresh } from "../lib/pullRefresh";
 import LoadErrorBanner from "../components/LoadErrorBanner";
 import { dayRangePosition, parseVolume } from "../lib/stockSignals";
 import { rollLeaders } from "../lib/stockPrefs";
+import BreadthCounts from "../components/BreadthCounts";
 
 const ANALYSIS_OPEN_KEY = "psx.analysis.open";
 
@@ -596,10 +597,14 @@ function StocksContent() {
                                 </div>
                                 {activeIndex && (
                                     <div className="flex items-center gap-2 sm:gap-4 shrink-0 text-xs sm:text-sm">
-                                        <span className="hidden sm:inline">
-                                            <ChangeBadge value={activeIndex.change} showArrow={false} format={(v) => v.toFixed(2)} />
-                                        </span>
-                                        <ChangeBadge value={activeIndex.changePercent} variant="pill" />
+                                        {/* One chip: "▲ 561.33 (0.33%)" from tablet up; just the % on phones. */}
+                                        <ChangeBadge
+                                            value={activeIndex.changePercent}
+                                            variant="pill"
+                                            className="hidden sm:inline-flex !text-sm !px-2.5 !py-1 font-semibold"
+                                            format={activeIndex.change != null ? (abs) => `${Math.abs(Number(activeIndex.change)).toFixed(2)} (${abs.toFixed(2)}%)` : undefined}
+                                        />
+                                        <ChangeBadge value={activeIndex.changePercent} variant="pill" className="sm:hidden" />
                                         {/* Only when the session range is known — "H — / L —" reads as broken. */}
                                         {(indexDayRange.high != null || indexDayRange.low != null) && (
                                             <span className="hidden md:inline num text-fg-muted whitespace-nowrap">
@@ -646,11 +651,7 @@ function StocksContent() {
                                             <p className="eyebrow num">{marketStats.total} traded</p>
                                         </div>
                                         {/* One stacked advance / unchanged / decline bar on every size. */}
-                                        <div className="flex items-baseline justify-between text-xs font-semibold mb-1.5">
-                                            <span className="text-up num">▲ {marketStats.advanced} <span className="font-normal text-fg-muted hidden sm:inline">up</span></span>
-                                            <span className="text-flat num">{marketStats.unchanged} <span className="font-normal">unchanged</span></span>
-                                            <span className="text-down num"><span className="font-normal text-fg-muted hidden sm:inline">down</span> {marketStats.declined} ▼</span>
-                                        </div>
+                                        <BreadthCounts up={marketStats.advanced} flat={marketStats.unchanged} down={marketStats.declined} className="mb-1.5" />
                                         <div
                                             className="flex h-2 rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800"
                                             role="img"
@@ -690,7 +691,7 @@ function StocksContent() {
                                             title={analysisOpen ? 'Hide filters' : 'Show filters'}
                                             className="inline-flex items-center gap-1.5 min-h-11 hover:text-accent transition-colors"
                                         >
-                                            Browse stocks
+                                            Stock screener
                                             <ChevronDown aria-hidden className={`w-4 h-4 shrink-0 text-fg-subtle transition-transform duration-300 ${analysisOpen ? '' : '-rotate-90'}`} strokeWidth={2.5} />
                                         </button>
                                     }

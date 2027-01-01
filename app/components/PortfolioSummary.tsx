@@ -103,12 +103,12 @@ export default function PortfolioSummary() {
                     <div className="grid grid-cols-2 gap-3">
                         {[
                             { label: "Today", val: totals.day, pct: totals.dayPct, hint: "Change in value since the last close" },
-                            { label: "Total P/L", val: totals.total, pct: totals.totalPct, hint: "Profit or loss since you bought, including gains already taken on sales" },
+                            { label: "Total P/L", val: totals.total, pct: totals.totalPct ?? (totals.total != null && totals.invested ? (totals.total / totals.invested) * 100 : null), hint: "Profit or loss since you bought, including gains already taken on sales" },
                         ].map((m) => (
                             <div key={m.label} className="card-inset p-3 min-w-0" title={m.hint}>
                                 <p className="eyebrow mb-1.5">{m.label}</p>
                                 {wait ? <span className="block h-4 w-16 rounded bg-zinc-100 dark:bg-white/5 animate-pulse" aria-label="Loading" /> : (
-                                    <div className="flex flex-col items-start gap-1">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <ChangeBadge value={m.val} format={money} showArrow={false} decimals={0} className="text-sm" />
                                         {m.pct != null && <ChangeBadge value={m.pct} variant="pill" />}
                                     </div>

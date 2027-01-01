@@ -10,6 +10,7 @@ import { LOADING_CAPTION } from "../../lib/caption";
 import PageHeader from "../../components/PageHeader";
 import ChangeBadge from "../../components/ChangeBadge";
 import { useChartTheme } from "../../lib/chartTheme";
+import BreadthCounts from "../../components/BreadthCounts";
 
 /** Fewer than this many candles can't show a meaningful chart (one giant bar). */
 const MIN_CANDLES = 5;
@@ -563,11 +564,7 @@ function MarketTerminalContent() {
                                                     </div>
                                                 );
                                             })()}
-                                            <div className="flex items-center justify-between mt-2 text-xs">
-                                                <span className="text-up font-semibold"><span className="num">{activeSector.advancers}</span> up</span>
-                                                <span className="text-flat"><span className="num">{activeSector.unchanged}</span> unchanged</span>
-                                                <span className="text-down font-semibold"><span className="num">{activeSector.decliners}</span> down</span>
-                                            </div>
+                                            <BreadthCounts up={activeSector.advancers} flat={activeSector.unchanged} down={activeSector.decliners} className="mt-2" />
                                         </div>
 
                                         <div className="flex items-center justify-between">

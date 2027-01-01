@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { TrendingUp, TrendingDown, Flame, Star, X, ArrowUpRight, Activity, type LucideIcon } from "lucide-react";
 import ChangeBadge from "./ChangeBadge";
 
@@ -26,6 +27,8 @@ interface MoversDigestProps {
     variant?: "grid" | "tabs";
     /** Tabs variant: element shown at the right end of the tab row (e.g. a "View all" link). */
     action?: React.ReactNode;
+    /** Tabs variant: phones get a text link here in place of `action`. */
+    viewAllHref?: string;
 }
 
 const parseVol = (v: string | number | undefined): number => {
@@ -47,12 +50,12 @@ function MoverRow({ stock, rank, meta, onPreview }: { stock: Stock; rank: number
             type="button"
             onClick={() => onPreview(stock)}
             aria-label={`Preview ${stock.symbol}`}
-            className="w-full min-h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 active:scale-[0.99] transition-all group text-left"
+            className="w-full min-h-11 flex items-center gap-1.5 sm:gap-2.5 px-1.5 sm:px-2.5 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 active:scale-[0.99] transition-all group text-left"
         >
-            <span className="num w-4 shrink-0 text-xs font-semibold text-fg-subtle" aria-hidden>{rank}</span>
+            <span className="num w-4 shrink-0 text-xs font-semibold text-fg-subtle max-sm:hidden" aria-hidden>{rank}</span>
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-fg group-hover:text-accent transition-colors truncate">{stock.symbol}</p>
-                <p className="text-xs text-fg-muted truncate">{meta || stock.name}</p>
+                <p className="text-xs text-fg-muted truncate max-sm:hidden">{meta || stock.name}</p>
             </div>
             <div className="text-right shrink-0">
                 <p className="num text-xs sm:text-sm font-semibold text-fg leading-tight">
@@ -60,6 +63,35 @@ function MoverRow({ stock, rank, meta, onPreview }: { stock: Stock; rank: number
                 </p>
                 <ChangeBadge value={stock.changePercent || 0} className="text-xs leading-tight" />
             </div>
+        </button>
+    );
+}
+
+/** A full-width mover row: rank, symbol and name, volume, price and the day's move. */
+function DetailRow({ stock, rank, showVolFirst, onPreview }: { stock: Stock; rank: number; showVolFirst?: boolean; onPreview: (stock: Stock) => void }) {
+    const vol = fmtVol(parseVol(stock.volume));
+    const price = stock.currentPrice?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const chg = Math.abs(Number(stock.change) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (
+        <button
+            type="button"
+            onClick={() => onPreview(stock)}
+            aria-label={`Preview ${stock.symbol}`}
+            className="w-full min-h-12 flex items-center gap-3 px-2 sm:px-2.5 py-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 active:scale-[0.99] transition-all group text-left"
+        >
+            <span className="num w-4 shrink-0 text-xs font-semibold text-fg-subtle" aria-hidden>{rank}</span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-fg group-hover:text-accent transition-colors truncate">{stock.symbol}</span>
+                <span className="block text-xs text-fg-muted truncate">
+                    {showVolFirst ? <>Vol <span className="num">{vol}</span> · {stock.name}</> : stock.name}
+                </span>
+            </span>
+            {/* Volume gets its own column from tablet up */}
+            {!showVolFirst && <span className="hidden sm:block shrink-0 w-20 text-right text-xs text-fg-muted">Vol <span className="num">{vol}</span></span>}
+            <span className="shrink-0 text-right">
+                <span className="block num text-sm font-semibold text-fg leading-tight">{price}</span>
+                <ChangeBadge value={stock.changePercent || 0} className="text-xs leading-tight whitespace-nowrap" format={(abs) => `${chg} (${abs.toFixed(2)}%)`} />
+            </span>
         </button>
     );
 }
@@ -82,10 +114,10 @@ function DigestColumn({ title, icon: Icon, tone, children, empty, className = ""
     );
 }
 
-export default function MoversDigest({ stocks, watchlists = [], loading = false, onSelect, variant = "grid", action }: MoversDigestProps) {
+export default function MoversDigest({ stocks, watchlists = [], loading = false, onSelect, variant = "grid", action, viewAllHref }: MoversDigestProps) {
     const [selectedStock, setSelectedStock] = useState<Stock | null>(null);
-    const [tab, setTab] = useState<"movers" | "active" | "watch">("movers");
-    const take = variant === "tabs" ? 12 : 3;
+    const [tab, setTab] = useState<"gainers" | "active" | "losers">("gainers");
+    const take = variant === "tabs" ? 5 : 3;
 
     useEffect(() => {
         if (!selectedStock) return;
@@ -209,49 +241,41 @@ export default function MoversDigest({ stocks, watchlists = [], loading = false,
         );
 
     if (variant === "tabs") {
+        // Watchlist has its own card on the dashboard, so the tabs cover the market only.
         const tabs = [
-            { id: "movers" as const, label: "Gainers & losers" },
-            { id: "active" as const, label: "Most active" },
-            ...(hasWatch ? [{ id: "watch" as const, label: "Watchlist" }] : []),
+            { id: "gainers" as const, label: "Gainers", icon: TrendingUp, items: gainers },
+            { id: "active" as const, label: "Active", icon: Flame, items: active },
+            { id: "losers" as const, label: "Losers", icon: TrendingDown, items: losers },
         ];
         const cur = tabs.find(t => t.id === tab) ?? tabs[0];
-        const skeleton = (n: number) => Array.from({ length: n }).map((_, i) => <div key={i} className="h-11 my-0.5 rounded-xl bg-zinc-100 dark:bg-white/5 animate-pulse" />);
-        const column = (title: string, Icon: LucideIcon, tone: string, items: Stock[], start = 0, meta = false) => (
-            <div className="min-w-0">
-                <p className={`flex items-center gap-1.5 px-2.5 pb-1 text-xs font-semibold ${tone}`}>
-                    <Icon className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden /> {title}
-                </p>
-                {loading ? skeleton(6) : items.length === 0
-                    ? <p className="page-subtitle px-2.5 py-6">{start ? "—" : "No data yet"}</p>
-                    : items.slice(0, 6).map((s, i) => <MoverRow key={s.symbol} stock={s} rank={start + i + 1} meta={meta ? `Vol ${fmtVol(parseVol(s.volume))}` : undefined} onPreview={setSelectedStock} />)}
-            </div>
-        );
-        const list = cur.id === "active" ? active : watchMovers;
         return (
             <div>
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="segmented max-w-full overflow-x-auto no-scrollbar" role="tablist" aria-label="PSX movers">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="segmented max-sm:!grid max-sm:grid-cols-3 max-sm:w-full" role="tablist" aria-label="PSX movers">
                         {tabs.map(t => (
-                            <button key={t.id} type="button" role="tab" aria-selected={cur.id === t.id} onClick={() => setTab(t.id)}>
+                            <button key={t.id} type="button" role="tab" aria-selected={cur.id === t.id} onClick={() => setTab(t.id)} className="min-w-0 !inline-flex !flex-row items-center justify-center !gap-1 sm:!gap-1.5 max-sm:!px-1">
+                                <t.icon className={`w-3.5 h-3.5 ${t.id === "gainers" ? "text-up" : t.id === "losers" ? "text-down" : "text-accent"}`} strokeWidth={2.5} aria-hidden />
                                 {t.label}
                             </button>
                         ))}
                     </div>
-                    {action}
+                    {action && <div className="hidden sm:block">{action}</div>}
                 </div>
-                <div role="tabpanel" aria-label={cur.label} className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-3 sm:divide-x divide-zinc-100 dark:divide-white/5 [&>*:nth-child(2)]:sm:pl-6">
-                    {cur.id === "movers" ? (
-                        <>
-                            {column("Top gainers", TrendingUp, "text-up", gainers)}
-                            {column("Top losers", TrendingDown, "text-down", losers)}
-                        </>
-                    ) : (
-                        <>
-                            {column(cur.id === "active" ? "By volume" : "Biggest moves", cur.id === "active" ? Flame : Star, "text-accent", list.slice(0, 6), 0, cur.id === "active")}
-                            {column(cur.id === "active" ? "7–12" : "More", cur.id === "active" ? Flame : Star, "text-accent", list.slice(6, 12), 6, cur.id === "active")}
-                        </>
-                    )}
-                </div>
+                {/* Top 5, one per row, with room for name, volume and the move in Rs and %. */}
+                <ol role="tabpanel" aria-label={`Top ${cur.label.toLowerCase()}`} className="mt-2 divide-y divide-zinc-100 dark:divide-white/5">
+                    {loading
+                        ? Array.from({ length: 5 }).map((_, i) => <li key={i} className="h-12 my-1 rounded-xl bg-zinc-100 dark:bg-white/5 animate-pulse" />)
+                        : cur.items.length === 0
+                            ? <li className="page-subtitle px-2.5 py-6">No data yet</li>
+                            : cur.items.slice(0, 5).map((st, i) => (
+                                <li key={st.symbol}><DetailRow stock={st} rank={i + 1} showVolFirst={cur.id === "active"} onPreview={setSelectedStock} /></li>
+                            ))}
+                </ol>
+                {viewAllHref && (
+                    <Link href={viewAllHref} className="sm:hidden mt-1 flex items-center justify-center gap-1 min-h-10 text-sm font-medium text-accent">
+                        All PSX stocks <ArrowUpRight className="w-4 h-4" strokeWidth={2.5} aria-hidden />
+                    </Link>
+                )}
                 {preview}
             </div>
         );
