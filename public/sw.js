@@ -11,16 +11,17 @@
 //
 // Bump VERSION to drop every saved copy on the next visit.
 
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC = `st-static-${VERSION}`;
 const PAGES = `st-pages-${VERSION}`;
 const DATA = `st-data-${VERSION}`;
 const KEEP = [STATIC, PAGES, DATA];
 
-// How long to wait for the network before showing the saved copy. The network
-// request keeps going and updates the cache when it lands.
-const PAGE_WAIT_MS = 3000;
-const DATA_WAIT_MS = 3500;
+// How long to wait for the network before showing the saved copy: long enough
+// that normal connections (some feeds take ~5 s) always get fresh data. The
+// network request keeps going and updates the cache when it lands.
+const PAGE_WAIT_MS = 8000;
+const DATA_WAIT_MS = 12000;
 
 self.addEventListener("install", (event) => {
     self.skipWaiting();
@@ -122,7 +123,6 @@ async function networkFirst(req, cacheName, waitMs, event) {
         const res = await Promise.race([net, timer]);
         if (res && res.status < 500) return res;
     } catch { /* offline */ }
-    event.waitUntil(tellClients());
     return stamp(saved);
 }
 
@@ -139,12 +139,6 @@ async function page(req, event) {
         if (home) return Response.redirect("/", 302);
         return new Response(OFFLINE_HTML, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
-}
-
-// Let open screens know they are showing saved data (see OfflineBanner).
-async function tellClients() {
-    const list = await self.clients.matchAll({ type: "window" });
-    list.forEach((c) => c.postMessage({ type: "served-cache", at: Date.now() }));
 }
 
 // Mark a saved answer so the app can say it is showing saved data.
