@@ -73,7 +73,9 @@ export default function Splash() {
         const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setNative(!!cap?.isNativePlatform?.());
-        setPhoneDark(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true);
+        // The native app knows the phone's real light/dark setting; ask it first.
+        const nativeDark = (window as unknown as { SoloSplash?: { isDark?: () => boolean } }).SoloSplash?.isDark?.();
+        setPhoneDark(typeof nativeDark === "boolean" ? nativeDark : (window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true));
         shownAt.current = Date.now();
         setMounted(true);
     }, []);

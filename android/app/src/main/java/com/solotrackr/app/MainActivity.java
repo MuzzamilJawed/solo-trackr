@@ -1,8 +1,7 @@
 package com.solotrackr.app;
 
 import android.graphics.drawable.Animatable;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
+import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,9 +22,9 @@ public class MainActivity extends BridgeActivity {
     private static final float RING_DP = 240f;
     private static final float DRAWN_RING_DP = 144f; // ring diameter inside the 288 dp drawable
     private static final float DRAWABLE_DP = 288f;
-    // Backstops if the page never loads and never reports back: with no network,
-    // give up quickly; on a slow but working one, keep waiting much longer.
-    private static final long OFFLINE_MS = 6000;
+    // Backstop if the page never loads and never reports back. No connection is
+    // not a reason on its own: the web app opens from its offline copy, and a
+    // load that really fails goes to the retry screen by itself (errorPath).
     private static final long SLOW_MS = 30000;
 
     private FrameLayout overlay;
@@ -40,8 +39,16 @@ public class MainActivity extends BridgeActivity {
             public void hide() {
                 main.post(MainActivity.this::hideSplash);
             }
+
+            // The phone's light/dark setting, so the web splash matches this one
+            // (the WebView's prefers-color-scheme does not always follow it).
+            @JavascriptInterface
+            public boolean isDark() {
+                return isNight();
+            }
         }, "SoloSplash");
-        main.postDelayed(() -> { if (!isOnline()) showRetryIfStuck(); }, OFFLINE_MS);
+        // No black flash behind the page in light mode (Capacitor paints #050505).
+        getBridge().getWebView().setBackgroundColor(getResources().getColor(R.color.splash_background, getTheme()));
         main.postDelayed(this::showRetryIfStuck, SLOW_MS);
     }
 
@@ -55,11 +62,8 @@ public class MainActivity extends BridgeActivity {
         hideSplash();
     }
 
-    private boolean isOnline() {
-        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        if (cm == null) return true;
-        NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
-        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
     private void showSplash() {

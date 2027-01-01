@@ -38,6 +38,9 @@
       letter-spacing: 0.12em; text-transform: uppercase;
     }
     button:active { transform: scale(0.97); }
+    /* Light phones: same look on the app's light background. */
+    html.light, html.light body { color-scheme: light; background: #f8f9fb; color: #18181b; }
+    html.light p { color: #52525b; }
   </style>
 </head>
 <body>
@@ -58,6 +61,11 @@
     // as the first paint. MUST match CAP_SERVER_URL / the fallback in
     // capacitor.config.ts.
     var SERVER_URL = "https://solo-trackr.vercel.app";
+    // Follow the phone's light/dark setting (reported by MainActivity).
+    try {
+      var dark = window.SoloSplash && window.SoloSplash.isDark ? window.SoloSplash.isDark() : !window.matchMedia("(prefers-color-scheme: light)").matches;
+      if (!dark) document.documentElement.className = "light";
+    } catch (e) { /* keep dark */ }
     var msg = document.getElementById("msg");
 
     function go() { window.location.replace(SERVER_URL); }
