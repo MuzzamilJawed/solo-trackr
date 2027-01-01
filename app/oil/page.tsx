@@ -1,6 +1,6 @@
 "use client";
 
-import { Fuel, Flame, Droplet, Search, SearchX, Bell, LineChart, X } from "lucide-react";
+import { Fuel, Flame, Droplet, Search, SearchX, LineChart } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "../components/PageHeader";
 import SectionHeader from "../components/SectionHeader";
@@ -17,10 +17,8 @@ import { useSettings } from "../context/SettingsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
 import FreshnessBadge from "../components/FreshnessBadge";
-import { rateOf } from "../lib/currency";
-import { useToast } from "../context/ToastContext";
 import { fetchOilPrices } from "../lib/api";
-import { type OilAlert, type AlertCondition, loadAlerts, persistAlerts, makeAlertId } from "../lib/oilAlerts";
+import PriceAlertsCard from "../components/PriceAlertsCard";
 
 type SortKey = "name" | "price" | "changePercent" | "weekly" | "monthly" | "yearly";
 
@@ -53,20 +51,13 @@ export default function OilPage() {
   const [oilPrices, setOilPrices] = useState<any[]>([]);
   const [allEnergy, setAllEnergy] = useState<any[]>([]);
   const { settings } = useSettings();
-  const { success, info, error: toastError } = useToast();
-  const { currency: tableCurrency, sym, conv, rates } = useCurrency();
+  const { currency: tableCurrency, sym, conv } = useCurrency();
   const router = useRouter();
 
   // Table controls
   const [tableSearch, setTableSearch] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'changePercent', dir: 'desc' });
 
-  // Alerts
-  const [alerts, setAlerts] = useState<OilAlert[]>([]);
-  const [showAlertForm, setShowAlertForm] = useState(false);
-  const [alertKey, setAlertKey] = useState("");
-  const [alertCondition, setAlertCondition] = useState<AlertCondition>("above");
-  const [alertPrice, setAlertPrice] = useState("");
 
   const loadPrices = useCallback(async (isManual = true) => {
     try {
@@ -133,11 +124,6 @@ export default function OilPage() {
     return () => clearInterval(interval);
   }, [settings.refreshInterval, loadPrices]);
 
-  // Load persisted alerts once on mount
-  useEffect(() => {
-    setAlerts(loadAlerts());
-  }, []);
-
   // ─── Real market intelligence, derived from live feeds ──────────────────────
   const intel = useMemo(() => {
     const list = allEnergy.filter((i) => typeof i.changePercent === 'number');
@@ -153,79 +139,6 @@ export default function OilPage() {
     return { total, advancers, decliners, unchanged, avg, top, bottom, volatile };
   }, [allEnergy]);
 
-  // ─── Evaluate alerts against live prices; toast on newly triggered ──────────
-  useEffect(() => {
-    if (allEnergy.length === 0 || alerts.length === 0) return;
-    const fired: string[] = [];
-    let changed = false;
-    const next = alerts.map((al) => {
-      const item = allEnergy.find((i) => i.key === al.key);
-      if (!item || typeof item.price !== 'number') return al;
-      const hit = al.condition === 'above' ? item.price >= al.targetUsd : item.price <= al.targetUsd;
-      if (hit !== al.triggered) {
-        changed = true;
-        if (hit) fired.push(`${al.name} moved ${al.condition} your target`);
-        return { ...al, triggered: hit };
-      }
-      return al;
-    });
-    if (changed) {
-      setAlerts(next);
-      persistAlerts(next);
-      fired.forEach((m) => success(`${m}`));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allEnergy]);
-
-  const rateFor = (key: string) => {
-    const item = allEnergy.find((i) => i.key === key);
-    if (item?.pkrPrice && item?.price) return item.pkrPrice / item.price;
-    return rateOf(rates, 'PKR');
-  };
-
-  // Alerts are stored in USD; show and accept them in the active currency.
-  const displayTarget = (al: OilAlert) => {
-    const val = conv(al.targetUsd, al.targetUsd * rateFor(al.key)) ?? 0;
-    return `${sym}${formatPrice(val)}`;
-  };
-
-  const handleAddAlert = () => {
-    const key = alertKey || allEnergy[0]?.key;
-    const item = allEnergy.find((i) => i.key === key);
-    const parsed = parseFloat(alertPrice.replace(/,/g, ""));
-    if (!item || !Number.isFinite(parsed) || parsed <= 0) {
-      toastError("Enter a valid target price");
-      return;
-    }
-    const rate = item.pkrPrice && item.price ? item.pkrPrice / item.price : rateOf(rates, 'PKR');
-    const targetUsd = tableCurrency === 'USD' ? parsed
-      : tableCurrency === 'PKR' ? parsed / rate
-        : parsed / rateOf(rates, tableCurrency);
-    const triggered = alertCondition === 'above' ? item.price >= targetUsd : item.price <= targetUsd;
-    const newAlert: OilAlert = {
-      id: makeAlertId(),
-      key,
-      name: item.name,
-      condition: alertCondition,
-      targetUsd,
-      createdAt: Date.now(),
-      triggered,
-    };
-    const next = [newAlert, ...alerts];
-    setAlerts(next);
-    persistAlerts(next);
-    success(`Alert set — ${item.name} ${alertCondition} ${sym}${formatPrice(parsed)}`);
-    setAlertPrice("");
-    setShowAlertForm(false);
-  };
-
-  const handleRemoveAlert = (id: string) => {
-    const removed = alerts.find((a) => a.id === id);
-    const next = alerts.filter((a) => a.id !== id);
-    setAlerts(next);
-    persistAlerts(next);
-    info(`Alert removed${removed ? ` — ${removed.name}` : ''}`);
-  };
 
   const toggleSort = (key: SortKey) => {
     setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' }));
@@ -245,7 +158,7 @@ export default function OilPage() {
     return list;
   }, [allEnergy, tableSearch, sort]);
 
-  if (loading && oilPrices.length === 0) return <PageSkeleton variant="cards" />;
+  if (loading && oilPrices.length === 0) return <PageSkeleton variant="list" />;
 
   const pctCell = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
     ? <ChangeBadge value={v} />
@@ -359,83 +272,8 @@ export default function OilPage() {
           </div>
         </section>
 
-        {/* Price alerts */}
-        <section className="card p-4 sm:p-6">
-          <SectionHeader
-            title="Price alerts"
-            icon={<Bell />}
-            subtitle={alerts.length > 0 ? `${alerts.filter(a => a.triggered).length} triggered · ${alerts.length} total` : 'Track your entry levels'}
-            right={
-              <button
-                onClick={() => { setShowAlertForm((v) => !v); setAlertKey(allEnergy[0]?.key || ''); }}
-                className={`btn btn-sm shrink-0 ${showAlertForm ? 'btn-secondary' : 'btn-primary'}`}
-                aria-expanded={showAlertForm}
-              >
-                {showAlertForm ? 'Close' : 'New alert'}
-              </button>
-            }
-          />
-
-          {showAlertForm && (
-            <div className="card-inset mb-4 p-3 sm:p-4 space-y-3">
-              <select
-                value={alertKey || allEnergy[0]?.key || ''}
-                onChange={(e) => setAlertKey(e.target.value)}
-                aria-label="Commodity"
-                className="field"
-              >
-                {allEnergy.map((i) => (<option key={i.key} value={i.key}>{i.name}</option>))}
-              </select>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="segmented shrink-0" role="group" aria-label="Alert condition">
-                  {(['above', 'below'] as AlertCondition[]).map((c) => (
-                    <button key={c} onClick={() => setAlertCondition(c)} aria-pressed={alertCondition === c} className="flex-1">
-                      {c === 'above' ? '≥ Above' : '≤ Below'}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={alertPrice}
-                  onChange={(e) => setAlertPrice(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAddAlert()}
-                  placeholder={`Target (${tableCurrency})`}
-                  aria-label={`Target price in ${tableCurrency}`}
-                  className="field num flex-1 min-w-0"
-                />
-              </div>
-              <button onClick={handleAddAlert} className="btn btn-primary btn-lg w-full">Set alert</button>
-            </div>
-          )}
-
-          {alerts.length === 0 ? (
-            <div className="card-empty py-8 px-4 text-center">
-              <Bell className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={2} aria-hidden />
-              <p className="text-sm font-medium text-fg-2">No alerts yet</p>
-              <p className="page-subtitle mt-1">Get notified when a price hits your target.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {alerts.map((al) => (
-                <div key={al.id} className={`card-inset flex items-center justify-between gap-2 p-3 ${al.triggered ? 'border-amber-500/40' : ''}`}>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-fg truncate">{al.name}</p>
-                    <p className="num text-xs text-fg-muted mt-0.5">
-                      {al.condition === 'above' ? '≥' : '≤'} {displayTarget(al)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${al.triggered ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-accent/10 text-accent'}`}>
-                      {al.triggered ? 'Triggered' : 'Active'}
-                    </span>
-                    <button onClick={() => handleRemoveAlert(al.id)} className="btn-icon" title="Remove alert" aria-label={`Remove alert on ${al.name}`}><X strokeWidth={2.5} aria-hidden /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        {/* Price alerts — the same app-wide alerts as every other market */}
+        <PriceAlertsCard defaultType="COMMODITY" onlyType="COMMODITY" showAllLink />
       </main>
     </div>
   );

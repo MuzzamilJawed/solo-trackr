@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import BottomNav from "./BottomNav";
 import PullToRefresh from "./PullToRefresh";
 import HoldingNotifier from "./HoldingNotifier";
+import PriceAlertWatcher from "./PriceAlertWatcher";
 import { useSidebar } from "../context/SidebarContext";
 import { useSettings } from "../context/SettingsContext";
 import { useAuth } from "../context/AuthContext";
@@ -62,6 +63,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <BottomNav />
             <PullToRefresh />
             <HoldingNotifier />
+            <PriceAlertWatcher />
             <main
                 className={`flex-1 min-w-0 overflow-x-clip transition-[margin] duration-300 ease-in-out pb-[max(env(safe-area-inset-bottom),var(--tabbar-h))] ${collapsed ? "lg:ml-20" : "lg:ml-64"}`}
             >

@@ -156,6 +156,11 @@ export async function fetchAllPrices(opts: FetchPricesOptions = {}): Promise<Pri
         fetchOilPrices().then(oil => {
             if (oil?.crudeOil) map[priceKey("COMMODITY", "WTI")] = { usd: num(oil.crudeOil.price), pkr: num(oil.crudeOil.pkrPrice), name: "Crude Oil (WTI)", changePct: num(oil.crudeOil.changePercent) };
             if (oil?.brentOil) map[priceKey("COMMODITY", "BRENT")] = { usd: num(oil.brentOil.price), pkr: num(oil.brentOil.pkrPrice), name: "Brent Crude", changePct: num(oil.brentOil.changePercent) };
+            // Every other energy contract too (natural gas, gasoline, …), for price alerts.
+            (oil?.allEnergy || []).forEach((e: any) => {
+                if (!e?.key || e.key === "crudeOil" || e.key === "brentOil") return;
+                map[priceKey("COMMODITY", e.key.toUpperCase())] = { usd: num(e.price ?? e.usdPrice), pkr: num(e.pkrPrice), name: e.name || e.key, changePct: num(e.changePercent) };
+            });
         }).catch(() => {}),
     );
 

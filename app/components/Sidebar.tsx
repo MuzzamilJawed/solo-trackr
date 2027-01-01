@@ -13,7 +13,7 @@ import {
   LayoutDashboard, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel,
   Briefcase, Star, Wallet, Settings, ChevronsLeft, ChevronsRight, X,
   CandlestickChart, LineChart, ChevronDown, ListFilter,
-  UserCircle, Users, ClipboardList, Search, Newspaper, Activity, CalendarClock,
+  UserCircle, Users, ClipboardList, Search, Newspaper, Activity, CalendarClock, Bell,
 } from "lucide-react";
 
 const navigationGroups = [
@@ -68,6 +68,7 @@ const navigationGroups = [
         ],
       },
       { name: "Watchlists", href: "/watchlist", icon: Star, module: "watchlist" },
+      { name: "Price alerts", href: "/alerts", icon: Bell },
       { name: "Expenses", href: "/expenses", icon: Wallet, module: "expenses" },
     ]
   },

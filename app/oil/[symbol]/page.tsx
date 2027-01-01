@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { BarChart3, Target, Bell, X, DollarSign, CalendarDays, CalendarRange, Calendar } from "lucide-react";
+import { BarChart3, Target, DollarSign, CalendarDays, CalendarRange, Calendar } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from 'next/dynamic';
 const TradingChart = dynamic(() => import('../../components/TradingChart'), { ssr: false });
@@ -13,10 +13,9 @@ import SectionHeader from "../../components/SectionHeader";
 import StatCard from "../../components/StatCard";
 import ChangeBadge from "../../components/ChangeBadge";
 import { computePivotLevels } from "../../lib/levels";
-import { rateOf } from "../../lib/currency";
-import { useToast } from "../../context/ToastContext";
 import { fetchOilPrices } from "../../lib/api";
-import { type OilAlert, type AlertCondition, loadAlerts, persistAlerts, makeAlertId } from "../../lib/oilAlerts";
+import PriceAlertsCard from "../../components/PriceAlertsCard";
+import { energySymbol } from "../../lib/priceAlerts";
 import { LOADING_CAPTION } from "../../lib/caption";
 
 export default function OilDetailPage() {
@@ -24,8 +23,7 @@ export default function OilDetailPage() {
     const router = useRouter();
     const symbol = params.symbol as string;
     const { settings } = useSettings();
-    const { success, info, error: toastError } = useToast();
-    const { currency: tableCurrency, sym: priceSymbol, conv, rates } = useCurrency();
+    const { currency: tableCurrency, sym: priceSymbol, conv } = useCurrency();
 
     const [loading, setLoading] = useState(true);
     const [item, setItem] = useState<any>(null);
@@ -33,15 +31,6 @@ export default function OilDetailPage() {
     const [rawCandles, setRawCandles] = useState<any[]>([]);
     const [historyState, setHistoryState] = useState<"loading" | "ok" | "unavailable">("loading");
     const [timeframe, setTimeframe] = useState("1D");
-
-    // Local price alerts (shared with the Energy Markets list)
-    const [alerts, setAlerts] = useState<OilAlert[]>([]);
-    const [alertCondition, setAlertCondition] = useState<AlertCondition>("above");
-    const [alertPrice, setAlertPrice] = useState("");
-
-    useEffect(() => {
-        setAlerts(loadAlerts());
-    }, []);
 
     const loadDetail = useCallback(async () => {
         setLoading(true);
@@ -157,7 +146,6 @@ export default function OilDetailPage() {
     }
 
     const currentPrice = conv(item.price, item.pkrPrice) ?? 0;
-    const rate = item.pkrPrice && item.price ? item.pkrPrice / item.price : rateOf(rates, 'PKR');
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
     // Real multi-timeframe performance for this contract
@@ -182,38 +170,6 @@ export default function OilDetailPage() {
         { label: "S2", value: pivots.s2, tone: "text-up" },
     ] : [];
 
-    const myAlerts = alerts.filter((a) => a.key === symbol);
-
-    // Alerts are stored in USD; show and accept them in the active currency.
-    const displayTarget = (al: OilAlert) =>
-        `${priceSymbol}${formatPrice(conv(al.targetUsd, al.targetUsd * rate) ?? 0)}`;
-
-    const handleAddAlert = () => {
-        const parsed = parseFloat(alertPrice.replace(/,/g, ""));
-        if (!Number.isFinite(parsed) || parsed <= 0) {
-            toastError("Enter a valid target price");
-            return;
-        }
-        const targetUsd = tableCurrency === 'USD' ? parsed
-            : tableCurrency === 'PKR' ? parsed / rate
-                : parsed / rateOf(rates, tableCurrency);
-        const triggered = alertCondition === 'above' ? item.price >= targetUsd : item.price <= targetUsd;
-        const next: OilAlert[] = [
-            { id: makeAlertId(), key: symbol, name: item.name, condition: alertCondition, targetUsd, createdAt: Date.now(), triggered },
-            ...alerts,
-        ];
-        setAlerts(next);
-        persistAlerts(next);
-        success(`Alert set — ${item.name} ${alertCondition} ${priceSymbol}${formatPrice(parsed)}`);
-        setAlertPrice("");
-    };
-
-    const handleRemoveAlert = (id: string) => {
-        const next = alerts.filter((a) => a.id !== id);
-        setAlerts(next);
-        persistAlerts(next);
-        info("Alert removed");
-    };
 
     return (
         <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
@@ -320,68 +276,8 @@ export default function OilDetailPage() {
                     </aside>
                 </div>
 
-                    {/* Working price alerts for this contract: form beside the list */}
-                    <section className="card p-4 sm:p-6">
-                        <SectionHeader title="Price alerts" icon={<Bell />} subtitle="" />
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-                        <div className="card-inset p-3 sm:p-4 space-y-3">
-                            <div className="flex flex-col sm:flex-row gap-2">
-                                <div className="segmented shrink-0" role="group" aria-label="Alert condition">
-                                    {(['above', 'below'] as AlertCondition[]).map((c) => (
-                                        <button
-                                            key={c}
-                                            onClick={() => setAlertCondition(c)}
-                                            aria-pressed={alertCondition === c}
-                                            className="flex-1"
-                                        >
-                                            {c === 'above' ? '≥ Above' : '≤ Below'}
-                                        </button>
-                                    ))}
-                                </div>
-                                <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    value={alertPrice}
-                                    onChange={(e) => setAlertPrice(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && handleAddAlert()}
-                                    placeholder={`Target (${tableCurrency})`}
-                                    aria-label={`Target price in ${tableCurrency}`}
-                                    className="field num flex-1 min-w-0"
-                                />
-                            </div>
-                            <button onClick={handleAddAlert} className="btn btn-primary btn-lg w-full">
-                                Set alert
-                            </button>
-                        </div>
-
-                        <div className="space-y-2">
-                            {myAlerts.length === 0 ? (
-                                <div className="card-empty py-8 px-4 text-center">
-                                    <p className="text-sm font-medium text-fg-2">No alerts on {item.name}</p>
-                                    <p className="page-subtitle mt-1">Set a price and you’ll get a notice here and on the oil & energy screen.</p>
-                                </div>
-                            ) : myAlerts.map((al) => (
-                                <div key={al.id} className={`card-inset flex items-center justify-between gap-2 p-3 ${al.triggered ? 'border-amber-500/40' : ''}`}>
-                                    <div className="min-w-0">
-                                        <p className="num text-sm font-semibold text-fg">
-                                            {al.condition === 'above' ? '≥' : '≤'} {displayTarget(al)}
-                                        </p>
-                                        <p className="text-xs text-fg-muted mt-0.5">
-                                            {al.triggered ? 'Condition met' : 'Watching live price'}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-1 shrink-0">
-                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${al.triggered ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-accent/10 text-accent'}`}>
-                                            {al.triggered ? 'Triggered' : 'Active'}
-                                        </span>
-                                        <button onClick={() => handleRemoveAlert(al.id)} className="btn-icon" title="Remove alert" aria-label="Remove alert"><X strokeWidth={2.5} aria-hidden /></button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        </div>
-                    </section>
+                    {/* Price alerts for this contract (app-wide alerts, focused here) */}
+                    <PriceAlertsCard defaultType="COMMODITY" symbol={energySymbol(symbol)} showAllLink />
             </main>
         </div>
     );
