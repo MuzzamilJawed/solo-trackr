@@ -22,10 +22,8 @@ public class MainActivity extends BridgeActivity {
     private static final float RING_DP = 240f;
     private static final float DRAWN_RING_DP = 144f; // ring diameter inside the 288 dp drawable
     private static final float DRAWABLE_DP = 288f;
-    // Backstop if the page never loads and never reports back. No connection is
-    // not a reason on its own: the web app opens from its offline copy, and a
-    // load that really fails goes to the retry screen by itself (errorPath).
-    private static final long SLOW_MS = 30000;
+    // Backstop if the page never reports back: drop the splash after this long.
+    private static final long SLOW_MS = 20000;
 
     private FrameLayout overlay;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -52,13 +50,10 @@ public class MainActivity extends BridgeActivity {
         main.postDelayed(this::showRetryIfStuck, SLOW_MS);
     }
 
-    // Page still not loaded (offline / server unreachable / hanging): show the
-    // retry screen rather than a splash that never ends.
+    // Page slow to report back: drop the splash so the app underneath shows.
+    // The page is never swapped for the retry screen here; that only appears
+    // when the load really fails (Capacitor's errorPath).
     private void showRetryIfStuck() {
-        if (overlay == null) return;   // the web app already took over
-        if (getBridge().getWebView().getProgress() < 100) {
-            getBridge().getWebView().loadUrl("https://localhost/index.html");
-        }
         hideSplash();
     }
 

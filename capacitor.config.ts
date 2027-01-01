@@ -31,6 +31,9 @@ const config: CapacitorConfig = {
   backgroundColor: '#050505',
   android: {
     backgroundColor: '#050505',
+    // Capacitor's native proxy breaks fetch() inside the offline service worker
+    // (public/sw.js): it could never save screens or data. Let it use the network.
+    resolveServiceWorkerRequests: false,
   },
   ios: {
     backgroundColor: '#050505',
