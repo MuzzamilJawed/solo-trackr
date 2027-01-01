@@ -64,9 +64,9 @@ export default function BottomNav() {
                         aria-label="Home"
                         title="Home"
                         aria-current={homeActive ? "page" : undefined}
-                        className={`-mt-6 w-16 h-16 rounded-full flex items-center justify-center bg-white text-[#3730a3] shadow-[0_8px_20px_-6px_rgb(30_27_75/0.7)] ring-4 ring-[#1e1b4b] active:scale-95 transition-transform ${homeActive ? "" : "opacity-95"}`}
+                        className={`-mt-3 w-14 h-14 rounded-full flex items-center justify-center bg-white text-[#3730a3] shadow-[0_6px_16px_-6px_rgb(30_27_75/0.7)] ring-[3px] ring-[#1e1b4b] active:scale-95 transition-transform ${homeActive ? "" : "opacity-95"}`}
                     >
-                        <Home className="w-7 h-7" strokeWidth={homeActive ? 2.5 : 2.1} aria-hidden />
+                        <Home className="w-6 h-6" strokeWidth={homeActive ? 2.5 : 2.1} aria-hidden />
                     </Link>
                 </div>
                 {right.map(tab)}

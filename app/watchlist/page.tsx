@@ -216,7 +216,7 @@ export default function WatchlistPage() {
   const bestPerformer = [...watchlistItems].sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0))[0];
   const worstPerformer = [...watchlistItems].sort((a, b) => (a.changePercent || 0) - (b.changePercent || 0))[0];
 
-  if (loading && stocksData.length === 0) return <PageSkeleton variant="cards" />;
+  if (loading && stocksData.length === 0) return <PageSkeleton variant="watchlist" />;
 
   // Sorted best → worst for the change-by-symbol bars.
   const ranked = [...watchlistItems].sort((a: any, b: any) => (b.changePercent || 0) - (a.changePercent || 0));
@@ -233,7 +233,7 @@ export default function WatchlistPage() {
         subtitle=""
         actions={currencyMatters ? <CurrencyToggle /> : undefined}
       >
-        <div className="flex items-start gap-2">
+        <div className="flex items-center gap-2">
           {watchlists.length > 0 && (
             /* Wraps instead of scrolling, so no list name is ever cut off on phones. */
             <div className="min-w-0 flex-1">
@@ -264,7 +264,7 @@ export default function WatchlistPage() {
             aria-expanded={showCreate}
             aria-label="New watchlist"
             title="New watchlist"
-            className="btn btn-secondary btn-sm shrink-0 min-h-11 sm:min-h-9 min-w-11 px-0 sm:px-3"
+            className="btn btn-secondary shrink-0 h-[3.375rem] sm:h-[2.875rem] min-w-11 sm:min-w-[2.875rem] px-0 sm:px-3 rounded-xl"
           >
             <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden /> <span className="hidden sm:inline">New list</span>
           </button>
@@ -272,11 +272,11 @@ export default function WatchlistPage() {
             <button
               type="button"
               onClick={() => handleDeleteWatchlist(selectedWlId ?? activeWatchlist?._id)}
-              className="btn-icon hover:!text-red-600 hover:!bg-red-500/10"
+              className="btn btn-secondary shrink-0 h-[3.375rem] sm:h-[2.875rem] w-11 sm:w-[2.875rem] px-0 rounded-xl text-fg-muted hover:!text-red-600 hover:!bg-red-500/10"
               title={`Delete “${activeWatchlist?.name ?? "this watchlist"}”`}
               aria-label={`Delete watchlist ${activeWatchlist?.name ?? ""}`}
             >
-              <Trash2 aria-hidden />
+              <Trash2 className="w-4 h-4" aria-hidden />
             </button>
           )}
         </div>

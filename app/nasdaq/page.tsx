@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, Search, SearchX, FolderOpen, Plus, X, Info, ChevronRight } from "lucide-react";
+import { Globe, Search, SearchX, FolderOpen, Plus, X, Info, ChevronRight, SlidersHorizontal, ChevronDown } from "lucide-react";
 
 import PageSkeleton from "../components/PageSkeleton";
 import { usePullRefresh } from "../lib/pullRefresh";
@@ -51,6 +51,7 @@ export default function NasdaqPage() {
     const [categoryFilter, setCategoryFilter] = useState<string>("all");
     const [indexFilter, setIndexFilter] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     // Data State
     const [stocks, setStocks] = useState<Stock[]>([]);
@@ -339,7 +340,7 @@ export default function NasdaqPage() {
         return pages;
     };
 
-    if (loading && stocks.length === 0) return <PageSkeleton variant="explorer" />;
+    if (loading && stocks.length === 0) return <PageSkeleton variant="nasdaq" />;
 
     const totalPages = Math.ceil(filteredStocks.length / itemsPerPage);
     const rangeLabel = `${startIndex + 1}–${Math.min(startIndex + itemsPerPage, filteredStocks.length)} of ${filteredStocks.length}`;
@@ -351,6 +352,11 @@ export default function NasdaqPage() {
     const usd = (v: number) => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const sortAria = (key: keyof Stock): 'ascending' | 'descending' | 'none' =>
         sortConfig?.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+    const activeFilters: { key: string; label: string; clear: () => void }[] = [
+        ...(filter !== 'all' ? [{ key: 'sector', label: filter, clear: () => setFilter('all') }] : []),
+        ...(categoryFilter !== 'all' ? [{ key: 'cat', label: categoryFilter === 'active' ? 'Most active' : categoryFilter === 'gainers' ? 'Gainers' : 'Losers', clear: () => setCategoryFilter('all') }] : []),
+        ...(activeWatchlistId ? [{ key: 'wl', label: watchlists.find(w => w._id === activeWatchlistId)?.name ?? 'Watchlist', clear: () => setActiveWatchlistId(null) }] : []),
+    ];
     const categories: { id: string; label: string }[] = [
         { id: 'all', label: 'All' },
         { id: 'gainers', label: 'Gainers' },
@@ -470,8 +476,8 @@ export default function NasdaqPage() {
                 )}
 
                 {/* Filters */}
-                <section className="card p-4 sm:p-5 space-y-4" aria-label="Filters">
-                    <div className="flex flex-col sm:flex-row gap-3">
+                <section className="card p-4 sm:p-5 space-y-3" aria-label="Filters">
+                    <div className="flex gap-2 sm:gap-3">
                         <label className="relative flex-1 min-w-0">
                             <span className="sr-only">Search NASDAQ stocks</span>
                             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" aria-hidden />
@@ -483,14 +489,43 @@ export default function NasdaqPage() {
                                 className="field pl-10"
                             />
                         </label>
-                        <label className="sm:w-48 lg:w-56 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen(o => !o)}
+                            aria-expanded={filtersOpen}
+                            aria-controls="nasdaq-filters"
+                            className={`btn btn-secondary shrink-0 min-h-11 px-3 gap-1.5 ${filtersOpen ? '!border-accent/50 text-accent' : ''}`}
+                        >
+                            <SlidersHorizontal className="w-4 h-4" aria-hidden />
+                            <span className="hidden sm:inline">Filters</span>
+                            {activeFilters.length > 0 && <span className="num min-w-5 h-5 px-1 rounded-full bg-accent text-white text-xs font-bold inline-flex items-center justify-center">{activeFilters.length}</span>}
+                            <ChevronDown className={`w-4 h-4 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} aria-hidden />
+                        </button>
+                    </div>
+
+                    {/* What is applied, at a glance; each chip removes its filter. */}
+                    {activeFilters.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+                            {activeFilters.map(f => (
+                                <button key={f.key} type="button" onClick={f.clear} className="inline-flex items-center gap-1 h-8 pl-2.5 pr-1.5 rounded-full text-xs font-semibold bg-accent/10 text-accent hover:bg-accent/15" aria-label={`Remove filter ${f.label}`} title="Remove">
+                                    {f.label}<X className="w-3.5 h-3.5" aria-hidden />
+                                </button>
+                            ))}
+                            {activeFilters.length > 1 && (
+                                <button type="button" onClick={() => activeFilters.forEach(f => f.clear())} className="h-8 px-2 text-xs font-semibold text-fg-muted hover:text-fg">Clear all</button>
+                            )}
+                        </div>
+                    )}
+
+                    {filtersOpen && (
+                    <div id="nasdaq-filters" className="space-y-3 pt-3 border-t border-zinc-100 dark:border-white/5">
+                        <label className="block sm:w-64">
                             <span className="sr-only">Sector</span>
                             <select value={filter} onChange={(e) => setFilter(e.target.value)} className="field cursor-pointer">
                                 <option value="all">All sectors</option>
                                 {sectors.filter(s => s !== 'All').map(s => <option key={s} value={s}>{s}</option>)}
                             </select>
                         </label>
-                    </div>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="segmented w-full sm:w-auto overflow-x-auto no-scrollbar" role="group" aria-label="Show">
                             {categories.map(c => (
@@ -506,7 +541,7 @@ export default function NasdaqPage() {
                     </div>
 
                     {/* Watchlist filter */}
-                    <div className="flex items-center gap-2 pt-4 border-t border-zinc-100 dark:border-white/5">
+                    <div className="flex items-center gap-2">
                         <span className="eyebrow shrink-0 hidden sm:inline">Watchlist</span>
                         <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
                         <div className="segmented" role="group" aria-label="Watchlist">
@@ -522,6 +557,8 @@ export default function NasdaqPage() {
                             <Plus aria-hidden />
                         </button>
                     </div>
+                    </div>
+                    )}
 
                     {isCreatingWatchlist && (
                         <div className="card-inset p-3 flex flex-col sm:flex-row gap-2">
