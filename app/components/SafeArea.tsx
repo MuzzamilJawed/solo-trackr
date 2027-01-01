@@ -48,9 +48,9 @@ export default function SafeArea() {
                 // it hidden — and let our content draw underneath it.
                 await StatusBar.show().catch(() => { });
                 await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => { });
-                await StatusBar.setStyle({
-                    style: resolvedTheme === "light" ? Style.Light : Style.Dark,
-                }).catch(() => { });
+                // The top bar is the dark brand gradient in both themes, so the
+                // clock / signal / battery icons are always light.
+                await StatusBar.setStyle({ style: Style.Dark }).catch(() => { });
             } catch {
                 /* plugin not present (plain browser / PWA) — nothing to style */
             }

@@ -3,7 +3,8 @@
 // app/components/BrandMark.tsx.  Run:  node scripts/gen-icons.cjs
 //
 // Writes: public/icon.svg, public/apple-touch-icon.png, public/icons/*.png,
-//         android mipmap-*/ic_launcher{,_round,_foreground,_background}.png
+//         android mipmap-*/ic_launcher{,_round,_foreground,_background}.png,
+//         android drawable*/splash.png (Capacitor launch images, kept at their sizes)
 const sharp = require("sharp");
 const fs = require("fs");
 const path = require("path");
@@ -57,6 +58,24 @@ const png = (body, size, out) =>
         await png(bg("circle") + glyph(), Math.round(48 * k), `${dir}/ic_launcher_round.png`);
         await png(glyph(), Math.round(108 * k), `${dir}/ic_launcher_foreground.png`);
         await png(bg("square"), Math.round(108 * k), `${dir}/ic_launcher_background.png`);
+    }
+    // Capacitor launch images: logo tile + wordmark centred on the app's dark
+    // background (#050505), redrawn at whatever size each density already uses.
+    const resDir = path.join(ROOT, "android/app/src/main/res");
+    for (const dir of fs.readdirSync(resDir).filter(d => d.startsWith("drawable"))) {
+        const file = path.join(resDir, dir, "splash.png");
+        if (!fs.existsSync(file)) continue;
+        const { width: W, height: H } = await sharp(file).metadata();
+        const tile = Math.round(Math.min(W, H) * 0.27);
+        const x = (W - tile) / 2, y = H / 2 - tile * 0.72;
+        const fs1 = Math.round(tile * 0.2);
+        const splash = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  ${defs}<rect width="${W}" height="${H}" fill="#050505"/>
+  <svg x="${x}" y="${y}" width="${tile}" height="${tile}" viewBox="0 0 24 24">${bg("rounded")}${glyph()}</svg>
+  <text x="${W / 2}" y="${y + tile * 1.62}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="${fs1}" letter-spacing="${fs1 * 0.02}"><tspan fill="#ffffff">SOLO</tspan><tspan fill="#818cf8">TRACKR</tspan></text>
+</svg>`;
+        await sharp(Buffer.from(splash)).png().toFile(file + ".tmp");
+        fs.renameSync(file + ".tmp", file);
     }
     console.log("icons written");
 })().catch((e) => { console.error(e); process.exit(1); });
