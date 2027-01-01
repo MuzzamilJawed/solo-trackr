@@ -637,7 +637,7 @@ export default function MetalsPage() {
                             />
                             <div className="min-w-0">
                               <p className="num text-base font-semibold text-fg">{activeKarat}K</p>
-                              <p className="text-xs text-fg-muted">{purityPct(activeKarat)}% pure</p>
+                              <p className="text-sm text-fg-2">{purityPct(activeKarat)}% pure</p>
                             </div>
                           </div>
                         )}
@@ -778,10 +778,10 @@ function RateTable({ title, first, rows, sym, price }: {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td className="whitespace-nowrap"><span className="font-semibold text-fg">{r.label}</span> <span className="text-xs text-fg-muted">{r.sub}</span></td>
-              <td className="num font-semibold text-fg whitespace-nowrap"><span className="text-fg-muted font-normal">{sym}</span>{price(r.tola)}</td>
-              <td className="num text-fg-2 whitespace-nowrap hidden sm:table-cell"><span className="text-fg-muted">{sym}</span>{price(r.gram * 10)}</td>
-              <td className="num text-fg-2 whitespace-nowrap"><span className="text-fg-muted">{sym}</span>{price(r.gram)}</td>
+              <td className="whitespace-nowrap"><span className="font-bold text-fg">{r.label}</span> <span className="text-sm font-medium text-fg-2">{r.sub}</span></td>
+              <td className="num font-bold text-fg whitespace-nowrap"><span className="text-fg-2 font-medium">{sym}</span>{price(r.tola)}</td>
+              <td className="num font-semibold text-fg whitespace-nowrap hidden sm:table-cell"><span className="text-fg-2 font-medium">{sym}</span>{price(r.gram * 10)}</td>
+              <td className="num font-semibold text-fg whitespace-nowrap"><span className="text-fg-2 font-medium">{sym}</span>{price(r.gram)}</td>
             </tr>
           ))}
         </tbody>

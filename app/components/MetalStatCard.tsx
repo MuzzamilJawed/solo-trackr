@@ -142,11 +142,11 @@ export default function MetalStatCard({
                 <div className="min-w-0 flex-1">
                     <p className="eyebrow mb-1">Price per {UNIT_LABELS[selectedUnit]}</p>
                     <FitText className="kpi-value num text-fg leading-none">
-                        <span className="text-sm sm:text-base font-medium mr-1 text-fg-muted">{sym}</span>{fmt(show(selectedPrice))}
+                        <span className="text-base font-semibold mr-1 text-fg-2">{sym}</span>{fmt(show(selectedPrice))}
                     </FitText>
                     {altPrice != null && (
-                        <p className="mt-1.5 text-xs text-fg-muted">
-                            <span className="num text-fg-2">{sym}{fmt(show(altPrice))}</span> per {UNIT_LABELS[altUnit]}
+                        <p className="mt-1.5 text-sm text-fg-2">
+                            <span className="num font-semibold text-fg">{sym}{fmt(show(altPrice))}</span> per {UNIT_LABELS[altUnit]}
                         </p>
                     )}
                 </div>
@@ -166,9 +166,9 @@ export default function MetalStatCard({
 
             {/* 52-week range bar */}
             <div>
-                <div className="flex items-center justify-between gap-2 text-xs text-fg-muted mb-1.5">
-                    <span title="Lowest price in the last 52 weeks">52-week low <span className="num text-fg-2">{low52 != null ? `${sym}${fmtPkr(low52)}` : "—"}</span></span>
-                    <span title="Highest price in the last 52 weeks">high <span className="num text-fg-2">{high52 != null ? `${sym}${fmtPkr(high52)}` : "—"}</span></span>
+                <div className="flex items-center justify-between gap-2 text-sm text-fg-2 mb-2">
+                    <span title="Lowest price in the last 52 weeks">52-week low <span className="num font-semibold text-fg">{low52 != null ? `${sym}${fmtPkr(low52)}` : "—"}</span></span>
+                    <span title="Highest price in the last 52 weeks">high <span className="num font-semibold text-fg">{high52 != null ? `${sym}${fmtPkr(high52)}` : "—"}</span></span>
                 </div>
                 <div className="relative h-1.5 rounded-full bg-zinc-100 dark:bg-white/10">
                     {rangePos != null && (
