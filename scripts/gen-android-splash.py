@@ -67,6 +67,9 @@ def run(text, size, tracking_em, x0=None, cx=None, baseline=0.0, skew=SKEW):
 
 
 paths = []  # (name, d, fill)
+# Theme-aware fills resolve from res/values(-night)/colors.xml, so the splash
+# follows the phone's light/dark setting. The SVG preview uses the dark values.
+PREVIEW = {"@color/splash_word": "#FFFFFF", "@color/splash_tagline": "#71717A"}
 
 # ── wordmark (centre of the stage) ───────────────────────────────────────────
 s1 = 24 * S           # SoloTrackr
@@ -84,11 +87,11 @@ total = w_solo + (-0.05 * s1) + w_trackr + 0  # SOLO + (tracking after O) + TRAC
 # recompute with correct join: letters are one run in the web ("Solo" + span)
 word, w_word = run("SOLOTRACKR", s1, -0.05, cx=C, baseline=base1)
 for i, (ch, d) in enumerate(word):
-    paths.append((f"wm{i}", d, "#FFFFFF" if i < 4 else "#3B82F6"))
+    paths.append((f"wm{i}", d, "@color/splash_word" if i < 4 else "#3B82F6"))
 
 tag, _ = run("ALL MARKETS \u00b7 ONE PLACE", s2, 0.30, cx=C, baseline=base2)
 for i, (ch, d) in enumerate(tag):
-    paths.append((f"tg{i}", d, "#71717A"))
+    paths.append((f"tg{i}", d, "@color/splash_tagline"))
 
 # ── S badge on the ring (top) ────────────────────────────────────────────────
 bx, by = C, C - RING_R
@@ -289,7 +292,7 @@ if OUT_SVG:
          f'<circle cx="{C}" cy="{C}" r="130" fill="url(#g)" opacity=".45"/>',
          f'<path d="{ring_d}" fill="none" stroke="url(#r)" stroke-opacity=".55" stroke-width="{2 * S:.2f}" stroke-linecap="round"/>']
     for name, d, fill in paths:
-        v.append(f'<path d="{d}" fill="{fill}"/>')
+        v.append(f'<path d="{d}" fill="{PREVIEW.get(fill, fill)}"/>')
     v.append(f'<path d="{badge_d}" fill="url(#b)"/>'
              f'<g transform="translate({g_x:.2f} {g_y:.2f}) scale({g_scale:.4f})"><path d="{MARK_PATH}" fill="none" stroke="#fff" stroke-width="{MARK_STROKE}" stroke-linecap="round" stroke-linejoin="round"/><path d="{dot_d}" fill="#fff"/></g></svg>')
     open(OUT_SVG, "w", encoding="utf-8").write("".join(v))

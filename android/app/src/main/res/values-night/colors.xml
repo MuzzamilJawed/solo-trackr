@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark launch-screen colours (app dark background); see values/colors.xml. -->
+<resources>
+    <color name="splash_background">#050505</color>
+    <color name="splash_word">#FFFFFF</color>
+    <color name="splash_tagline">#71717A</color>
+</resources>

@@ -30,6 +30,7 @@ const NATIVE_SCALE = 1.25;
 export default function Splash() {
     const [mounted, setMounted] = useState(false);
     const [native, setNative] = useState(false);
+    const [phoneDark, setPhoneDark] = useState(true);
     const { user, loading: authLoading } = useAuth();
     const pathname = usePathname() || "/";
     // "Ready" = we know who is signed in AND are not mid-redirect to /login (signed out on
@@ -45,7 +46,16 @@ export default function Splash() {
         }, 100);
         return () => clearInterval(t);
     }, [painted]);
-    const waiting = authLoading || (!user && !onPublic) || !painted;
+    // Offline there is nothing to wait for: leave after the minimum time.
+    const [offline, setOffline] = useState(false);
+    useEffect(() => {
+        const sync = () => setOffline(!navigator.onLine);
+        sync();
+        window.addEventListener("online", sync);
+        window.addEventListener("offline", sync);
+        return () => { window.removeEventListener("online", sync); window.removeEventListener("offline", sync); };
+    }, []);
+    const waiting = !offline && (authLoading || (!user && !onPublic) || !painted);
     const shownAt = useRef(0);
     const [leaving, setLeaving] = useState(false);
     const [angle, setAngle] = useState(-Math.PI / 2); // start at the top of the ring
@@ -63,6 +73,7 @@ export default function Splash() {
         const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setNative(!!cap?.isNativePlatform?.());
+        setPhoneDark(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true);
         shownAt.current = Date.now();
         setMounted(true);
     }, []);
@@ -161,9 +172,15 @@ export default function Splash() {
 
     return (
         <div
-            // On native the OS launch screen is always dark, so match it whatever the theme.
-            className={`${native ? "dark " : ""}fixed inset-0 z-[200] overflow-hidden flex flex-col items-center justify-center bg-app-light dark:bg-app-dark transition-opacity duration-500 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`}
-            style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+            // On native the OS launch screen follows the phone's light/dark setting
+            // (res/values-night), so match that rather than the app's own theme.
+            className={`fixed inset-0 z-[200] overflow-hidden flex flex-col items-center justify-center bg-app-light dark:bg-app-dark transition-opacity duration-500 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+            style={{
+                paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)",
+                ...(native ? (phoneDark
+                    ? { background: "#050505", ["--fg" as string]: "#ffffff", ["--fg-muted" as string]: "#71717a" }
+                    : { background: "#f8f9fb", ["--fg" as string]: "#18181b", ["--fg-muted" as string]: "#52525b" }) : {}),
+            }}
         >
             <div className="relative" style={{ width: 240, height: 240, transform: native ? `scale(${NATIVE_SCALE})` : undefined }}>
             {/* ambient glow — breathes */}
