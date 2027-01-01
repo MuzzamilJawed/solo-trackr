@@ -11,7 +11,7 @@
 //
 // Bump VERSION to drop every saved copy on the next visit.
 
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `st-static-${VERSION}`;
 const PAGES = `st-pages-${VERSION}`;
 const DATA = `st-data-${VERSION}`;
@@ -37,9 +37,35 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+    const msg = event.data || {};
     // Sign-out: forget this account's screens and data.
-    if (event.data?.type === "clear-data") event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(DATA)]));
+    if (msg.type === "clear-data") event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(DATA)]));
+    // The first visit loads its scripts before this worker controls the page,
+    // so the page sends what it loaded; save it now or offline starts break.
+    if (msg.type === "cache-urls" && Array.isArray(msg.urls)) event.waitUntil(saveLoaded(msg.urls, msg.page));
 });
+
+async function saveLoaded(urls, page) {
+    const stat = await caches.open(STATIC);
+    await Promise.all(urls.map(async (u) => {
+        try {
+            const url = new URL(u, self.location.origin);
+            if (url.origin !== self.location.origin || !url.pathname.startsWith("/_next/static/")) return;
+            if (await stat.match(url.href)) return;
+            const res = await fetch(url.href);
+            if (res.ok) await stat.put(url.href, res);
+        } catch { /* offline: next visit */ }
+    }));
+    if (page) {
+        try {
+            const pages = await caches.open(PAGES);
+            if (!(await pages.match(page, { ignoreVary: true }))) {
+                const res = await fetch(page, { credentials: "include" });
+                if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) await pages.put(page, res);
+            }
+        } catch { /* offline */ }
+    }
+}
 
 const NEVER = /^\/api\/(auth|dev|admin)\b/;
 

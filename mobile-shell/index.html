@@ -78,6 +78,8 @@
     window.addEventListener("offline", fail);
     // A slow connection is not a failure: keep waiting (the remote page takes
     // over the moment it arrives) and only offer a retry after a long wait.
+    // Shown as the error page with no connection: say so straight away.
+    if (!navigator.onLine) fail();
     setTimeout(function () {
       if (!navigator.onLine) { fail(); return; }
       try { window.SoloSplash.hide(); } catch (e) { /* no native splash */ }

@@ -1,7 +1,8 @@
 package com.solotrackr.app;
 
-import android.graphics.Color;
 import android.graphics.drawable.Animatable;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,8 +23,10 @@ public class MainActivity extends BridgeActivity {
     private static final float RING_DP = 240f;
     private static final float DRAWN_RING_DP = 144f; // ring diameter inside the 288 dp drawable
     private static final float DRAWABLE_DP = 288f;
-    // Backstop if the page never loads and never reports back.
-    private static final long MAX_MS = 25000;
+    // Backstops if the page never loads and never reports back: with no network,
+    // give up quickly; on a slow but working one, keep waiting much longer.
+    private static final long OFFLINE_MS = 6000;
+    private static final long SLOW_MS = 30000;
 
     private FrameLayout overlay;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -38,14 +41,25 @@ public class MainActivity extends BridgeActivity {
                 main.post(MainActivity.this::hideSplash);
             }
         }, "SoloSplash");
-        main.postDelayed(() -> {
-            // Page still not loaded (server unreachable / hanging): show the retry screen
-            // rather than a blank page behind the splash.
-            if (getBridge().getWebView().getProgress() < 100) {
-                getBridge().getWebView().loadUrl("https://localhost/index.html");
-            }
-            hideSplash();
-        }, MAX_MS);
+        main.postDelayed(() -> { if (!isOnline()) showRetryIfStuck(); }, OFFLINE_MS);
+        main.postDelayed(this::showRetryIfStuck, SLOW_MS);
+    }
+
+    // Page still not loaded (offline / server unreachable / hanging): show the
+    // retry screen rather than a splash that never ends.
+    private void showRetryIfStuck() {
+        if (overlay == null) return;   // the web app already took over
+        if (getBridge().getWebView().getProgress() < 100) {
+            getBridge().getWebView().loadUrl("https://localhost/index.html");
+        }
+        hideSplash();
+    }
+
+    private boolean isOnline() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) return true;
+        NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
     private void showSplash() {
@@ -53,7 +67,7 @@ public class MainActivity extends BridgeActivity {
         int size = Math.round(DRAWABLE_DP * (RING_DP / DRAWN_RING_DP) * density);
 
         overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.parseColor("#050505"));
+        overlay.setBackgroundColor(getResources().getColor(R.color.splash_background, getTheme()));  // light/dark per phone theme
         overlay.setClickable(true); // swallow touches until the page is up
 
         ImageView art = new ImageView(this);

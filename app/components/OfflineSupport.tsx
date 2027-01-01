@@ -16,6 +16,12 @@ export default function OfflineSupport() {
         // Production only: in dev a worker would serve stale bundles.
         if ("serviceWorker" in navigator && (process.env.NODE_ENV === "production" || localStorage.getItem("sw.dev") === "1")) {
             navigator.serviceWorker.register("/sw.js").catch(() => { /* unsupported webview */ });
+            // Hand the worker every script/style this page already loaded, so the
+            // very first visit is enough to open the app offline later.
+            navigator.serviceWorker.ready.then(reg => {
+                const urls = performance.getEntriesByType("resource").map(e => e.name).filter(u => u.includes("/_next/static/"));
+                reg.active?.postMessage({ type: "cache-urls", urls, page: location.pathname });
+            }).catch(() => { });
         }
 
         let slowTimer: ReturnType<typeof setTimeout> | undefined;
