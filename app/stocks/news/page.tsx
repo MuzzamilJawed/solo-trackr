@@ -78,7 +78,7 @@ export default function PsxNewsPage() {
 
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="PSX news"
                 icon={<Newspaper />}

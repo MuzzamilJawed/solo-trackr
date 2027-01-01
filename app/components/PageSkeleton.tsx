@@ -245,7 +245,7 @@ function Body({ variant }: { variant: Variant }) {
 
 export default function PageSkeleton({ variant = "cards" }: { variant?: Variant }) {
     return (
-        <div className="min-h-screen">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
             <Header />
             <div className="page-shell mx-auto p-4 sm:p-8">
                 <Body variant={variant} />

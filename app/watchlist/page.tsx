@@ -226,18 +226,18 @@ export default function WatchlistPage() {
   const currencyMatters = !MARKET_CURRENCY[activeType];
 
   return (
-    <div className="min-h-screen text-fg">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
       <PageHeader
         title="Watchlists"
         icon={<Star />}
-        subtitle="Symbols you're keeping an eye on"
+        subtitle=""
         actions={currencyMatters ? <CurrencyToggle /> : undefined}
       >
         <div className="flex items-start gap-2">
           {watchlists.length > 0 && (
             /* Wraps instead of scrolling, so no list name is ever cut off on phones. */
             <div className="min-w-0 flex-1">
-              <div className="segmented flex-wrap" role="tablist" aria-label="Watchlists">
+              <div className="segmented !flex w-full flex-wrap" role="tablist" aria-label="Watchlists">
                 {watchlists.map(wl => (
                   <button
                     key={wl._id}
@@ -245,12 +245,13 @@ export default function WatchlistPage() {
                     role="tab"
                     aria-selected={(selectedWlId ?? activeWatchlist?._id) === wl._id}
                     onClick={() => setSelectedWlId(wl._id)}
-                    className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9"
+                    title={wl.name}
+                    className="flex-1 sm:flex-none min-w-0 basis-0 sm:basis-auto !inline-flex !flex-row items-center justify-center gap-1.5 min-h-11 sm:min-h-9 max-sm:!px-2"
                   >
                     <Folder className="hidden sm:block w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden />
-                    {wl.name}
-                    <span className="hidden sm:inline text-[11px] font-medium text-fg-muted">{wl.type || 'PSX'}</span>
-                    <span className="num text-[11px] px-1.5 py-0.5 rounded-md bg-zinc-200/70 dark:bg-white/10">{wl.symbols?.length || 0}</span>
+                    <span className="truncate">{wl.name}</span>
+                    <span className="hidden sm:inline text-xs font-medium text-fg-muted">{wl.type || 'PSX'}</span>
+                    <span className="num shrink-0 text-xs px-1.5 py-0.5 rounded-md bg-zinc-200/70 dark:bg-white/10">{wl.symbols?.length || 0}</span>
                   </button>
                 ))}
               </div>
@@ -285,7 +286,6 @@ export default function WatchlistPage() {
         {showCreate && (
           <div className="card p-4 sm:p-5">
             <p className="section-title text-fg">New watchlist</p>
-            <p className="page-subtitle mt-0.5 mb-3">Each watchlist follows one market, so prices stay comparable.</p>
             <div className="flex flex-wrap items-start gap-2">
               <div className="flex-1 min-w-[180px]">
                 <label htmlFor="wl-new-name" className="sr-only">Name</label>

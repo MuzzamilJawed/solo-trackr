@@ -150,7 +150,7 @@ export default function Sidebar() {
         aria-label="Open menu"
         title="Open menu"
         aria-expanded={isOpen}
-        className={`lg:hidden fixed top-[calc(0.625rem_+_var(--sa-top))] sm:top-[calc(1.75rem_+_var(--sa-top))] left-3 z-[100] w-11 h-11 glass-chrome text-fg border border-[var(--glass-card-border)] rounded-xl shadow-lg items-center justify-center active:scale-90 transition-transform ${isOpen ? "hidden" : "flex"}`}
+        className={`lg:hidden fixed top-[calc(0.625rem_+_var(--sa-top))] sm:top-[calc(1.75rem_+_var(--sa-top))] left-3 z-[100] w-11 h-11 bg-white/15 text-white border border-white/25 rounded-xl items-center justify-center active:scale-90 transition-transform ${isOpen ? "hidden" : "flex"}`}
       >
         <span className="flex flex-col items-center justify-center gap-[3px]">
           <span className="block w-[18px] h-[2px] bg-current rounded-full"></span>
@@ -183,7 +183,7 @@ export default function Sidebar() {
             <BrandMark size="sm" variant="glass" />
             <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
               <h1 className="text-base font-black tracking-tighter italic uppercase leading-none whitespace-nowrap">Solo<span className="text-sky-300">Trackr</span></h1>
-              <p className="text-[11px] text-white/60 mt-1 whitespace-nowrap">All markets, one place</p>
+              <p className="text-xs text-white/60 mt-1 whitespace-nowrap">All markets, one place</p>
             </div>
           </Link>
           <button onClick={() => setIsOpen(false)} aria-label="Close menu" title="Close menu" className="lg:hidden shrink-0 w-10 h-10 -mr-1 flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 active:scale-90 transition-all"><X className="w-5 h-5" strokeWidth={2.5} /></button>
@@ -201,7 +201,7 @@ export default function Sidebar() {
           >
             <Search className="w-4 h-4 shrink-0" strokeWidth={2.5} aria-hidden />
             <span className={`flex-1 text-left truncate ${collapsed ? "lg:hidden" : ""}`}>Search stocks…</span>
-            <kbd className={`${collapsed ? "hidden" : "hidden lg:inline"} text-[11px] font-semibold px-1.5 py-0.5 rounded bg-white/10 text-white/70`}>Ctrl K</kbd>
+            <kbd className={`${collapsed ? "hidden" : "hidden lg:inline"} text-xs font-semibold px-1.5 py-0.5 rounded bg-white/10 text-white/70`}>Ctrl K</kbd>
           </button>
         </div>
 

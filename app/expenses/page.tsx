@@ -271,11 +271,11 @@ export default function ExpensesPage() {
   );
 
   return (
-    <div className="min-h-screen text-fg">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
       <PageHeader
         title="Expenses"
         icon={<Wallet />}
-        subtitle="Track spending by category"
+        subtitle=""
         actions={
           // Icon-only on phones so the title keeps its width (same as Portfolio's Add trade).
           <button type="button" onClick={openAdd} className="btn btn-primary min-h-11 min-w-11 px-0 sm:px-4" aria-label="Add expense" title="Add expense">

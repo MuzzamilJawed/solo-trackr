@@ -81,7 +81,7 @@ export default function CurrencyConverter({ from: fromProp = "USD", to: toProp =
             <div className="flex items-start justify-between gap-3 mb-4">
                 <div className="min-w-0">
                     <h2 id="converter-title" className="section-title text-fg">Convert</h2>
-                    <p className="page-subtitle mt-0.5">Mid-market rates, for reference only</p>
+                    <p className="page-subtitle mt-0.5">Mid-market rates</p>
                 </div>
                 <span className="text-accent shrink-0 mt-0.5 [&>svg]:w-[18px] [&>svg]:h-[18px]" aria-hidden><ArrowRightLeft /></span>
             </div>

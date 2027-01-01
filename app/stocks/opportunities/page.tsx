@@ -263,12 +263,11 @@ export default function OpportunitiesPage() {
     };
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Opportunities"
                 icon={<Filter />}
                 subtitle={<>
-                    <span className="hidden sm:inline">A ranked shortlist from the full PSX universe. Daily uses today&apos;s session; monthly checks about 22 sessions.</span>
                     <span className="sm:hidden"><FreshnessBadge fetchedAt={fetchedAt} failed={loadFailed} loading={loading} onRetry={loadStocks} /></span>
                 </>}
                 actions={<>
@@ -319,7 +318,7 @@ export default function OpportunitiesPage() {
                             >
                                 <SlidersHorizontal className="w-4 h-4" aria-hidden />
                                 <span className="hidden sm:inline">Filters</span>
-                                {activeFilters > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[11px] font-bold leading-5 text-center num">{activeFilters}</span>}
+                                {activeFilters > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-accent text-white text-xs font-bold leading-5 text-center num">{activeFilters}</span>}
                             </button>
                         </div>
                     </div>

@@ -23,11 +23,11 @@ export default function DividendsPage() {
     const heldSymbols = useMemo(() => computeHoldings(txns).holdings.filter(h => h.assetType === "PSX").map(h => h.symbol), [txns]);
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Dividends"
                 icon={<CalendarClock />}
-                subtitle="Book closures and expected payouts"
+                subtitle=""
             />
             <main className="page-shell mx-auto p-4 sm:p-8">
                 {/* Announcements are the main column; the side column explains the
@@ -40,16 +40,10 @@ export default function DividendsPage() {
                             <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
                                 <BellRing className="w-4 h-4 text-accent" aria-hidden /> Cut-off reminders
                             </h2>
-                            <p className="text-sm text-fg-muted mt-2 leading-relaxed">
-                                You&apos;ll get a notification when the last day to own a stock you hold is within 3 days, so you don&apos;t sell before you&apos;re entitled.
-                            </p>
-                            <p className="text-sm text-fg-muted mt-2 leading-relaxed">
-                                <span className="font-semibold text-fg-2">Book closure</span> is when the company freezes its list of shareholders. You must own the shares before the <span className="font-semibold text-fg-2">ex-date</span> to get the payout.
-                            </p>
-                            <p className="text-xs text-fg-muted mt-3 flex items-start gap-1.5">
-                                <Info className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
-                                Announcements are entered by hand from the company&apos;s PSX notice.
-                            </p>
+                            <ul className="mt-2 space-y-1.5 text-sm text-fg-2">
+                                <li title="You must own the shares before the ex-date to get the payout">Alert <span className="font-semibold text-fg">3 days</span> before the ex-date</li>
+                                <li className="flex items-center gap-1.5 text-fg-muted" title="Book closure: when the company freezes its list of shareholders"><Info className="w-3.5 h-3.5 shrink-0" aria-hidden /> From PSX book-closure notices</li>
+                            </ul>
                         </section>
 
                         <section className="card p-4 sm:p-5">

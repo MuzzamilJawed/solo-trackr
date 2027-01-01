@@ -89,7 +89,7 @@ export default function BenchmarkCard({ txns, psxValueNow }: Props) {
             <SectionHeader
                 title="You vs KSE100"
                 icon={<Scale />}
-                subtitle="Your PSX trades, replayed into the index on the same days"
+                subtitle=""
             />
 
             {failed && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">Couldn&apos;t load KSE100 history right now.</p>}

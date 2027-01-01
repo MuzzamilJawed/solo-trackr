@@ -3,7 +3,7 @@
 import HoldingAlertThresholds from "../components/HoldingAlertThresholds";
 import {
   Check, Settings, SlidersHorizontal, Coins, Bell, LayoutGrid, ShieldCheck,
-  Sun, Moon, Monitor, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel, Star, Briefcase, Wallet, RotateCcw, Volume2,
+  Sun, Moon, TrendingUp, Globe, ArrowRightLeft, Bitcoin, Gem, Fuel, Star, Briefcase, Wallet, RotateCcw, Volume2,
   type LucideIcon,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
@@ -55,8 +55,7 @@ function Row({ label, help, htmlFor, icon: Icon, children }: { label: string; he
       <div className="flex items-start gap-3 min-w-0">
         {Icon && <Icon className="w-[18px] h-[18px] mt-0.5 text-fg-muted shrink-0" aria-hidden />}
         <div className="min-w-0">
-          <Label {...(htmlFor ? { htmlFor } : {})} className="block text-sm font-semibold text-fg">{label}</Label>
-          {help && <p className="page-subtitle mt-0.5 max-w-prose">{help}</p>}
+          <Label {...(htmlFor ? { htmlFor } : {})} title={help} className="block text-sm font-semibold text-fg">{label}</Label>
         </div>
       </div>
       {/* Phones: the control sits under the text column, not under the icon. */}
@@ -66,7 +65,8 @@ function Row({ label, help, htmlFor, icon: Icon, children }: { label: string; he
 }
 
 export default function SettingsPage() {
-  const { theme, setTheme } = useTheme();
+  // resolvedTheme: an earlier "system" choice still lights the matching icon.
+  const { resolvedTheme: theme, setTheme } = useTheme();
   const { settings, updateSettings: saveSettings } = useSettings();
   // "Changes save automatically" needs proof: every change flashes a small
   // "Saved" tick in the header for a moment.
@@ -121,7 +121,7 @@ export default function SettingsPage() {
       priceAlerts: true,
       modules: { ...DEFAULT_MODULES },
     });
-    setTheme("system");
+    setTheme("dark");
     info("Settings restored to defaults");
   };
 
@@ -144,10 +144,10 @@ export default function SettingsPage() {
   };
   const enabledCount = MODULES.filter(m => isModuleEnabled(settings.modules, m.key)).length;
   const current = TABS.find(t => t.id === tab)!;
-  const themeValue = mounted ? (theme ?? "system") : "system";
+  const themeValue = mounted ? (theme ?? "dark") : "dark";
 
   return (
-    <div className="min-h-screen text-fg">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
       <PageHeader
         title="Settings"
         icon={<Settings />}
@@ -224,11 +224,11 @@ export default function SettingsPage() {
 
             {tab === "general" && (
               <div>
-                <Row label="Theme" help="Light, dark, or follow your device" icon={Sun}>
-                  <div className="segmented w-full sm:w-auto" role="radiogroup" aria-label="Theme">
-                    {([["light", "Light", Sun], ["dark", "Dark", Moon], ["system", "System", Monitor]] as const).map(([v, l, Icon]) => (
-                      <button key={v} type="button" role="radio" aria-checked={themeValue === v} aria-pressed={themeValue === v} onClick={() => { setTheme(v); flashSaved(); }} title={l} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5">
-                        <Icon className="w-4 h-4" aria-hidden /> {l}
+                <Row label="Theme" help="Light or dark" icon={Sun}>
+                  <div className="segmented" role="radiogroup" aria-label="Theme">
+                    {([["light", "Light", Sun], ["dark", "Dark", Moon]] as const).map(([v, l, Icon]) => (
+                      <button key={v} type="button" role="radio" aria-checked={themeValue === v} aria-pressed={themeValue === v} onClick={() => { setTheme(v); flashSaved(); }} title={l} aria-label={l} className="!px-4 inline-flex items-center justify-center">
+                        <Icon className="w-4 h-4" aria-hidden />
                       </button>
                     ))}
                   </div>
@@ -251,7 +251,6 @@ export default function SettingsPage() {
               <div>
                 <div className="pb-4 border-b border-zinc-100 dark:border-white/5">
                   <p id="set-currencies" className="text-sm font-semibold text-fg">Display currencies</p>
-                  <p className="page-subtitle mt-0.5 mb-3">With more than one, screens get a currency switch. With one, that currency always shows.</p>
                   {/* A grid of check chips: a wrapping segmented bar read as one
                       ragged control and hid which currencies were on. */}
                   <div role="group" aria-labelledby="set-currencies" className="grid grid-cols-2 min-[420px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
@@ -290,7 +289,6 @@ export default function SettingsPage() {
                     ))}
                   </select>
                 </Row>
-                <p className="page-subtitle mt-4">PSX stocks always show in PKR and NASDAQ stocks in USD. Everything else follows your selection.</p>
               </div>
             )}
 

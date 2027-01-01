@@ -546,7 +546,7 @@ function StocksContent() {
     );
 
     return (
-        <div className="min-h-screen text-fg selection:bg-accent/30">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg selection:bg-accent/30">
             {loading && (
                 <div className="fixed top-[var(--sa-top)] left-0 w-full h-1 z-[100] bg-accent/10">
                     <div className="h-full bg-accent animate-[loading_2s_infinite]"></div>
@@ -987,7 +987,7 @@ function StocksContent() {
                                                                 <div className="relative h-1.5 rounded-full bg-gradient-to-r from-down/30 via-zinc-300 dark:via-zinc-700 to-up/30">
                                                                     <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-accent border-2 border-white dark:border-zinc-900" style={{ left: `${pos}%` }}></div>
                                                                 </div>
-                                                                <div className="num text-[11px] text-fg-muted text-center mt-1">{pos.toFixed(0)}%</div>
+                                                                <div className="num text-xs text-fg-muted text-center mt-1">{pos.toFixed(0)}%</div>
                                                             </div>
                                                         );
                                                     })()}

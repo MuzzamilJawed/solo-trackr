@@ -194,7 +194,7 @@ export default function SectorHeatmap({ stocks, onSelectSector, onSelectSymbol }
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                     <h2 className="section-title text-fg">Market map</h2>
-                    <p className="page-subtitle mt-0.5"><span className="num">{totalCount}</span> stocks · tile size = volume · tap a sector name to filter</p>
+                    <p className="page-subtitle mt-0.5"><span className="num">{totalCount}</span> stocks · size = volume</p>
                 </div>
                 <div className="flex items-center gap-3">
                 <div className="hidden sm:flex items-center gap-1.5" aria-label="Colour scale: −7.5% to +7.5%">

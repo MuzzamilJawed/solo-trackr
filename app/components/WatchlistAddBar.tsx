@@ -97,7 +97,6 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd }: W
             <div className="flex items-center gap-2 mb-3">
                 <FolderPlus className="w-[18px] h-[18px] text-accent shrink-0" strokeWidth={2} aria-hidden />
                 <h2 className="section-title text-fg truncate">Add to {targetWl?.name ? `“${targetWl.name}”` : "watchlist"}</h2>
-                <p className="hidden md:block page-subtitle">Search a symbol. It appears as a card below.</p>
             </div>
 
             <div className="flex flex-wrap items-stretch gap-2">
@@ -149,7 +148,7 @@ export default function WatchlistAddBar({ watchlists, activeId, book, onAdd }: W
                                                 className={`w-full min-h-11 flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${i === active ? "bg-accent/10" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"}`}
                                             >
                                                 <span className="flex items-center gap-2 min-w-0">
-                                                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md shrink-0" style={assetBadgeStyle(effectiveType)}>{effectiveType}</span>
+                                                    <span className="text-xs font-semibold px-1.5 py-0.5 rounded-md shrink-0" style={assetBadgeStyle(effectiveType)}>{effectiveType}</span>
                                                     <span className="text-sm font-semibold text-fg shrink-0">{s.symbol}</span>
                                                     {s.name && s.name !== s.symbol && <span className="text-xs text-fg-muted truncate">{s.name}</span>}
                                                 </span>

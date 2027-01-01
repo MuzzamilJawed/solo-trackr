@@ -256,7 +256,7 @@ export default function OilGraphAnalysis() {
 
                 {/* ── Performance comparison ── */}
                 <section className="card p-4 sm:p-6 flex flex-col min-w-0">
-                    <SectionHeader title="Performance comparison" subtitle="Every contract ranked by % change · tap one for details" />
+                    <SectionHeader title="Performance comparison" />
                     <div className="segmented w-full mb-4" role="group" aria-label="Comparison period">
                         {COMPARE_METRICS.map((m) => (
                             <button key={m.key} onClick={() => setCompareMetric(m.key)} aria-pressed={compareMetric === m.key} className="flex-1">

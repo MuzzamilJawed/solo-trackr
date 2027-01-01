@@ -292,7 +292,7 @@ export default function StockDetailPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex flex-col">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex flex-col">
                 <PageHeader title={symbol ?? 'Stock'} subtitle="PSX" />
                 <div className="flex-1 flex items-center justify-center p-6">
                 <div className="flex flex-col items-center gap-4" role="status" aria-live="polite">
@@ -306,7 +306,7 @@ export default function StockDetailPage() {
 
     if (!stock) {
         return (
-            <div className="min-h-screen flex flex-col">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex flex-col">
                 <PageHeader title={symbol ?? 'Stock'} subtitle="PSX" />
                 <div className="flex-1 flex items-center justify-center p-4">
                 <div className="card-empty p-8 sm:p-12 text-center max-w-md w-full flex flex-col items-center gap-3">
@@ -360,20 +360,13 @@ export default function StockDetailPage() {
     const signTone = (v: string) => (v?.includes('-') ? 'text-down' : /[1-9]/.test(v || '') ? 'text-up' : 'text-flat');
 
     return (
-        <div className="min-h-screen selection:bg-accent/30">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] selection:bg-accent/30">
             <PageHeader
                 title={stock.symbol}
                 subtitle={<>{stock.name} · PSX</>}
+                back={{ href: "/stocks", label: "Back to PSX stocks" }}
                 actions={
                     <>
-                        <button
-                            onClick={() => router.push('/stocks')}
-                            className="btn btn-ghost btn-sm min-w-11 min-h-11 sm:min-h-9 px-2.5"
-                            aria-label="Back to PSX stocks"
-                            title="Back to PSX stocks"
-                        >
-                            <ArrowLeft className="w-4 h-4" aria-hidden />
-                        </button>
                         <Link
                             href={`/stocks/report/${symbol}?exchange=PSX&from=stock`}
                             className="btn btn-primary btn-sm min-h-11 sm:min-h-9"
@@ -498,7 +491,7 @@ export default function StockDetailPage() {
                         <SectionHeader
                             title="Circuit limits"
                             icon={<Lock />}
-                            subtitle={<>PSX halts trading beyond ±{CIRCUIT_CAP}% of yesterday&apos;s close (<span className="num">Rs {fmt2(circuit.ldcp)}</span>)</>}
+                            subtitle={<>±{CIRCUIT_CAP}% of <span className="num">Rs {fmt2(circuit.ldcp)}</span></>}
                             right={(circuit.status === 'upper-lock' || circuit.status === 'lower-lock') ? (
                                 <span className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${circuit.status === 'upper-lock' ? 'bg-up/10 text-up' : 'bg-down/10 text-down'}`}>
                                     <Lock className="w-3 h-3 shrink-0" strokeWidth={2.5} aria-hidden />
@@ -541,7 +534,7 @@ export default function StockDetailPage() {
                 {/* Support / Resistance */}
                 {srLevels && (
                     <section className="card p-4 sm:p-6">
-                        <SectionHeader title="Support & resistance" subtitle="Price levels where buying (support) or selling (resistance) often shows up, from today's high, low and close" />
+                        <SectionHeader title="Support & resistance" subtitle="From today's high, low and close" />
                         <div className="grid grid-cols-2 gap-3 mb-4">
                             <div className="card-inset p-3">
                                 <p className="eyebrow mb-0.5">Next support</p>
@@ -601,7 +594,7 @@ export default function StockDetailPage() {
                                 </div>
 
                                 <div className="card p-4 sm:p-5">
-                                    <SectionHeader as="h3" title="Order book" subtitle="Best buy (bid) and sell (ask) offers now" />
+                                    <SectionHeader as="h3" title="Order book" subtitle="Bid · Ask" />
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="card-inset p-3 min-w-0">
                                             <p className="eyebrow mb-1">Bid</p>
@@ -620,7 +613,7 @@ export default function StockDetailPage() {
                                 </div>
 
                                 <div className="card p-4 sm:p-5">
-                                    <SectionHeader as="h3" title="Valuation" subtitle="P/E: price vs yearly profit per share. Beta: swing vs the market" />
+                                    <SectionHeader as="h3" title="Valuation" subtitle="" />
                                     <div className="divide-y divide-zinc-100 dark:divide-white/5">
                                         {metaRow("P/E (TTM)", deepDetails.ratios.pe, undefined, "Price ÷ earnings per share over the last 12 months. Lower can mean cheaper")}
                                         {metaRow("EPS (TTM)", deepDetails.ratios.eps, undefined, "Earnings per share over the last 12 months")}
@@ -644,7 +637,7 @@ export default function StockDetailPage() {
                                 <div className="card p-4 sm:p-6">
                                     {/* Units: the PSX company page reports these in PKR thousands
                                         (OGDC FY2024 sales 463,697,861 = Rs 463.7bn, matching its accounts). */}
-                                    <SectionHeader as="h3" title="Financial history" subtitle="Rs billions, by fiscal year · EPS in Rs per share" />
+                                    <SectionHeader as="h3" title="Financial history" subtitle="Rs billions · EPS in Rs" />
                                     <div className="table-scroll">
                                         <table className="data-table">
                                             <thead>

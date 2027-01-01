@@ -156,11 +156,10 @@ export default function PortfolioReportsPage() {
     const tabBtn = "min-h-11 sm:min-h-9 flex-1 sm:flex-none";
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Reports"
                 icon={<ClipboardList />}
-                subtitle={activeReport.description}
                 actions={
                     <>
                         <button onClick={reload} disabled={refreshing} className="btn btn-ghost min-h-11 min-w-11 px-0 sm:px-3" aria-label="Refresh report data" title="Refresh report data">
@@ -240,9 +239,8 @@ export default function PortfolioReportsPage() {
                                 </div>
                             ))}
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Net cash flow</p>
+                                <p className="eyebrow mb-1" title="Sold minus bought, after fees">Net cash flow</p>
                                 <FitText className="kpi-value"><ChangeBadge value={reportTotals.net} format={absMoney(displayCur)} showArrow={false} /></FitText>
-                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Sold minus bought, after fees</p>
                             </div>
                         </div>
                         {filteredTxns.length === 0 ? (
@@ -260,7 +258,7 @@ export default function PortfolioReportsPage() {
                                                 <div className="min-w-0">
                                                     <p className="text-sm flex items-center gap-1.5 min-w-0">
                                                         <span className="num text-fg-muted">{formatDate(t.date)}</span>
-                                                        <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span>
+                                                        <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span>
                                                         <span className="font-semibold truncate">{t.symbol}</span>
                                                     </p>
                                                     <p className="text-xs text-fg-muted mt-0.5 truncate">
@@ -294,7 +292,7 @@ export default function PortfolioReportsPage() {
                                                 return (
                                                     <tr key={t.id}>
                                                         <td className="num !text-left text-fg-muted whitespace-nowrap">{formatDate(t.date)}</td>
-                                                        <td><span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span></td>
+                                                        <td><span className={`text-xs font-semibold px-2 py-0.5 rounded ${t.type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{t.type === "BUY" ? "Buy" : "Sell"}</span></td>
                                                         <td><div className="font-semibold">{t.symbol}</div><div className="text-xs text-fg-muted">{t.assetType} · {t.currency}</div></td>
                                                         <td className="num">{t.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}</td>
                                                         <td className="num">{fmt(t.price, t.currency)}</td>
@@ -314,29 +312,25 @@ export default function PortfolioReportsPage() {
                     <section className="space-y-4" aria-label="Profit and loss">
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Open cost basis</p>
+                                <p className="eyebrow mb-1" title="What you paid for shares you still hold">Open cost basis</p>
                                 <FitText className="kpi-value num text-fg">{fmtDisplay(pnlTotals.invested)}</FitText>
-                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">What you paid for shares you still hold</p>
                             </div>
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Current value</p>
+                                <p className="eyebrow mb-1" title="Shares you still hold, at today's price">Current value</p>
                                 <FitText className="kpi-value num text-fg">{pricing ? <span className="text-fg-subtle">…</span> : fmtDisplay(pnlTotals.value)}</FitText>
-                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">{pricing ? "Loading live prices…" : "Those shares at today's price"}</p>
                             </div>
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Realized P/L</p>
+                                <p className="eyebrow mb-1" title="Locked in from shares you sold">Realized P/L</p>
                                 <FitText className="kpi-value"><ChangeBadge value={pnlTotals.realized} format={absMoney(displayCur)} showArrow={false} /></FitText>
-                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Locked in from shares you sold</p>
                             </div>
                             <div className="card p-4 min-w-0">
-                                <p className="eyebrow mb-1">Total P/L</p>
+                                <p className="eyebrow mb-1" title="Unrealized plus realized">Total P/L</p>
                                 <FitText className="kpi-value">{pricing ? <span className="num text-fg-subtle">…</span> : <ChangeBadge value={pnlTotals.total} format={absMoney(displayCur)} showArrow={false} />}</FitText>
                                 {!pricing && pnlTotals.totalPct != null && <ChangeBadge value={pnlTotals.totalPct} variant="pill" className="mt-1.5" />}
-                                <p className="text-[11px] leading-snug text-fg-subtle mt-1">Unrealized plus realized</p>
                             </div>
                         </div>
                         <div className="card p-4 sm:p-6">
-                            <SectionHeader as="h3" title="Current positions" icon={<BarChart3 />} subtitle="Unrealized P/L: gain or loss on each open position at today's price" />
+                            <SectionHeader as="h3" title="Current positions" icon={<BarChart3 />} subtitle="" />
                             <ul className="sm:hidden divide-y divide-zinc-100 dark:divide-white/5 -mx-4">
                                 {positionRows.map(row => (
                                     <li key={`${row.assetType}:${row.symbol}:${row.currency}`} className="px-4 py-3 flex items-start justify-between gap-3">
@@ -371,7 +365,7 @@ export default function PortfolioReportsPage() {
                     </section>
                 ) : (
                     <section className="card p-4 sm:p-6" aria-label="Monthly cash flow">
-                        <p className="page-subtitle mb-4">Buys include brokerage; sells show net proceeds. Amounts in {displayCur}.</p>
+                        <p className="page-subtitle mb-4">{displayCur}</p>
                         {cashFlowRows.length === 0 ? (
                             <div className="card-empty py-14 text-center text-sm text-fg-muted">No records in this date range</div>
                         ) : (

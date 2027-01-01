@@ -399,7 +399,7 @@ export default function NasdaqPage() {
     );
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="NASDAQ stocks"
                 icon={<Globe />}
@@ -419,7 +419,7 @@ export default function NasdaqPage() {
                 <section aria-labelledby="indices-title">
                     <SectionHeader
                         title={<span id="indices-title">US indices</span>}
-                        subtitle="Last daily close. Tap an index for its chart."
+                        subtitle="Last daily close"
                         right={selectedIndex && (
                             <button type="button" onClick={() => setSelectedSymbol(null)} className="btn-icon" aria-label="Hide chart" title="Hide chart">
                                 <X aria-hidden />

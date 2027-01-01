@@ -100,7 +100,7 @@ function ResetPasswordForm() {
 
     if (state.kind === "invalid") {
         return (
-            <AuthCard title="Link expired" subtitle="Reset links are single-use and short-lived">
+            <AuthCard title="Link expired" subtitle="">
                 <p className="flex items-start gap-2 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2.5 mb-4">
                     <TriangleAlert className="w-4 h-4 shrink-0 mt-px" strokeWidth={2.5} /> {state.error}
                 </p>

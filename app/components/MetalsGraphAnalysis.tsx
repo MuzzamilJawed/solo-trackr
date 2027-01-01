@@ -134,7 +134,7 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
                 <section className="card p-4 sm:p-6">
                     <SectionHeader
                         title="Pivot levels"
-                        subtitle={`R = resistance above, S = support below · latest ${activeTF} candle, ${tableCurrency} ${unitLabel}`}
+                        subtitle={`${activeTF} · ${tableCurrency} ${unitLabel}`}
                     />
                     <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="card-inset p-3">
@@ -169,7 +169,7 @@ export default function MetalsGraphAnalysis({ metal }: { metal: "gold" | "silver
                 </section>
             ) : (
                 <section className="card p-4 sm:p-6">
-                    <SectionHeader title="Pivot levels" subtitle="Support and resistance from the latest candle" />
+                    <SectionHeader title="Pivot levels" subtitle="" />
                     <p className="card-empty p-6 text-sm text-fg-muted text-center">{hasData ? "Not enough price range to compute levels." : "Waiting for price history…"}</p>
                 </section>
             )}

@@ -109,7 +109,7 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-sm font-semibold text-fg">{a.symbol}</span>
-                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${KIND_TONE[a.kind]}`}>{KIND_LABEL[a.kind]}</span>
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${KIND_TONE[a.kind]}`}>{KIND_LABEL[a.kind]}</span>
                             {a.cashPerShare != null && <span className="num text-xs font-semibold text-fg-2">{rs(a.cashPerShare)}/share</span>}
                             {a.bonusRatio != null && <span className="text-xs font-semibold text-fg-2"><span className="num">{a.bonusRatio}</span> per 100</span>}
                         </div>
@@ -155,7 +155,7 @@ export default function CorporateActionsCard({ txns, heldSymbols }: { txns: Txn[
 
             {showForm && (
                 <div className="card-inset p-3 sm:p-4 mb-4 space-y-3">
-                    <p className="page-subtitle">Copy the dates from the company&apos;s book-closure notice on PSX. Nothing is fetched automatically yet.</p>
+                    <p className="page-subtitle">From the PSX book-closure notice</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-3">
                         <label className="block"><span className={labelCls}>Symbol</span>
                             <input list="ca-symbols" value={form.symbol} onChange={e => set({ symbol: e.target.value.toUpperCase() })} autoCapitalize="characters" placeholder="e.g. HUBC" aria-invalid={formError?.field === "symbol"} className={`${inputCls} ${formError?.field === "symbol" ? "!border-red-500" : ""}`} />

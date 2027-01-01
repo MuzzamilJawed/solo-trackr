@@ -308,7 +308,7 @@ export default function StockCard({
                     <div className="flex items-center gap-1.5 min-w-0">
                         <h4 className="text-[15px] font-bold text-fg shrink-0">{symbol}</h4>
                         {isNew && (
-                            <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 rounded shrink-0">New</span>
+                            <span className="text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 rounded shrink-0">New</span>
                         )}
                     </div>
                     <p className="text-xs text-fg-muted line-clamp-1" title={name}>{name}</p>
@@ -338,7 +338,7 @@ export default function StockCard({
                 ].map(d => (
                     <div key={d.label} className="min-w-0">
                         <p className="eyebrow leading-none truncate">{d.label}</p>
-                        <FitText className={`num text-[11px] font-semibold leading-tight mt-0.5 text-fg-2 ${d.tone}`}>{d.value}</FitText>
+                        <FitText className={`num text-xs font-semibold leading-tight mt-0.5 text-fg-2 ${d.tone}`}>{d.value}</FitText>
                     </div>
                 ))}
             </div>
@@ -368,7 +368,7 @@ export default function StockCard({
                                 {symbol}
                             </h4>
                             {isNew && (
-                                <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 rounded shrink-0" title="New leader vs previous session">New</span>
+                                <span className="text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 rounded shrink-0" title="New leader vs previous session">New</span>
                             )}
                         </div>
                         {/* Fixed-height slots so cards in a row line up whether or not
@@ -576,12 +576,12 @@ export default function StockCard({
                 {(note?.tag || signals.length > 0) && (
                 <div className="flex flex-wrap items-center gap-1 mb-2">
                     {note?.tag && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-accent/10 text-accent border-accent/20" title={note.text || note.tag}>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded border bg-accent/10 text-accent border-accent/20" title={note.text || note.tag}>
                             <StickyNote className="w-3 h-3" strokeWidth={2} /> {note.tag}
                         </span>
                     )}
                     {signals.slice(0, 2).map(sig => (
-                        <span key={sig.key} title={sig.title} className={`inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border ${signalTone(sig.tone)}`}>
+                        <span key={sig.key} title={sig.title} className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded border ${signalTone(sig.tone)}`}>
                             <sig.icon className="w-3 h-3" strokeWidth={2.5} /> {sig.label}
                         </span>
                     ))}
@@ -598,7 +598,7 @@ export default function StockCard({
                                 {currentPrice != null ? fmt2(currentPrice) : "—"}
                             </FitText>
                             {effectiveTarget != null && (
-                                <p className="num text-[11px] text-accent mt-1 truncate inline-flex items-center gap-1" title="Your target">
+                                <p className="num text-xs text-accent mt-1 truncate inline-flex items-center gap-1" title="Your target">
                                     <Target className="w-3 h-3 shrink-0" strokeWidth={2} /> {fmt2(effectiveTarget)}
                                 </p>
                             )}
@@ -612,7 +612,7 @@ export default function StockCard({
                     {/* Day range: low / open / high with the last price marked. */}
                     {hasSession && (
                         <div className="mt-2.5">
-                            <div className="flex items-center justify-between num text-[11px] text-fg-muted mb-1">
+                            <div className="flex items-center justify-between num text-xs text-fg-muted mb-1">
                                 <span>L {low?.toFixed(2)}</span>
                                 <span>O {open?.toFixed(2)}</span>
                                 <span>H {high?.toFixed(2)}</span>

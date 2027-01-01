@@ -166,7 +166,7 @@ export default function CommandPalette() {
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={onKeyDown}
                     />
-                    <kbd className="hidden sm:inline px-2 py-1 bg-zinc-100 dark:bg-white/5 rounded-md text-[11px] font-semibold text-fg-muted">Esc</kbd>
+                    <kbd className="hidden sm:inline px-2 py-1 bg-zinc-100 dark:bg-white/5 rounded-md text-xs font-semibold text-fg-muted">Esc</kbd>
                     {/* Phones have no Escape key: a real close button. */}
                     <button type="button" onClick={() => setIsOpen(false)} aria-label="Close search" title="Close search" className="btn-icon sm:hidden -mr-2">
                         <X aria-hidden />
@@ -261,11 +261,11 @@ export default function CommandPalette() {
 
                 <div className="hidden sm:flex px-6 py-3 bg-app-light dark:bg-app-dark/40 border-t border-zinc-100 dark:border-white/5 items-center gap-4">
                     <div className="flex items-center gap-2">
-                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-semibold text-fg-muted">Enter</kbd>
+                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-xs font-semibold text-fg-muted">Enter</kbd>
                         <span className="eyebrow">Select</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-[11px] font-semibold text-fg-muted">↑↓</kbd>
+                        <kbd className="px-2 py-0.5 bg-zinc-200 dark:bg-white/10 rounded text-xs font-semibold text-fg-muted">↑↓</kbd>
                         <span className="eyebrow">Navigate</span>
                     </div>
                 </div>

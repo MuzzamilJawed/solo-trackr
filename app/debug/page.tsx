@@ -62,7 +62,7 @@ export default function DebugPage() {
   const rs = (n: number) => `Rs ${Math.round(n).toLocaleString()}`;
 
   return (
-    <div className="min-h-screen text-fg">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
       <PageHeader
         title="API debug"
         icon={<Wrench />}

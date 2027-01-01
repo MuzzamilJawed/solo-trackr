@@ -199,7 +199,7 @@ export default function ProfilePage() {
     if (loading) return <PageSkeleton variant="form" />;
     if (!profile) {
         return (
-            <div className="min-h-screen flex items-center justify-center px-6">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex items-center justify-center px-6">
                 <div className="card-empty p-8 text-center max-w-sm">
                     <p className="text-sm font-semibold text-fg-2">Couldn&apos;t load your profile</p>
                     <p className="page-subtitle mt-1">Check your connection and try again.</p>
@@ -236,8 +236,8 @@ export default function ProfilePage() {
     ];
 
     return (
-        <div className="min-h-screen text-fg">
-            <PageHeader title="Profile" icon={<UserCircle />} subtitle="Your account, activity and sign-in" />
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
+            <PageHeader title="Profile" icon={<UserCircle />} subtitle="" />
 
             <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
                 {/* Identity */}
@@ -258,7 +258,7 @@ export default function ProfilePage() {
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                                 <h2 className="section-title text-fg break-words min-w-0">{profile.name}</h2>
-                                <span className={`inline-flex items-center gap-1 text-[11px] font-semibold capitalize px-2 py-0.5 rounded-full ${profile.role === "admin" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
+                                <span className={`inline-flex items-center gap-1 text-xs font-semibold capitalize px-2 py-0.5 rounded-full ${profile.role === "admin" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
                                     {profile.role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} aria-hidden />}
                                     {profile.role}
                                 </span>

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import {
@@ -628,7 +628,7 @@ function ReportContent({ symbol }: { symbol: string }) {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex flex-col">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex flex-col">
                 <PageHeader title={symbol} icon={<FileText />} subtitle="Research report" />
                 <div className="flex-1 flex items-center justify-center p-4">
                 <div className="text-center space-y-3" role="status">
@@ -643,7 +643,7 @@ function ReportContent({ symbol }: { symbol: string }) {
 
     if (error || !report) {
         return (
-            <div className="min-h-screen flex flex-col">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex flex-col">
                 <PageHeader title={symbol} icon={<FileText />} subtitle="Research report" />
                 <div className="flex-1 flex items-center justify-center p-4">
                 <div className="card-empty w-full max-w-md p-6 text-center space-y-3">
@@ -805,7 +805,7 @@ function ReportContent({ symbol }: { symbol: string }) {
                 }
             `}</style>
 
-            <div className="min-h-screen text-fg">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
 
                 {/* `contents` keeps the header sticky to the page while print hides it. */}
                 <div className="no-print contents">
@@ -813,17 +813,9 @@ function ReportContent({ symbol }: { symbol: string }) {
                         title={<>{report.symbol}<span className="hidden sm:inline"> report</span></>}
                         icon={<FileText />}
                         subtitle={`Research report · ${report.name}${report.sector ? ` · ${report.sector}` : ""} · ${new Date(report.generatedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`}
+                        back={{ onClick: goBack, label: back ? `Back to ${back.label}` : "Go back" }}
                         actions={
                             <>
-                                <button
-                                    type="button"
-                                    onClick={goBack}
-                                    title={back ? `Back to ${back.label}` : "Go back"}
-                                    aria-label={back ? `Back to ${back.label}` : "Go back"}
-                                    className="btn-icon"
-                                >
-                                    <ArrowLeft aria-hidden />
-                                </button>
                                 <button
                                     type="button"
                                     onClick={() => window.print()}
@@ -1187,7 +1179,6 @@ function ReportContent({ symbol }: { symbol: string }) {
                                 <div className="card-empty flex flex-col items-center justify-center text-center gap-2 p-4 mb-2">
                                     <Search className="w-6 h-6 text-fg-subtle" strokeWidth={2} />
                                     <p className="text-sm text-fg-muted">No analyst coverage — PSX stocks are usually not covered by Yahoo analyst ratings.</p>
-                                    <p className="text-xs text-fg-muted">The rating above is the technical signal.</p>
                                 </div>
                             )}
 
@@ -1218,7 +1209,7 @@ function ReportContent({ symbol }: { symbol: string }) {
 
                     {/* ══ PSX historical financials ══ */}
                     {psxRows.length > 0 && psxYears.length > 0 && (
-                        <Card title="PSX historical financials" subtitle={`${exchange}: ${report.symbol}, as published by PSX: rupees in thousands (000s), except EPS`}>
+                        <Card title="PSX historical financials" subtitle={`${exchange}: ${report.symbol} · Rs thousands, except EPS`}>
                             <div className="table-scroll">
                                 <table className="data-table">
                                     <thead>
@@ -1246,7 +1237,7 @@ function ReportContent({ symbol }: { symbol: string }) {
 
                     {/* ══ Verdict ══ */}
                     <section className="card p-4 sm:p-6">
-                        <SectionHeader title="Verdict" subtitle="Composite scorecard from margins, debt, P/E, revenue growth and price trend" />
+                        <SectionHeader title="Verdict" subtitle="" />
                         {/* Stacked on phones so the rating block doesn't squeeze the scorecard. */}
                         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-4 sm:gap-6">
                             <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[280px] order-2 sm:order-none">
@@ -1300,12 +1291,12 @@ function ReportContent({ symbol }: { symbol: string }) {
 
 // ─── Page entry point (wraps with Suspense for useSearchParams) ───────────────
 
-export default async function StockReportPage({ params }: { params: Promise<{ symbol: string }> }) {
-    const { symbol } = await params;
+export default function StockReportPage({ params }: { params: Promise<{ symbol: string }> }) {
+    const { symbol } = use(params);
     const sym = symbol.toUpperCase();
     return (
         <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex items-center justify-center">
                 <div className="w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" role="status" aria-label="Loading report…" />
             </div>
         }>

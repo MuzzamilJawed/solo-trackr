@@ -642,10 +642,10 @@ export default function PortfolioPage() {
 
     const fieldLabelCls = "block text-sm font-medium text-fg-2 mb-1.5";
     const assetBadge = (t: string) => (
-        <span className="text-[11px] font-semibold leading-none px-1.5 py-1 rounded shrink-0" style={assetBadgeStyle(t)}>{t}</span>
+        <span className="text-xs font-semibold leading-none px-1.5 py-1 rounded shrink-0" style={assetBadgeStyle(t)}>{t}</span>
     );
     const typeChip = (type: "BUY" | "SELL") => (
-        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{type === "BUY" ? "Buy" : "Sell"}</span>
+        <span className={`text-xs font-semibold px-2 py-0.5 rounded ${type === "BUY" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-2"}`}>{type === "BUY" ? "Buy" : "Sell"}</span>
     );
     const waitNum = <span className="num text-fg-subtle">…</span>;
     const holdKey = (r: { assetType: string; symbol: string; currency: string }) => `${r.assetType}:${r.symbol}:${r.currency}`;
@@ -659,11 +659,10 @@ export default function PortfolioPage() {
     const menuItemCls = "w-full min-h-11 inline-flex items-center gap-3 rounded-xl px-3 text-left text-sm font-medium disabled:opacity-40";
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Portfolio"
                 icon={<Briefcase />}
-                subtitle="Holdings and profit & loss"
                 actions={
                     <>
                         {/* Phones: the currency switch lives in the tab row below so the title keeps its width. */}
@@ -800,34 +799,30 @@ export default function PortfolioPage() {
                     </div>
                     <dl className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-100 dark:border-white/5 bg-zinc-50/60 dark:bg-white/[0.02] [&>div]:border-zinc-100 dark:[&>div]:border-white/5 [&>div:nth-child(odd)]:border-r [&>div:nth-child(-n+2)]:border-b sm:[&>div]:!border-b-0 sm:[&>div:not(:last-child)]:border-r">
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
-                            <dt className="eyebrow mb-1">Invested</dt>
-                            <dd className="num text-[15px] sm:text-base font-semibold text-fg truncate">{ledgerLoading ? waitNum : fmt(totals.invested)}</dd>
-                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Cost of what you hold, fees in</p>
+                            <dt className="eyebrow mb-1 !text-fg-2" title="Cost of what you hold, fees included">Invested</dt>
+                            <dd className="num text-lg font-semibold font-semibold text-fg truncate">{ledgerLoading ? waitNum : fmt(totals.invested)}</dd>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
-                            <dt className="eyebrow mb-1">Unrealized</dt>
-                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] sm:text-base">
+                            <dt className="eyebrow mb-1 !text-fg-2" title="Paper gain or loss on shares you still hold">Unrealized</dt>
+                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-lg font-semibold">
                                 {priceWait ? waitNum : <>
                                     <ChangeBadge value={totals.unrealized} format={absMoney()} showArrow={false} />
-                                    <ChangeBadge value={totals.unrealizedPct} className="text-xs" />
+                                    <ChangeBadge value={totals.unrealizedPct} className="text-sm" />
                                 </>}
                             </dd>
-                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Paper gain on shares you still hold</p>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
-                            <dt className="eyebrow mb-1">Realized</dt>
-                            <dd className="text-[15px] sm:text-base">{ledgerLoading ? waitNum : <ChangeBadge value={totals.realized} format={absMoney()} showArrow={false} />}</dd>
-                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Locked in from shares you sold</p>
+                            <dt className="eyebrow mb-1 !text-fg-2" title="Profit or loss locked in from shares you sold">Realized</dt>
+                            <dd className="text-lg font-semibold">{ledgerLoading ? waitNum : <ChangeBadge value={totals.realized} format={absMoney()} showArrow={false} />}</dd>
                         </div>
                         <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
-                            <dt className="eyebrow mb-1" title="Unrealized plus realized profit and loss">Total P/L</dt>
-                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] sm:text-base">
+                            <dt className="eyebrow mb-1 !text-fg-2" title="Unrealized plus realized profit and loss">Total P/L</dt>
+                            <dd className="flex flex-wrap items-baseline gap-x-1.5 text-lg font-semibold">
                                 {priceWait ? waitNum : <>
                                     <ChangeBadge value={totals.total} format={absMoney()} showArrow={false} />
-                                    {totals.totalPct != null && <ChangeBadge value={totals.totalPct} className="text-xs" />}
+                                    {totals.totalPct != null && <ChangeBadge value={totals.totalPct} className="text-sm" />}
                                 </>}
                             </dd>
-                            <p className="text-[11px] leading-snug text-fg-subtle mt-0.5">Unrealized plus realized</p>
                         </div>
                     </dl>
                 </section>

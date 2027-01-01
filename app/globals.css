@@ -58,8 +58,8 @@
   --fg: #18181b;
   /* Text leads, surfaces recede: secondary text is darker than zinc defaults. */
   --fg-2: #27272a;          /* zinc-800 */
-  --fg-muted: #52525b;      /* zinc-600: 7.7:1 on white */
-  --fg-subtle: #71717a;     /* zinc-500: 4.8:1 on white */
+  --fg-muted: #46464f;      /* darker than zinc-600 for clearer secondary text */
+  --fg-subtle: #5f5f68;     /* ~6:1 on white */
   --text-muted: var(--fg-muted);
   --chart-grid: rgba(113, 113, 122, 0.14);
   --chart-axis: #71717a;
@@ -79,8 +79,8 @@
   --accent-strong: #a5b4fc;
   --fg: #f4f4f5;            /* not pure white: less glare on #050505 */
   --fg-2: #d4d4d8;
-  --fg-muted: #a1a1aa;
-  --fg-subtle: #71717a;
+  --fg-muted: #babac3;      /* brighter secondary text on dark */
+  --fg-subtle: #94949e;    /* was zinc-500: too dim on near-black */
   --text-muted: var(--fg-muted);
   --chart-grid: rgba(161, 161, 170, 0.1);
   --chart-axis: #a1a1aa;
@@ -516,8 +516,8 @@ html.native-shell nav, html.native-shell button, html.native-shell aside {
   @media (min-width: 640px) { .section-title { font-size: 1.1875rem; } }
   /* Small label above a value or a group ("Market cap", "Top gainers"). */
   .eyebrow {
-    font-size: 0.6875rem; line-height: 1.2; font-weight: 600; letter-spacing: 0.06em;
-    text-transform: uppercase; color: var(--text-muted);
+    font-size: 0.75rem; line-height: 1.2; font-weight: 600; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--fg-muted);
   }
   /* Every price, amount and percentage: tabular so columns line up and values
      don't jitter on refresh. Never italic. */
@@ -678,3 +678,46 @@ html.native-shell nav, html.native-shell button, html.native-shell aside {
 .bg-accent, .bg-brand { background-color: #3730a3; background-image: var(--brand-gradient); }
 .bg-brand-deep { background-color: #1e1b4b; background-image: var(--brand-gradient-deep); }
 a.bg-accent:hover, button.bg-accent:hover { filter: brightness(1.12); }
+
+/* ── Phone / tablet chrome: brand-coloured top bar ──────────────────────────
+   Below lg the sticky page header's title row (menu, title, account) is the
+   deep brand gradient with white content, at one fixed height on every screen.
+   A header's extra row (tabs, filters) sits below it on the normal page
+   surface. Text tokens are re-pointed inside the title row only, and menus
+   opened from it get the normal theme tokens back. */
+@media (max-width: 1023.98px) {
+  .page-header {
+    background-color: #1e1b4b; background-image: var(--brand-gradient-deep);
+    border-bottom: 0;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .page-header > :first-child {
+    min-height: 4.75rem; color: #fff;
+    --fg: #ffffff; --fg-2: #e0e7ff; --fg-muted: #c7d2fe; --fg-subtle: #a5b4fc; --text-muted: #c7d2fe;
+    --accent: #c7d2fe; --glass-card-border: rgb(255 255 255 / 0.2); --glass-control: rgb(255 255 255 / 0.12);
+  }
+  /* The tabs / filter row: back on the page surface. */
+  .page-header > :first-child + * {
+    max-width: none; padding-top: 0.75rem;
+    background-color: var(--background);
+    border-bottom: 1px solid var(--glass-card-border);
+  }
+  .page-header > :first-child .btn-secondary, .dark .page-header > :first-child .btn-secondary {
+    background-color: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.22); box-shadow: none;
+  }
+  .page-header > :first-child .btn-secondary:hover { background-color: rgb(255 255 255 / 0.2); }
+  .page-header > :first-child .btn-ghost, .page-header > :first-child .btn-icon { color: #fff; }
+  /* Popovers opened from the title row keep the page theme. */
+  .page-header .card-float {
+    color: var(--foreground);
+    --fg: #18181b; --fg-2: #27272a; --fg-muted: #46464f; --fg-subtle: #5f5f68; --text-muted: #46464f;
+    --accent: #4f46e5; --glass-card-border: rgb(15 23 42 / 0.07); --glass-control: rgb(15 23 42 / 0.045);
+  }
+  .dark .page-header .card-float {
+    --fg: #f4f4f5; --fg-2: #d4d4d8; --fg-muted: #babac3; --fg-subtle: #94949e; --text-muted: #babac3;
+    --accent: #818cf8; --glass-card-border: rgb(255 255 255 / 0.08); --glass-control: rgb(255 255 255 / 0.05);
+  }
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .page-header > :first-child { min-height: 6rem; }
+}

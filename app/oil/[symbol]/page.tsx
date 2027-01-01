@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, BarChart3, Target, Bell, X, DollarSign, CalendarDays, CalendarRange, Calendar } from "lucide-react";
+import { BarChart3, Target, Bell, X, DollarSign, CalendarDays, CalendarRange, Calendar } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from 'next/dynamic';
 const TradingChart = dynamic(() => import('../../components/TradingChart'), { ssr: false });
@@ -118,16 +118,12 @@ export default function OilDetailPage() {
         const d = val >= 1000 ? 0 : val < 10 ? 4 : 2;
         return val.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
     };
-    const backButton = (
-        <button type="button" onClick={() => router.push('/oil')} aria-label="Back to oil & energy" title="Back to oil & energy" className="btn-icon">
-            <ArrowLeft className="w-5 h-5" aria-hidden />
-        </button>
-    );
+    const BACK = { href: "/oil", label: "Back to oil & energy" };
 
     if (loading) {
         return (
-            <div className="min-h-screen">
-                <PageHeader title="Oil & energy" actions={backButton} />
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
+                <PageHeader title="Oil & energy" back={BACK} />
                 <main className="page-shell mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[50vh]" aria-busy="true">
                     <div className="flex flex-col items-center gap-3">
                         <div className="w-10 h-10 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
@@ -140,13 +136,13 @@ export default function OilDetailPage() {
 
     if (!item) {
         return (
-            <div className="min-h-screen">
-                <PageHeader title="Oil & energy" actions={backButton} />
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
+                <PageHeader title="Oil & energy" back={BACK} />
                 <main className="page-shell mx-auto p-4 sm:p-8">
                 <div className="card-empty p-8 sm:p-12 text-center max-w-lg mx-auto">
-                    <h2 className="section-title text-fg mb-2">{loadError ? "Couldn't load prices" : "Contract not found"}</h2>
+                    <h2 className="section-title text-fg mb-2">{loadError ? "Couldn't load prices" : "Not found"}</h2>
                     <p className="page-subtitle mb-6">
-                        {loadError ? "Check your connection and try again." : "This contract isn't in the energy market feed."}
+                        {loadError ? "Check your connection and try again." : "This isn't in the energy market feed."}
                     </p>
                     <div className="flex flex-col sm:flex-row gap-3 justify-center">
                         {loadError && (
@@ -220,16 +216,12 @@ export default function OilDetailPage() {
     };
 
     return (
-        <div className="min-h-screen">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
             <PageHeader
                 title={item.name}
                 subtitle={`Energy futures · ${tableCurrency}`}
-                actions={
-                    <>
-                        {backButton}
-                        <CurrencyToggle />
-                    </>
-                }
+                back={BACK}
+                actions={<CurrencyToggle />}
             />
 
             <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
@@ -309,7 +301,7 @@ export default function OilDetailPage() {
                                 <SectionHeader
                                     title="Pivot levels"
                                     icon={<Target />}
-                                    subtitle={`R = resistance above, S = support below · from the previous ${periodName[timeframe] ?? 'period'}`}
+                                    subtitle={`Previous ${periodName[timeframe] ?? 'period'}`}
                                 />
                                 <ul className="divide-y divide-zinc-100 dark:divide-white/5">
                                     {levelRows.map((l) => (
@@ -330,7 +322,7 @@ export default function OilDetailPage() {
 
                     {/* Working price alerts for this contract: form beside the list */}
                     <section className="card p-4 sm:p-6">
-                        <SectionHeader title="Price alerts" icon={<Bell />} subtitle={`Get a notice when ${item.name} crosses your price`} />
+                        <SectionHeader title="Price alerts" icon={<Bell />} subtitle="" />
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                         <div className="card-inset p-3 sm:p-4 space-y-3">

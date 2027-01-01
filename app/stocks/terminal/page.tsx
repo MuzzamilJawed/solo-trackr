@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from 'next/dynamic';
 const TradingChart = dynamic(() => import('../../components/TradingChart'), { ssr: false });
 import { computePivotLevels, nextLevels } from "../../lib/levels";
-import { BarChart3, X, PanelLeft, Search, LineChart, ClipboardList, ArrowLeft } from "lucide-react";
+import { X, PanelLeft, Search, LineChart, ClipboardList } from "lucide-react";
 import { LOADING_CAPTION } from "../../lib/caption";
 import PageHeader from "../../components/PageHeader";
 import ChangeBadge from "../../components/ChangeBadge";
@@ -18,7 +18,7 @@ const TIMEFRAMES = ['1H', '1D', '1W', '1M'];
 
 function TerminalLoading() {
     return (
-        <div className="min-h-screen flex items-center justify-center" role="status" aria-live="polite">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] flex items-center justify-center" role="status" aria-live="polite">
             <div className="flex flex-col items-center gap-4">
                 <div className="w-10 h-10 border-4 border-accent/20 border-t-accent rounded-full animate-spin" aria-hidden />
                 <p className="text-sm text-fg-muted">{LOADING_CAPTION}</p>
@@ -338,21 +338,13 @@ function MarketTerminalContent() {
     ];
 
     return (
-        <div className="min-h-screen lg:h-screen text-fg flex flex-col lg:overflow-hidden">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] lg:h-screen text-fg flex flex-col lg:overflow-hidden">
             <PageHeader
                 title="Trade analytics"
-                icon={<BarChart3 />}
-                subtitle="Charts and pivot levels for PSX stocks, sectors and indices"
+                back={{ href: "/stocks", label: "Back to PSX stocks" }}
+                subtitle=""
                 actions={
                     <>
-                        <button
-                            type="button"
-                            onClick={() => router.push('/stocks')}
-                            aria-label="Back to PSX stocks"
-                            className="btn btn-ghost w-11 h-11 px-0 hidden sm:inline-flex"
-                        >
-                            <ArrowLeft className="w-5 h-5" aria-hidden />
-                        </button>
                         <button
                             type="button"
                             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -569,7 +561,6 @@ function MarketTerminalContent() {
 
                                         <div className="flex items-center justify-between">
                                             <p className="eyebrow">Stocks in sector · <span className="num">{activeSector.count}</span></p>
-                                            <p className="text-xs text-fg-muted">Tap a stock to open its chart</p>
                                         </div>
 
                                         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3 pb-4">
@@ -615,9 +606,9 @@ function MarketTerminalContent() {
                                                     <p className="page-subtitle mt-1">
                                                         {timeframe === TIMEFRAMES[TIMEFRAMES.length - 1]
                                                             ? (candles.length <= 1
-                                                                ? `The data source has no price history for this ${isIndex ? 'index' : 'stock'} right now. Today's level is shown above.`
+                                                                ? `No history for this ${isIndex ? 'index' : 'stock'} yet`
                                                                 : `Only ${candles.length} candle${candles.length === 1 ? '' : 's'} available for ${selectedAsset?.symbol ?? 'this selection'} at ${timeframe}.`)
-                                                            : <>{candles.length === 0 ? 'No price history came back' : `Only ${candles.length} candle${candles.length === 1 ? '' : 's'} available`} for {selectedAsset?.symbol ?? 'this selection'} at {timeframe}. Try a longer range.</>}
+                                                            : <>{candles.length === 0 ? 'No history' : `Only ${candles.length} candle${candles.length === 1 ? '' : 's'}`} at {timeframe}. Try a longer range.</>}
                                                     </p>
                                                 </div>
                                                 <div className="segmented" role="group" aria-label="Candle size">
@@ -681,7 +672,7 @@ function MarketTerminalContent() {
                                         </>
                                     ) : (
                                         <div className="card-inset px-4 py-4 text-center">
-                                            <p className="text-sm text-fg-muted">Support and resistance appear once today&apos;s high and low are known.</p>
+                                            <p className="text-sm text-fg-muted">Levels appear after today&apos;s high and low.</p>
                                         </div>
                                     )}
                                 </div>

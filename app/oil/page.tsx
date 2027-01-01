@@ -252,7 +252,7 @@ export default function OilPage() {
     : <span className="text-flat">—</span>);
 
   return (
-    <div className="min-h-screen overflow-x-clip">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] overflow-x-clip">
       <PageHeader
         title="Oil & energy"
         icon={<Fuel />}
@@ -269,11 +269,10 @@ export default function OilPage() {
         <section aria-labelledby="bench-title">
           <SectionHeader
             title={<span id="bench-title">Benchmarks</span>}
-            subtitle="Tap a contract for its chart, history and alerts"
             right={
               <Link href="/oil/analysis" className="btn btn-secondary btn-sm min-h-11 sm:min-h-9 shrink-0">
                 <LineChart className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
-                <span>Compare<span className="hidden sm:inline"> contracts</span></span>
+                <span>Compare</span>
               </Link>
             }
           />
@@ -298,12 +297,12 @@ export default function OilPage() {
           </div>
         </section>
 
-        {/* All contracts */}
+        {/* All energy prices */}
         <section className="card overflow-hidden">
           <div className="p-4 sm:p-6 flex flex-col lg:flex-row justify-between items-start lg:items-end gap-3">
             <SectionHeader
-              title="All energy contracts"
-              subtitle={`${tableSearch ? `${visibleEnergy.length} of ${allEnergy.length}` : allEnergy.length} contracts · ▲ ${intel.advancers} ▼ ${intel.decliners} today · prices in ${tableCurrency}`}
+              title="All energy"
+              subtitle={`${tableSearch ? `${visibleEnergy.length} of ${allEnergy.length} · ` : ""}▲ ${intel.advancers} ▼ ${intel.decliners} today · ${tableCurrency}`}
             />
             <div className="relative w-full lg:w-64 lg:mb-4">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle w-4 h-4" strokeWidth={2} aria-hidden />
@@ -311,8 +310,8 @@ export default function OilPage() {
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
                 type="search"
-                placeholder="Search contracts"
-                aria-label="Search contracts"
+                placeholder="Search oil, gas…"
+                aria-label="Search energy"
                 className="field pl-9"
               />
             </div>
@@ -321,7 +320,7 @@ export default function OilPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <SortHead sort={sort} onSort={toggleSort} k="name" label="Contract" />
+                  <SortHead sort={sort} onSort={toggleSort} k="name" label="Name" />
                   <SortHead sort={sort} onSort={toggleSort} k="price" label="Price" className="num" />
                   <SortHead sort={sort} onSort={toggleSort} k="changePercent" label="24h" className="num" />
                   <SortHead sort={sort} onSort={toggleSort} k="weekly" label="7d" className="num hidden sm:table-cell" />
@@ -334,7 +333,7 @@ export default function OilPage() {
                   <tr>
                     <td colSpan={6} className="py-12 text-center">
                       <SearchX className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={1.5} aria-hidden />
-                      <p className="page-subtitle">No contracts match &ldquo;{tableSearch}&rdquo;</p>
+                      <p className="page-subtitle">Nothing matches &ldquo;{tableSearch}&rdquo;</p>
                     </td>
                   </tr>
                 ) : visibleEnergy.map((item) => (
@@ -382,7 +381,7 @@ export default function OilPage() {
               <select
                 value={alertKey || allEnergy[0]?.key || ''}
                 onChange={(e) => setAlertKey(e.target.value)}
-                aria-label="Contract"
+                aria-label="Commodity"
                 className="field"
               >
                 {allEnergy.map((i) => (<option key={i.key} value={i.key}>{i.name}</option>))}
@@ -414,7 +413,7 @@ export default function OilPage() {
             <div className="card-empty py-8 px-4 text-center">
               <Bell className="w-7 h-7 mx-auto mb-2 text-fg-subtle" strokeWidth={2} aria-hidden />
               <p className="text-sm font-medium text-fg-2">No alerts yet</p>
-              <p className="page-subtitle mt-1">Get notified when a contract reaches your price.</p>
+              <p className="page-subtitle mt-1">Get notified when a price hits your target.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">

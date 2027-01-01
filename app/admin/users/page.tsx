@@ -213,10 +213,10 @@ export default function AdminUsersPage() {
             <img src={u.image} alt="" referrerPolicy="no-referrer" className={`${size} shrink-0 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700`} />
         ) : (
             <div className={`${size} shrink-0 rounded-xl bg-accent flex items-center justify-center`} aria-hidden>
-                <span className="text-white font-bold text-[11px] leading-none">{initials(u.name)}</span>
+                <span className="text-white font-bold text-xs leading-none">{initials(u.name)}</span>
             </div>
         );
-    const pill = "inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
+    const pill = "inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
     const roleBadge = (role: "admin" | "user") => (
         <span className={`${pill} capitalize ${role === "admin" ? "bg-accent/10 text-accent" : "bg-zinc-500/10 text-fg-muted"}`}>
             {role === "admin" && <ShieldCheck className="w-3 h-3" strokeWidth={2.5} aria-hidden />} {role}
@@ -225,8 +225,8 @@ export default function AdminUsersPage() {
     const youBadge = <span className={`${pill} bg-accent/10 text-accent`}>You</span>;
 
     return (
-        <div className="min-h-screen text-fg">
-            <PageHeader title="Users" icon={<Users />} subtitle="Registered accounts, roles and activity">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
+            <PageHeader title="Users" icon={<Users />} subtitle="">
                 <div className="flex items-center gap-2">
                     <div className="relative flex-1 min-w-0 sm:max-w-sm">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle pointer-events-none" strokeWidth={2} aria-hidden />
@@ -276,7 +276,6 @@ export default function AdminUsersPage() {
                             {query.trim() ? (
                                 <>
                                     <p className="text-sm font-semibold text-fg-2">No users match &ldquo;{query.trim()}&rdquo;</p>
-                                    <p className="page-subtitle mt-1 mb-4">Search looks at names and email addresses.</p>
                                     <button type="button" onClick={() => setQuery("")} className="btn btn-secondary btn-sm">Clear search</button>
                                 </>
                             ) : (

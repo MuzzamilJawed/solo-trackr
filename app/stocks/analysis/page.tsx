@@ -210,11 +210,11 @@ function AnalysisInner() {
 
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Technical analysis"
                 icon={<Activity />}
-                subtitle="Indicators and key levels, with a buy / hold / sell lean"
+                subtitle=""
             />
 
             <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
@@ -378,7 +378,6 @@ function AnalysisInner() {
                             chart's own 1D/1W buttons drive the same state. */}
                         <section className="card p-4 sm:p-6">
                             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                <p className="text-xs text-fg-muted">Daily shows the last year, weekly the last five.</p>
                                 <div className="segmented" role="group" aria-label="Price history range">
                                     {TIMEFRAMES.map(t => (
                                         <button key={t.id} type="button" aria-pressed={tf === t.id} onClick={() => setTf(t.id)}>{t.label}</button>
@@ -540,7 +539,6 @@ function AnalysisInner() {
                                         </BarChart>
                                     </ResponsiveContainer>
                                 </div>
-                                <p className="text-xs text-fg-muted mt-2">Bars above zero (green) = bullish momentum, below zero (red) = bearish. Crossing zero is the crossover signal.</p>
                             </Card>
                         </div>
                     </>

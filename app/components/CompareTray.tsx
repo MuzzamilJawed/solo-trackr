@@ -65,7 +65,7 @@ export default function CompareTray({ stocks, onRemove, onClear, onOpen }: Compa
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
                                 <span className="text-sm font-semibold text-fg leading-none">Compare</span>
-                                <span className="num text-[11px] font-semibold text-accent bg-accent/10 px-1.5 py-0.5 rounded-md">{stocks.length}/{MAX}</span>
+                                <span className="num text-xs font-semibold text-accent bg-accent/10 px-1.5 py-0.5 rounded-md">{stocks.length}/{MAX}</span>
                             </div>
                             <p className="hidden sm:block text-xs text-fg-muted mt-1 truncate">
                                 {multi ? "Side-by-side snapshot" : "Select more stocks to compare"}
@@ -127,7 +127,7 @@ export default function CompareTray({ stocks, onRemove, onClear, onOpen }: Compa
                                     </p>
                                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                         <ChangeBadge value={s.changePercent || 0} variant="pill" />
-                                        <span className="num text-[11px] text-flat">{(s.change || 0) > 0 ? "+" : (s.change || 0) < 0 ? "−" : ""}{Math.abs(s.change || 0).toFixed(2)}</span>
+                                        <span className="num text-xs text-flat">{(s.change || 0) > 0 ? "+" : (s.change || 0) < 0 ? "−" : ""}{Math.abs(s.change || 0).toFixed(2)}</span>
                                         {cs?.includes("lock") && <span title="Circuit locked" aria-label="Circuit locked" className="inline-flex text-flat"><Lock className="w-3 h-3" strokeWidth={2.5} /></span>}
                                     </div>
                                 </div>

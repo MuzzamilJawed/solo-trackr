@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, DollarSign, TrendingUp, ArrowUpDown, BarChart3, Info } from "lucide-react";
+import { DollarSign, TrendingUp, ArrowUpDown, BarChart3, Info } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import PageHeader from "../../components/PageHeader";
@@ -115,16 +115,12 @@ export default function NasdaqSymbolPage() {
         return () => { cancelled = true; };
     }, [symbol]);
 
-    const backButton = (
-        <button type="button" onClick={() => router.push("/nasdaq")} aria-label="Back to NASDAQ stocks" title="Back to NASDAQ stocks" className="btn-icon">
-            <ArrowLeft className="w-5 h-5" aria-hidden />
-        </button>
-    );
+    const BACK = { href: "/nasdaq", label: "Back to NASDAQ stocks" };
 
     if (loading) {
         return (
-            <div className="min-h-screen">
-                <PageHeader title={symbol || "NASDAQ"} actions={backButton} />
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
+                <PageHeader title={symbol || "NASDAQ"} back={BACK} />
                 <main className="page-shell mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[50vh]" aria-busy="true">
                     <div className="flex flex-col items-center gap-3">
                         <div className="w-10 h-10 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-hidden></div>
@@ -136,8 +132,8 @@ export default function NasdaqSymbolPage() {
     }
     if (!stock) {
         return (
-            <div className="min-h-screen">
-                <PageHeader title={symbol || "NASDAQ"} actions={backButton} />
+            <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))]">
+                <PageHeader title={symbol || "NASDAQ"} back={BACK} />
                 <main className="page-shell mx-auto p-4 sm:p-8">
                     <div className="card-empty p-8 sm:p-12 text-center max-w-lg mx-auto">
                         <h2 className="section-title text-fg mb-2">{loadError ? "Couldn't load market data" : "Symbol not found"}</h2>
@@ -180,8 +176,8 @@ export default function NasdaqSymbolPage() {
     ].filter(r => !r.value.startsWith("—")) : [];
 
     return (
-        <div className="min-h-screen text-fg">
-            <PageHeader title={stock.symbol} subtitle={`${stock.name} · NASDAQ · USD`} actions={backButton} />
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
+            <PageHeader title={stock.symbol} subtitle={`${stock.name} · NASDAQ · USD`} back={BACK} />
 
             <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
                 {!isLive && (

@@ -1,29 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, LineChart } from "lucide-react";
-import { useRouter } from "next/navigation";
 import MetalsGraphAnalysis from "../../components/MetalsGraphAnalysis";
 import PageHeader from "../../components/PageHeader";
 import CurrencyToggle from "../../components/CurrencyToggle";
 
 export default function MetalsAnalysisPage() {
-    const router = useRouter();
     const [metal, setMetal] = useState<"gold" | "silver">("gold");
     return (
-        <div className="min-h-screen overflow-x-clip">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] overflow-x-clip">
             <PageHeader
-                title="Gold & silver chart"
-                icon={<LineChart />}
-                subtitle="Price history and likely turning points"
-                actions={
-                    <>
-                        <button type="button" onClick={() => router.push("/metals")} className="btn-icon" aria-label="Back to gold & silver" title="Back to gold & silver">
-                            <ArrowLeft className="w-5 h-5" aria-hidden />
-                        </button>
-                        <CurrencyToggle />
-                    </>
-                }
+                title="Price chart"
+                subtitle="Gold & silver"
+                back={{ href: "/metals", label: "Back to gold & silver" }}
+                actions={<CurrencyToggle />}
             />
 
             <main className="page-shell mx-auto p-4 sm:p-8 w-full space-y-4 sm:space-y-6">

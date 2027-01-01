@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
-import { LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, User } from "lucide-react";
+import { LogOut, Moon, Settings, ShieldCheck, Sun, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const initials = (name: string) =>
     name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
 
+// Icon-only: the sun and moon say which is which (names stay in aria-label/title).
 const THEMES = [
     { value: "light", label: "Light", Icon: Sun },
     { value: "dark", label: "Dark", Icon: Moon },
-    { value: "system", label: "System", Icon: Monitor },
 ] as const;
 
 /**
@@ -22,7 +22,8 @@ const THEMES = [
  */
 export default function AccountMenu() {
     const { user, signOut } = useAuth();
-    const { theme, setTheme } = useTheme();
+    // resolvedTheme: someone who chose "system" before still sees the right icon lit.
+    const { resolvedTheme: theme, setTheme } = useTheme();
     const router = useRouter();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -129,9 +130,9 @@ export default function AccountMenu() {
                         </div>
                     </div>
 
-                    <div className="px-2.5 pt-1 pb-2.5">
-                        <p id="account-theme-label" className="eyebrow mb-1.5">Theme</p>
-                        <div role="radiogroup" aria-labelledby="account-theme-label" className="segmented flex w-full">
+                    <div className="px-2.5 pt-1 pb-2.5 flex items-center justify-between gap-3">
+                        <p id="account-theme-label" className="eyebrow">Theme</p>
+                        <div role="radiogroup" aria-labelledby="account-theme-label" className="segmented flex shrink-0">
                             {THEMES.map(({ value, label, Icon }) => {
                                 const active = mounted && theme === value;
                                 return (
@@ -141,9 +142,11 @@ export default function AccountMenu() {
                                         role="radio"
                                         aria-checked={active}
                                         onClick={() => setTheme(value)}
-                                        className={`flex-1 min-w-0 !px-2 inline-flex items-center justify-center gap-1.5 ${active ? "is-active" : ""}`}
+                                        aria-label={label}
+                                        title={label}
+                                        className={`!px-3 inline-flex items-center justify-center ${active ? "is-active" : ""}`}
                                     >
-                                        <Icon className="w-3.5 h-3.5" aria-hidden /> {label}
+                                        <Icon className="w-4 h-4" aria-hidden />
                                     </button>
                                 );
                             })}

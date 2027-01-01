@@ -188,7 +188,7 @@ export default function Splash() {
                         <p className="text-2xl font-black italic uppercase tracking-tighter text-fg leading-none">
                             Solo<span className="text-accent">Trackr</span>
                         </p>
-                        <p className="text-[11px] font-black uppercase tracking-[0.3em] text-fg-muted mt-2">All Markets · One Place</p>
+                        <p className="text-xs font-black uppercase tracking-[0.3em] text-fg-muted mt-2">All Markets · One Place</p>
                     </div>
                 </div>
 
@@ -206,10 +206,10 @@ export default function Splash() {
 
             {/* hint + enter */}
             {/* <div className="mt-10 flex flex-col items-center gap-4">
-                <p className="text-[11px] font-black uppercase tracking-[0.3em] text-zinc-600">Drag the S around the ring</p>
+                <p className="text-xs font-black uppercase tracking-[0.3em] text-zinc-600">Drag the S around the ring</p>
                 <button
                     onClick={dismiss}
-                    className="px-8 py-3 rounded-2xl bg-white/5 border border-white/10 text-[11px] font-black uppercase tracking-[0.25em] text-zinc-200 hover:bg-white/10 hover:border-blue-500/40 active:scale-95 transition-all"
+                    className="px-8 py-3 rounded-2xl bg-white/5 border border-white/10 text-xs font-black uppercase tracking-[0.25em] text-zinc-200 hover:bg-white/10 hover:border-blue-500/40 active:scale-95 transition-all"
                 >
                     Enter →
                 </button>
