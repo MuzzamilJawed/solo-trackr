@@ -119,7 +119,7 @@ export default function ForexPage() {
     }, [settings.refreshInterval, loadPage]);
 
 
-    if (loading && forexRates.length === 0) return <PageSkeleton variant="table" />;
+    if (loading && forexRates.length === 0) return <PageSkeleton variant="list" />;
 
     const priceOf = (rate: Rate) => conv(rate.usdPrice, rate.pkrPrice);
     const fmtPrice = (v: number | null | undefined) =>

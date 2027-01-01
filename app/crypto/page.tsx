@@ -97,7 +97,7 @@ export default function CryptoPage() {
         return () => io.disconnect();
     }, [loadPage, loading]);
 
-    if (loading && cryptoData.length === 0) return <PageSkeleton variant="cards" />;
+    if (loading && cryptoData.length === 0) return <PageSkeleton variant="list" />;
 
     const coinPrice = (coin: { usdPrice?: number; pkrPrice?: number }) => {
         const v = conv(coin.usdPrice, coin.pkrPrice);
