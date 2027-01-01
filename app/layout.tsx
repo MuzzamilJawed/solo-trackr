@@ -5,6 +5,7 @@ import AppShell from "./components/AppShell";
 import CommandPalette from "./components/CommandPalette";
 import Splash from "./components/Splash";
 import SafeArea from "./components/SafeArea";
+import OfflineSupport from "./components/OfflineSupport";
 import BackButtonHandler from "./components/BackButtonHandler";
 import DeepLinkHandler from "./components/DeepLinkHandler";
 import { ThemeProvider } from "./components/ThemeProvider";
@@ -81,6 +82,7 @@ export default function RootLayout({
                       <AppShell>{children}</AppShell>
                       <CommandPalette />
                       <Splash />
+                      <OfflineSupport />
                     </ConfirmProvider>
                   </ToastProvider>
                 </SidebarProvider>

@@ -27,6 +27,17 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+// Last signed-in user, so a flaky or missing connection keeps you in the app
+// (with saved data) instead of dropping you on the sign-in screen. Only an
+// answer from the server can sign you out.
+const USER_KEY = "auth.user.v1";
+const rememberUser = (u: AuthUser | null) => {
+    try { if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY); } catch { /* private mode */ }
+};
+const rememberedUser = (): AuthUser | null => {
+    try { const raw = localStorage.getItem(USER_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<AuthUser | null>(null);
     const [loading, setLoading] = useState(true);
@@ -35,11 +46,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refresh = useCallback(async () => {
         try {
             const res = await fetch("/api/auth/me", { cache: "no-store" });
+            if (res.status >= 500) throw new Error(`auth check ${res.status}`);
             const json = await res.json();
             setUser(json?.data ?? null);
+            rememberUser(json?.data ?? null);
             setGoogleClientId(json?.config?.googleClientId ?? null);
         } catch {
-            setUser(null);
+            // Offline / server unreachable: stay signed in as the last user.
+            setUser(rememberedUser());
         } finally {
             setLoading(false);
         }
@@ -56,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!json?.success) return json?.error || "Something went wrong — please try again.";
         await migrateLocalDataToAccount();
         setUser(json.data);
+        rememberUser(json.data);
         setLoading(false);
         return null;
     }, []);
@@ -84,6 +99,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const signOut = useCallback(async () => {
         try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* clear locally anyway */ }
+        rememberUser(null);
+        // Drop this account's saved screens and data from the offline cache.
+        try { navigator.serviceWorker?.controller?.postMessage({ type: "clear-data" }); } catch { /* no worker */ }
         setUser(null);
     }, []);
 

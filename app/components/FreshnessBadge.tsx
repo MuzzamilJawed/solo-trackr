@@ -1,5 +1,7 @@
 "use client";
 
+import { CloudOff } from "lucide-react";
+
 import { useSyncExternalStore } from "react";
 import { LOADING_CAPTION } from "../lib/caption";
 
@@ -37,10 +39,10 @@ export default function FreshnessBadge({ fetchedAt, failed, loading, onRetry, pr
     return (
         <span className="inline-flex items-center gap-2 flex-wrap">
             {time && <span>{prefix} {time}</span>}
-            {stale && (
-                <span role="status" className="text-amber-600 dark:text-amber-400">
-                    {!online ? `Offline — showing last ${noun}` : `Refresh failed — showing last ${noun}`}
-                </span>
+            {/* Offline is announced app-wide (OfflineSupport); here just a mark. */}
+            {!online && <CloudOff className="w-3.5 h-3.5 shrink-0 text-amber-500" aria-label={`Offline — showing last ${noun}`} />}
+            {failed && online && (
+                <span role="status" className="text-amber-600 dark:text-amber-400" title={`Showing last ${noun}`}>Refresh failed</span>
             )}
             {stale && online && onRetry && (
                 <button type="button" onClick={onRetry} className="underline min-h-6 px-1">Retry</button>
