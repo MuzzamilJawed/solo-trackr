@@ -1,7 +1,8 @@
 "use client";
 
 import PageSkeleton from "../components/PageSkeleton";
-import { ArrowRightLeft, Search, X, Banknote } from "lucide-react";
+import { ArrowRightLeft, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSettings } from "../context/SettingsContext";
@@ -9,13 +10,9 @@ import { useCurrency } from "../context/CurrencyContext";
 import CurrencyToggle from "../components/CurrencyToggle";
 import PageHeader from "../components/PageHeader";
 import SectionHeader from "../components/SectionHeader";
-import StatCard from "../components/StatCard";
 import ChangeBadge from "../components/ChangeBadge";
 import FreshnessBadge from "../components/FreshnessBadge";
 import LoadErrorBanner from "../components/LoadErrorBanner";
-import CurrencyConverter from "../components/CurrencyConverter";
-import dynamic from 'next/dynamic';
-const TradingChart = dynamic(() => import('../components/TradingChart'), { ssr: false });
 import { LOADING_CAPTION } from "../lib/caption";
 
 const PER_PAGE = 24;
@@ -26,13 +23,10 @@ export default function ForexPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [forexRates, setForexRates] = useState<any[]>([]);
-    const [selectedPair, setSelectedPair] = useState<any>(null);
-    const [trendData, setTrendData] = useState<any[]>([]);
-    const [trendState, setTrendState] = useState<'loading' | 'ok' | 'unavailable' | 'same'>('loading');
+    const router = useRouter();
     const [fetchedAt, setFetchedAt] = useState<number | null>(null);
     // Headline pairs for the KPI row, from the unfiltered first page.
     const [majors, setMajors] = useState<Rate[]>([]);
-    const [chartTF, setChartTF] = useState("1H");
     const { settings } = useSettings();
     const { currency, sym, conv } = useCurrency();
 
@@ -78,11 +72,6 @@ export default function ForexPage() {
                 return [...prev, ...rows.filter(r => !seen.has(r.code))];
             });
 
-            if (mode === 'initial') {
-                setSelectedPair(rows[1] ?? rows[0] ?? null);        // default to the first pair after USD
-            } else if (mode === 'refresh') {
-                setSelectedPair((prev: any) => prev ? (rows.find(r => r.code === prev.code) || prev) : prev);
-            }
         } catch {
             if (mode !== 'more') setError("Unable to load exchange rates");
         } finally {
@@ -130,30 +119,6 @@ export default function ForexPage() {
     }, [settings.refreshInterval, loadPage]);
 
 
-    // Real history for the selected currency against the display currency
-    // (Yahoo "EURPKR=X"-style pairs via /api/market-history). No synthetic candles.
-    const pairCode = selectedPair?.code as string | undefined;
-    useEffect(() => {
-        if (!pairCode) return;
-        if (pairCode === currency) { setTrendData([]); setTrendState('same'); return; }
-        let cancelled = false;
-        setTrendState('loading');
-        fetch(`/api/market-history?symbol=${encodeURIComponent(`${pairCode}${currency}=X`)}&timeframe=${chartTF}`)
-            .then(r => r.json())
-            .then(json => {
-                if (cancelled) return;
-                if (json?.success && Array.isArray(json.data) && json.data.length > 1) {
-                    setTrendData(json.data);
-                    setTrendState('ok');
-                } else {
-                    setTrendData([]);
-                    setTrendState('unavailable');
-                }
-            })
-            .catch(() => { if (!cancelled) { setTrendData([]); setTrendState('unavailable'); } });
-        return () => { cancelled = true; };
-    }, [pairCode, currency, chartTF]);
-
     if (loading && forexRates.length === 0) return <PageSkeleton variant="table" />;
 
     const priceOf = (rate: Rate) => conv(rate.usdPrice, rate.pkrPrice);
@@ -170,13 +135,14 @@ export default function ForexPage() {
         .map(c => majors.find(r => r.code === c))
         .filter((r): r is Rate => !!r)
         .slice(0, 4);
+    // Open the currency's own screen; the cached row paints it instantly.
     const selectRow = (rate: Rate) => {
-        setSelectedPair(rate);
-        document.getElementById('forex-chart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        try { sessionStorage.setItem(`fx:${rate.code}`, JSON.stringify(rate)); } catch { }
+        router.push(`/forex/${encodeURIComponent(rate.code)}`);
     };
 
     return (
-        <div className="min-h-screen text-fg">
+        <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] text-fg">
             <PageHeader
                 title="Forex"
                 icon={<ArrowRightLeft />}
@@ -184,86 +150,29 @@ export default function ForexPage() {
                 actions={<CurrencyToggle />}
             />
 
-            <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
+            <main className="page-shell mx-auto p-4 sm:p-8 space-y-3 sm:space-y-6">
                 {error && <LoadErrorBanner hasData={forexRates.length > 0} what="exchange rates" onRetry={() => loadPage(1, 'initial', queryRef.current)} />}
 
                 {kpis.length > 0 && (
-                    <section aria-label="Major currencies" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <section aria-label="Major currencies" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                         {kpis.map((r) => (
-                            <StatCard
-                                key={r.code}
-                                label={`1 ${r.code} in ${currency}`}
-                                value={`${sym}${fmtPrice(priceOf(r))}`}
-                                icon={<Banknote />}
-                                change={r.hasChange === false ? undefined : r.changePercent}
-                                changeLabel={r.name}
-                            />
+                            <button key={r.code} type="button" onClick={() => selectRow(r)} title={r.name} className="card p-3 sm:p-5 text-left min-w-0 transition-colors hover:border-accent/40">
+                                <div className="flex items-center justify-between gap-2 mb-1 sm:mb-2">
+                                    <span className="eyebrow">{r.code}</span>
+                                    {r.hasChange !== false && <ChangeBadge value={r.changePercent} variant="pill" />}
+                                </div>
+                                <p className="num text-lg sm:text-2xl font-bold text-fg truncate">{sym}{fmtPrice(priceOf(r))}</p>
+                            </button>
                         ))}
                     </section>
                 )}
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-                    <section id="forex-chart" className="lg:col-span-2 h-[420px] sm:h-[560px] scroll-mt-28" aria-label="Exchange rate chart">
-                        {trendState === 'ok' ? (
-                            <TradingChart
-                                title={`${selectedPair?.code} / ${currency}`}
-                                data={trendData}
-                                currentTimeframe={chartTF}
-                                onTimeframeChange={setChartTF}
-                                currencySymbol={sym}
-                            />
-                        ) : (
-                            <div className="card h-full p-4 sm:p-6 flex flex-col">
-                                <SectionHeader title={selectedPair ? `${selectedPair.code} / ${currency}` : 'Exchange rate chart'} subtitle="Price chart" />
-                                <div className="card-empty flex-1 flex flex-col items-center justify-center gap-3 text-center px-6" aria-busy={trendState === 'loading'}>
-                                    {trendState === 'loading' ? (
-                                        <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" aria-label={LOADING_CAPTION}></div>
-                                    ) : (
-                                        <p className="text-sm text-fg-muted max-w-sm">
-                                            {trendState === 'same'
-                                                ? `${currency} is the display currency. Pick another currency from the table to see its chart.`
-                                                : `No price history for ${selectedPair?.code ?? 'this currency'} against ${currency}.`}
-                                        </p>
-                                    )}
-                                    {trendState === 'unavailable' && (
-                                        <div className="segmented" role="group" aria-label="Timeframe">
-                                            {['1H', '1D', '1W'].map(tf => (
-                                                <button key={tf} type="button" aria-pressed={chartTF === tf} onClick={() => setChartTF(tf)}>{tf}</button>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-                    </section>
-
-                    <aside className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 items-start gap-4 sm:gap-6" aria-label="Selected currency and converter">
-                        {selectedPair && (
-                            <section className="card p-4 sm:p-6" aria-labelledby="pair-title">
-                                <div className="flex items-start justify-between gap-3 mb-3">
-                                    <div className="min-w-0">
-                                        <p className="eyebrow mb-1">Selected currency</p>
-                                        <h2 id="pair-title" className="section-title text-fg truncate">{selectedPair.code} <span className="font-medium text-fg-muted">· {selectedPair.name}</span></h2>
-                                    </div>
-                                    {selectedPair.hasChange !== false && <ChangeBadge value={selectedPair.changePercent} variant="pill" className="shrink-0" />}
-                                </div>
-                                <p className="kpi-value num text-fg">{sym}{fmtPrice(priceOf(selectedPair))}</p>
-                                <p className="text-xs text-fg-muted mt-1">
-                                    Price of 1 {selectedPair.code} in {currency}
-                                    {currency !== 'USD' && selectedPair.code !== 'USD' && <> · <span className="num text-fg-2">${fmtPrice(selectedPair.usdPrice)}</span> in US dollars</>}
-                                </p>
-                            </section>
-                        )}
-                        <CurrencyConverter from={selectedPair?.code ?? 'USD'} to={currency} />
-                    </aside>
-                </div>
 
                 {/* All rates — full-width table, loads more as you scroll the page */}
                 <section className="card overflow-hidden" aria-labelledby="rates-title">
                     <div className="p-4 sm:p-6 pb-3 sm:pb-4 space-y-3">
                         <SectionHeader
                             title={<span id="rates-title">Exchange rates</span>}
-                            subtitle={<>Price of 1 unit in {currency} · <span className="num">{forexRates.length}{total ? ` of ${total}` : ''}</span> currencies · tap one to chart and convert it</>}
+                            subtitle={<><span className="num">{forexRates.length}{total ? ` of ${total}` : ''}</span> currencies · {currency}</>}
                         />
                         <label className="relative block">
                             <span className="sr-only">Search currency</span>
@@ -289,7 +198,7 @@ export default function ForexPage() {
                         </label>
                     </div>
 
-                    <table className="data-table">
+                    <table className="data-table max-sm:[&_td]:!py-2">
                         <thead>
                             <tr>
                                 <th>Currency</th>
@@ -311,18 +220,16 @@ export default function ForexPage() {
                                 </tr>
                             )}
                             {forexRates.map((rate) => {
-                                const selected = selectedPair?.code === rate.code;
                                 return (
                                     <tr
                                         key={rate.code}
                                         onClick={() => selectRow(rate)}
                                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRow(rate); } }}
                                         tabIndex={0}
-                                        aria-selected={selected}
-                                        className={`cursor-pointer ${selected ? 'bg-accent/10 dark:bg-accent/15' : ''}`}
+                                        className="cursor-pointer"
                                     >
                                         <td className="min-h-11">
-                                            <p className={`font-semibold ${selected ? 'text-accent' : 'text-fg'}`}>{rate.code}</p>
+                                            <p className="font-semibold text-fg">{rate.code}</p>
                                             <p className="text-xs text-fg-muted">{rate.name}</p>
                                         </td>
                                         <td className="num font-semibold text-fg whitespace-nowrap">{sym}{fmtPrice(priceOf(rate))}</td>

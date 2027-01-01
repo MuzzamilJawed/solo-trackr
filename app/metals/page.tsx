@@ -38,6 +38,7 @@ const clampKarat = (raw: string) => {
 
 export default function MetalsPage() {
   const [showMore, setShowMore] = useState(false);
+  const [metalTab, setMetalTab] = useState<"gold" | "silver" | "all">("gold");
   const [calcMetal, setCalcMetal] = useState('gold');
   const [calcPurity, setCalcPurity] = useState('24K');
   const [customKarat, setCustomKarat] = useState('20');
@@ -479,9 +480,10 @@ export default function MetalsPage() {
   // Gold by karat, the way it is bought in Pakistan: per tola, per 10 g and per gram.
   const TOLA_G = 11.6638;
   const gold24Tola = conv(caratPrices[0]?.usd, caratPrices[0]?.pkr) ?? null;
+  const silverOz = conv(rawMarketData?.silver?.ounce?.usdPrice, rawMarketData?.silver?.ounce?.pkrPrice) ?? null;
 
   return (
-    <div className="min-h-screen overflow-x-clip">
+    <div className="min-h-[calc(100dvh_-_var(--tabbar-h,0px))] overflow-x-clip">
       <PageHeader
         title="Gold & silver"
         icon={<Gem />}
@@ -489,13 +491,32 @@ export default function MetalsPage() {
         actions={<CurrencyToggle />}
       />
 
-      <main className="page-shell mx-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
+      <main className="page-shell mx-auto p-4 sm:p-8 space-y-3 sm:space-y-6">
         {error && (
           <LoadErrorBanner hasData={!!rawMarketData} what="metal prices" onRetry={() => loadPrices(true)} />
         )}
 
-        {/* Spot price + 52-week range + price-target alerts (sourced in PKR, shown in the active currency) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        {/* One metal at a time: tabs, then its card and rate table, so the
+            answer fits on one phone screen without scrolling. */}
+        <div className="flex items-center gap-2">
+          <div className="segmented grid grid-cols-3 flex-1 sm:flex-none sm:w-96" role="tablist" aria-label="Metal">
+            {([["gold", "Gold", "bg-amber-500"], ["silver", "Silver", "bg-zinc-400"], ["all", "All", ""]] as const).map(([k, l, dot]) => (
+              <button key={k} type="button" role="tab" aria-selected={metalTab === k} onClick={() => setMetalTab(k)} className={`min-w-0 !inline-flex !flex-row items-center justify-center gap-1.5 max-sm:!px-1 ${metalTab === k ? "is-active" : ""}`}>
+                {dot && <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} aria-hidden />}
+                <span className="truncate">{l}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setShowMore(true)} className="btn btn-secondary w-11 min-h-11 px-0 shrink-0" title="Weight calculator" aria-label="Weight calculator">
+            <Calculator className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+          </button>
+          <Link href="/metals/analysis" className="btn btn-secondary w-11 min-h-11 px-0 shrink-0" title="Price chart" aria-label="Price chart">
+            <LineChart className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
+          </Link>
+        </div>
+
+        {metalTab === "gold" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 items-start">
           <MetalStatCard
             metal="GOLD"
             label="Gold 24K"
@@ -509,6 +530,23 @@ export default function MetalsPage() {
             accent="bg-amber-500"
             pkrPerUsd={rawMarketData?.gold?.ounce24k?.usdPrice ? rawMarketData.gold.ounce24k.pkrPrice / rawMarketData.gold.ounce24k.usdPrice : undefined}
           />
+            {gold24Tola != null && gold24Tola > 0 && (
+              <RateTable
+                title="Gold by karat"
+                first="Karat"
+                sym={sym}
+                price={price}
+                rows={caratPrices.map((item) => {
+                  const tola = conv(item.usd, item.pkr) ?? 0;
+                  return { key: item.carat, label: item.carat, sub: `${item.purity}%`, tola, gram: tola / TOLA_G };
+                })}
+              />
+            )}
+          </div>
+        )}
+
+        {metalTab === "silver" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 items-start">
           <MetalStatCard
             metal="SILVER"
             label="Silver 999"
@@ -522,58 +560,19 @@ export default function MetalsPage() {
             accent="bg-zinc-400"
             pkrPerUsd={rawMarketData?.gold?.ounce24k?.usdPrice ? rawMarketData.gold.ounce24k.pkrPrice / rawMarketData.gold.ounce24k.usdPrice : undefined}
           />
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3">
-          <button type="button" onClick={() => setShowMore(true)} className="btn btn-secondary btn-lg w-full sm:w-auto">
-            <Calculator className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
-            Weight calculator
-          </button>
-          <Link href="/metals/analysis" className="btn btn-secondary btn-lg w-full sm:w-auto">
-            <LineChart className="w-4 h-4 text-accent" strokeWidth={2} aria-hidden />
-            Price chart
-          </Link>
-        </div>
-
-        {/* Gold by karat — inline, so the per-tola / per-gram answer needs no taps */}
-        {gold24Tola != null && gold24Tola > 0 && (
-          <section className="card overflow-hidden" aria-labelledby="karat-title">
-            <div className="p-4 sm:p-6 pb-0 sm:pb-0">
-              <SectionHeader
-                title={<span id="karat-title">Gold rate by karat</span>}
-                subtitle={<>Karat is purity out of 24 — 22K is 91.7% gold. Prices in {tableCurrency}, from the live 24K rate.</>}
+            {silverOz != null && silverOz > 0 && (
+              <RateTable
+                title="Silver by weight"
+                first="Purity"
+                sym={sym}
+                price={price}
+                rows={[["999", 0.999], ["925", 0.925]].map(([label, f]) => {
+                  const gram = (silverOz / OZ_TO_GRAM) * (f as number) / 0.999;
+                  return { key: String(label), label: String(label), sub: label === "999" ? "Fine" : "Sterling", tola: gram * TOLA_G, gram };
+                })}
               />
-            </div>
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Karat</th>
-                    <th className="num">Per tola</th>
-                    <th className="num hidden sm:table-cell">Per 10 g</th>
-                    <th className="num">Per gram</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {caratPrices.map((item) => {
-                    const tola = (conv(item.usd, item.pkr) ?? 0);
-                    const gram = tola / TOLA_G;
-                    return (
-                      <tr key={item.carat}>
-                        <td className="whitespace-nowrap">
-                          <p className="font-semibold text-fg">{item.carat}</p>
-                          <p className="text-xs text-fg-muted">{item.purity}% pure</p>
-                        </td>
-                        <td className="num font-semibold text-fg whitespace-nowrap"><span className="text-fg-muted font-normal">{sym}</span>{price(tola)}</td>
-                        <td className="num text-fg-2 whitespace-nowrap hidden sm:table-cell"><span className="text-fg-muted">{sym}</span>{price(gram * 10)}</td>
-                        <td className="num text-fg-2 whitespace-nowrap"><span className="text-fg-muted">{sym}</span>{price(gram)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+            )}
+          </div>
         )}
 
         {showMore && (
@@ -583,7 +582,6 @@ export default function MetalsPage() {
               <div className="flex items-start justify-between gap-3 mb-5">
                 <div>
                   <h2 id="calc-title" className="section-title text-fg">Weight calculator</h2>
-                  <p className="page-subtitle mt-0.5">Value of a quantity of metal at the live spot price.</p>
                 </div>
                 <button onClick={() => setShowMore(false)} aria-label="Close weight calculator" className="btn btn-ghost w-11 h-11 p-0 shrink-0"><X className="w-5 h-5" strokeWidth={2} aria-hidden /></button>
               </div>
@@ -702,9 +700,10 @@ export default function MetalsPage() {
           </div>
         )}
 
+        {metalTab === "all" && (
         <section className="card overflow-hidden">
           <div className="p-4 sm:p-6 pb-0 sm:pb-0">
-            <SectionHeader title="Spot prices" subtitle={`Live benchmarks in ${tableCurrency} · per troy ounce (oz), pound (lb) or tonne (t)`} />
+            <SectionHeader title="Spot prices" subtitle={tableCurrency} />
           </div>
           <div className="table-scroll">
             <table className="data-table">
@@ -753,8 +752,40 @@ export default function MetalsPage() {
             </table>
           </div>
         </section>
+        )}
 
       </main>
     </div>
+  );
+}
+
+/** Compact per-tola / per-gram table (10 g from sm up). */
+function RateTable({ title, first, rows, sym, price }: {
+  title: string; first: string; sym: string; price: (v: number) => string;
+  rows: { key: string; label: string; sub: string; tola: number; gram: number }[];
+}) {
+  return (
+    <section className="card overflow-hidden" aria-label={title}>
+      <table className="data-table [&_td]:!py-2 [&_th]:!py-2">
+        <thead>
+          <tr>
+            <th>{first}</th>
+            <th className="num">Per tola</th>
+            <th className="num hidden sm:table-cell">Per 10 g</th>
+            <th className="num">Per gram</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td className="whitespace-nowrap"><span className="font-semibold text-fg">{r.label}</span> <span className="text-xs text-fg-muted">{r.sub}</span></td>
+              <td className="num font-semibold text-fg whitespace-nowrap"><span className="text-fg-muted font-normal">{sym}</span>{price(r.tola)}</td>
+              <td className="num text-fg-2 whitespace-nowrap hidden sm:table-cell"><span className="text-fg-muted">{sym}</span>{price(r.gram * 10)}</td>
+              <td className="num text-fg-2 whitespace-nowrap"><span className="text-fg-muted">{sym}</span>{price(r.gram)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

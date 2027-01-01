@@ -138,7 +138,7 @@ export default function MetalStatCard({
                 </div>
             </div>
 
-            <div className="flex items-end justify-between gap-3 mb-4">
+            <div className="flex items-end justify-between gap-3 mb-3 sm:mb-4">
                 <div className="min-w-0 flex-1">
                     <p className="eyebrow mb-1">Price per {UNIT_LABELS[selectedUnit]}</p>
                     <FitText className="kpi-value num text-fg leading-none">
