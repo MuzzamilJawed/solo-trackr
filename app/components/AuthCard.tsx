@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import BrandMark from "./BrandMark";
 
 // The backdrop and centred card shared by the password-recovery screens.
 // /login keeps its own split layout — it carries the showcase panel, which
@@ -30,9 +31,7 @@ export default function AuthCard({
             <div className="relative z-10 min-h-full flex items-center justify-center px-4 py-6">
                 <div className="w-full max-w-[430px]">
                     <div className="flex flex-col items-center mb-7">
-                        <div className="w-14 h-14 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
-                            <span className="text-white font-black text-3xl italic leading-none">S</span>
-                        </div>
+                        <BrandMark size="lg" className="mb-4" />
                         <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
                             Solo<span className="text-blue-500">Trackr</span>
                         </h1>

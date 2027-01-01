@@ -63,12 +63,16 @@
         <path android:pathData="M138.00,54.00H150.00A12.00,12.00 0 0 1 162.00,66.00V78.00A12.00,12.00 0 0 1 150.00,90.00H138.00A12.00,12.00 0 0 1 126.00,78.00V66.00A12.00,12.00 0 0 1 138.00,54.00Z">
           <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="126.0" android:startY="54.0" android:endX="162.0" android:endY="90.0">
-              <item android:offset="0" android:color="#2563EB" />
-              <item android:offset="1" android:color="#4F46E5" />
+              <item android:offset="0" android:color="#1D4ED8" />
+              <item android:offset="0.6" android:color="#3730A3" />
+              <item android:offset="1" android:color="#5B21B6" />
             </gradient>
           </aapt:attr>
         </path>
-        <path android:fillColor="#FFFFFF" android:pathData="M144.15 78.68Q142.39 78.68 141.29 78.12Q140.18 77.56 139.76 76.54Q139.33 75.51 139.59 74.11L143.14 73.94Q143.07 74.57 143.23 75.02Q143.39 75.46 143.8 75.68Q144.2 75.91 144.88 75.91Q145.42 75.91 145.83 75.79Q146.24 75.67 146.5 75.42Q146.76 75.17 146.85 74.79Q146.94 74.45 146.83 74.19Q146.73 73.93 146.28 73.72Q145.84 73.51 144.92 73.31Q143.26 72.95 142.3 72.48Q141.34 72 141.03 71.24Q140.73 70.49 141.02 69.32Q141.32 68.13 142.16 67.23Q142.99 66.33 144.27 65.83Q145.55 65.32 147.17 65.32Q148.88 65.32 149.89 65.9Q150.89 66.47 151.28 67.48Q151.67 68.49 151.46 69.82L147.95 69.97Q148.06 69.37 147.92 68.96Q147.77 68.54 147.4 68.32Q147.03 68.09 146.44 68.09Q145.68 68.09 145.19 68.4Q144.7 68.71 144.58 69.21Q144.48 69.61 144.62 69.88Q144.76 70.15 145.19 70.33Q145.62 70.51 146.41 70.65Q148.22 70.97 149.18 71.53Q150.14 72.09 150.4 72.86Q150.67 73.64 150.42 74.65Q150.11 75.89 149.26 76.8Q148.41 77.71 147.11 78.19Q145.81 78.68 144.15 78.68Z" />
+        <group android:translateX="133.50" android:translateY="61.50" android:scaleX="0.8750" android:scaleY="0.8750">
+          <path android:strokeColor="#FFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5 16.5 L9.5 12 L13 15 L18.5 9.5" />
+          <path android:fillColor="#FFFFFF" android:pathData="M16.2,9.5a2.3,2.3 0 1,0 4.6,0a2.3,2.3 0 1,0 -4.6,0Z" />
+        </group>
       </group>
     </group>
   </group>

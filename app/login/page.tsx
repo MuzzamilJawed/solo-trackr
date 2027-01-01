@@ -10,6 +10,7 @@ import GoogleSignInButton from "../components/GoogleSignInButton";
 import PasswordField from "../components/PasswordField";
 import AuthArtwork from "../components/AuthArtwork";
 import DevQuickLogin from "../components/DevQuickLogin";
+import BrandMark from "../components/BrandMark";
 
 type Mode = "signin" | "signup";
 
@@ -124,9 +125,7 @@ function LoginScreen() {
 
                         <div className="relative w-full max-w-[480px]">
                             <div className="flex items-center gap-3 mb-6 2xl:mb-9">
-                                <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
-                                    <span className="text-white font-black text-xl italic leading-none">S</span>
-                                </div>
+                                <BrandMark size="md" variant="glass" />
                                 <div>
                                     <p className="text-base font-black tracking-tighter italic uppercase leading-none">
                                         Solo<span className="text-blue-200">Trackr</span>
@@ -166,9 +165,7 @@ function LoginScreen() {
                         <div className="relative w-full md:max-w-[420px] md:mx-auto">
                         {/* Brand — the aside carries this on desktop */}
                         <div className="flex flex-col items-center mb-7 md:hidden">
-                            <div className="w-14 h-14 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-accent/25 mb-4">
-                                <span className="text-white font-black text-3xl italic leading-none">S</span>
-                            </div>
+                            <BrandMark size="lg" className="mb-4" />
                             <h1 className="text-2xl font-black tracking-tighter italic uppercase leading-none">
                                 Solo<span className="text-blue-500">Trackr</span>
                             </h1>

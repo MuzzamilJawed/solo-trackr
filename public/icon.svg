@@ -1,13 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="SoloTrackr">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2563eb"/>
-      <stop offset="1" stop-color="#4f46e5"/>
-    </linearGradient>
-  </defs>
-  <!-- Full-bleed background so the icon works as a maskable "any" icon -->
-  <rect width="512" height="512" fill="url(#g)"/>
-  <text x="50%" y="52%" text-anchor="middle" dominant-baseline="central"
-        font-family="Arial, 'Helvetica Neue', Helvetica, sans-serif" font-size="320" font-weight="900"
-        font-style="italic" fill="#ffffff">S</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24" role="img" aria-label="SoloTrackr"><defs>
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#1d4ed8"/><stop offset="0.6" stop-color="#3730a3"/><stop offset="1" stop-color="#5b21b6"/>
+  </linearGradient>
+  <radialGradient id="h" cx="0" cy="0" r="1.2">
+    <stop offset="0" stop-color="#3b82f6" stop-opacity="0.85"/><stop offset="0.6" stop-color="#3b82f6" stop-opacity="0"/>
+  </radialGradient>
+</defs><rect width="24" height="24" fill="url(#g)"/><rect width="24" height="24" fill="url(#h)"/><g transform="translate(0.9599999999999991 0.9599999999999991) scale(0.92)"><path d="M5 16.5 L9.5 12 L13 15 L18.5 9.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.5" cy="9.5" r="2.3" fill="#fff"/></g></svg>

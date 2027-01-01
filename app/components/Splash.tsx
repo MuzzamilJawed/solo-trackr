@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
+import { BrandGlyph } from "./BrandMark";
 
 // How long the splash stays once it is up, and the longest it may keep waiting for
 // the app to be ready (signed-in state known) before it gives up and fades anyway.
@@ -198,7 +199,7 @@ export default function Splash() {
                     className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-2xl bg-brand flex items-center justify-center shadow-lg shadow-indigo-600/40 cursor-grab active:cursor-grabbing touch-none will-change-transform"
                     style={{ transform: `translate(${x}px, ${y}px)` }}
                 >
-                    <span className="text-white font-black text-2xl italic leading-none pointer-events-none">S</span>
+                    <BrandGlyph className="w-7 h-7 text-white pointer-events-none" />
                 </button>
             </div>
             </div>

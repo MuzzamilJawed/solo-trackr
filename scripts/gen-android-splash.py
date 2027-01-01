@@ -1,7 +1,7 @@
 """Usage: pip install fonttools brotli && python scripts/gen-android-splash.py [preview.svg]
 
 Generate the native splash from the web <Splash> (app/components/Splash.tsx): dashed
-ring, SOLOTRACKR wordmark + tagline, the S badge on the ring, ambient glow. Text is
+ring, SOLOTRACKR wordmark + tagline, the logo badge on the ring, ambient glow. Text is
 outlined from the app's own font (Geist 900 + the browser's synthetic oblique), so no
 font is needed at runtime. Writes three drawables into res/drawable:
 
@@ -98,9 +98,16 @@ badge_d = (f"M{bl + r:.2f},{bt:.2f}H{bl + BADGE - r:.2f}A{r:.2f},{r:.2f} 0 0 1 {
            f"V{bt + BADGE - r:.2f}A{r:.2f},{r:.2f} 0 0 1 {bl + BADGE - r:.2f},{bt + BADGE:.2f}"
            f"H{bl + r:.2f}A{r:.2f},{r:.2f} 0 0 1 {bl:.2f},{bt + BADGE - r:.2f}"
            f"V{bt + r:.2f}A{r:.2f},{r:.2f} 0 0 1 {bl + r:.2f},{bt:.2f}Z")
-s_size = 24 * S
-sg, sw = run("S", s_size, 0.0, cx=bx, baseline=by + CAP * s_size / 2)
-s_d = sg[0][1]
+# The logo glyph (rising line + dot), same geometry as app/components/BrandMark.tsx,
+# drawn in a 24-unit box that is 28/48 of the badge (web: w-7 glyph in a w-12 tile).
+MARK_PATH = "M5 16.5 L9.5 12 L13 15 L18.5 9.5"
+MARK_DOT = (18.5, 9.5, 2.3)
+MARK_STROKE = 2.4
+g_box = BADGE * 28 / 48
+g_scale = g_box / 24
+g_x, g_y = bx - g_box / 2, by - g_box / 2
+dcx, dcy, dr = MARK_DOT
+dot_d = f"M{dcx - dr},{dcy}a{dr},{dr} 0 1,0 {2 * dr},0a{dr},{dr} 0 1,0 {-2 * dr},0Z"
 
 # ── dashed ring: 50 short round-capped arcs (VectorDrawable has no dash support) ─
 N = 50
@@ -165,12 +172,16 @@ def static_icon():
     x.append(f'        <path android:pathData="{badge_d}">')
     x.append('          <aapt:attr name="android:fillColor">')
     x.append(f'            <gradient android:type="linear" android:startX="{bl:.1f}" android:startY="{bt:.1f}" android:endX="{bl + BADGE:.1f}" android:endY="{bt + BADGE:.1f}">')
-    x.append('              <item android:offset="0" android:color="#2563EB" />')
-    x.append('              <item android:offset="1" android:color="#4F46E5" />')
+    x.append('              <item android:offset="0" android:color="#1D4ED8" />')
+    x.append('              <item android:offset="0.6" android:color="#3730A3" />')
+    x.append('              <item android:offset="1" android:color="#5B21B6" />')
     x.append('            </gradient>')
     x.append('          </aapt:attr>')
     x.append('        </path>')
-    x.append(f'        <path android:fillColor="#FFFFFF" android:pathData="{s_d}" />')
+    x.append(f'        <group android:translateX="{g_x:.2f}" android:translateY="{g_y:.2f}" android:scaleX="{g_scale:.4f}" android:scaleY="{g_scale:.4f}">')
+    x.append(f'          <path android:strokeColor="#FFFFFF" android:strokeWidth="{MARK_STROKE}" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{MARK_PATH}" />')
+    x.append(f'          <path android:fillColor="#FFFFFF" android:pathData="{dot_d}" />')
+    x.append('        </group>')
     x.append('      </group>')
     x.append('    </group>')
     x.append('  </group>')
@@ -273,13 +284,14 @@ if OUT_SVG:
     v = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CANVAS:.0f} {CANVAS:.0f}" width="576" height="576">',
          '<defs><radialGradient id="g" cx="50%" cy="50%" r="45%"><stop offset="0" stop-color="#2563eb" stop-opacity=".18"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></radialGradient>',
          '<linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#6366f1"/></linearGradient>',
-         '<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs>',
+         '<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset=".6" stop-color="#3730a3"/><stop offset="1" stop-color="#5b21b6"/></linearGradient></defs>',
          f'<rect width="{CANVAS:.0f}" height="{CANVAS:.0f}" fill="#050505"/>',
          f'<circle cx="{C}" cy="{C}" r="130" fill="url(#g)" opacity=".45"/>',
          f'<path d="{ring_d}" fill="none" stroke="url(#r)" stroke-opacity=".55" stroke-width="{2 * S:.2f}" stroke-linecap="round"/>']
     for name, d, fill in paths:
         v.append(f'<path d="{d}" fill="{fill}"/>')
-    v.append(f'<path d="{badge_d}" fill="url(#b)"/><path d="{s_d}" fill="#fff"/></svg>')
+    v.append(f'<path d="{badge_d}" fill="url(#b)"/>'
+             f'<g transform="translate({g_x:.2f} {g_y:.2f}) scale({g_scale:.4f})"><path d="{MARK_PATH}" fill="none" stroke="#fff" stroke-width="{MARK_STROKE}" stroke-linecap="round" stroke-linejoin="round"/><path d="{dot_d}" fill="#fff"/></g></svg>')
     open(OUT_SVG, "w", encoding="utf-8").write("".join(v))
 
 print("wordmark width dp: %.1f (ring inner diameter %.1f)" % (w_word, RING_R * 2))
